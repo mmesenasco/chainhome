@@ -140,7 +140,8 @@ def test_api_escapes_and_hides_private_data(db, config):
 
 
 LOCAL = {"arpa_rivers", "emilia_rivers", "lombardy_rivers", "arpa_radar", "omirl",
-         "dpc_bulletin", "ingv", "roads", "road_flow"}
+         "dpc_bulletin", "ingv", "roads", "road_flow", "rail", "strikes",
+         "trains"}
 
 
 def names(db):

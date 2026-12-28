@@ -18,6 +18,7 @@ services:
       CHAINHOME_MESHMONITOR_URL: ${CHAINHOME_MESHMONITOR_URL:-}
       CHAINHOME_MESHMONITOR_TOKEN: ${CHAINHOME_MESHMONITOR_TOKEN:-}
       CHAINHOME_WINDY_KEY: ${CHAINHOME_WINDY_KEY:-}
+      CHAINHOME_STATIONS: ${CHAINHOME_STATIONS:-Tortona,Voghera,Novi Ligure,Alessandria}
     volumes:
       - ${CHAINHOME_DATA:-data}:/data
     read_only: true
