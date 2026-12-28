@@ -79,6 +79,9 @@ input[type="checkbox"] { accent-color: var(--link); margin: 0; }
 #pass button { border: 0; background: none; padding: 4px 9px; }
 #pass output { min-width: 80px; text-align: center; font-variant-numeric: tabular-nums; }
 .places button { color: var(--text); font-weight: 600; font-size: 13px; }
+.camera video, .maplibregl-popup-content .camera img { display: block; width: 100%; height: auto; margin-top: 8px; border-radius: 3px; background: #000; aspect-ratio: 16 / 9; }
+.camera .group { margin-top: 6px; }
+.camera p { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
 .where { margin-top: 9px; padding-top: 7px; border-top: 1px solid var(--line); }
 .where .place { display: block; color: var(--text); }
 .where .row { padding: 0; margin: 3px 0 0; }

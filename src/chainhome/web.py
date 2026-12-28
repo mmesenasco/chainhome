@@ -38,7 +38,8 @@ CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'"
 TILES = "https://tiles.openfreemap.org"
 MAP_CSP = (
     f"default-src 'none'; script-src 'self'; worker-src 'self' blob:; style-src 'self'; "
-    f"img-src 'self' data: blob: https://t.plnspttrs.net; "
+    f"img-src 'self' data: blob: https://t.plnspttrs.net "
+    "https://weathercam.digitraffic.fi; media-src https://video.autostrade.it; "
     f"connect-src 'self' {TILES} https://tiles.maps.eox.at https://gibs.earthdata.nasa.gov; "
     "frame-ancestors 'self'"
 )
@@ -284,7 +285,7 @@ async def api_air(request: web.Request) -> web.Response:
     })
 
 
-NOW = ("fires", "sirens", "easa_airspace", "road_flow")
+NOW = ("fires", "sirens", "easa_airspace", "road_flow", "cameras")
 
 
 async def api_now(request: web.Request) -> web.Response:

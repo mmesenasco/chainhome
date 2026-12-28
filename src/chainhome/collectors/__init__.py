@@ -2,6 +2,7 @@
 
 from .adsb import AdsbArea, AdsbMilitary
 from .arpa_radar import ArpaRadar
+from .cameras import Cameras
 from .dpc import DpcBulletin
 from .easa import Easa
 from .fires import Fires
@@ -23,7 +24,7 @@ from .weather import Air, Weather
 ALL = [
     AircraftList, ShipLists,
     ArpaRadar, AdsbMilitary, AdsbArea, Gdelt, Ioda, NoaaScales, Ingv, DpcBulletin, Omirl,
-    ArpaRivers, EmiliaRivers, LombardyRivers, Weather, Air, Roads, RoadFlow,
+    ArpaRivers, EmiliaRivers, LombardyRivers, Weather, Air, Roads, RoadFlow, Cameras,
     Lightning, Clouds, Fires, Sirens, Easa,
     Infrastructure, OpenWaters, MeshMonitor,
 ]
