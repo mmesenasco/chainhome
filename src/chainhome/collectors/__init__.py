@@ -6,6 +6,7 @@ from .cameras import Cameras, Webcams
 from .cloudflare import CloudflareRadar
 from .dpc import DpcBulletin
 from .easa import Easa
+from .europe import Emsc, Navarea, Sigmet, TravelAdvice
 from .fires import Fires
 from .gdelt import Gdelt
 from .grid import Grid
@@ -41,6 +42,7 @@ ALL = [
     Roads, RoadFlow, Rail, Trains, Strikes, Cameras, Webcams, LocalNews,
     HomeLine, Atlas, Networks, Exchanges, Services, Blocked, Cyber,
     CloudflareRadar,
+    Emsc, Sigmet, Navarea, TravelAdvice,
     Lightning, Clouds, Fires, Sirens, Easa,
     Infrastructure, OpenWaters, MeshMonitor,
 ]

@@ -34,6 +34,7 @@ const LENS = "M2 4.5h8.2v2.2L14 4.6v6.8l-3.8-2.1v2.2H2z", CAMERA = shape(`<path 
 const RAIL = { stopped: "#ff5c5c", slowed: "#f2863a" }, TRAIN = "M5 1.5h6c1.2 0 2 .9 2 2v7c0 1-.7 1.8-1.7 1.95L12.5 14.5h-1.7l-1-2H6.2l-1 2H3.5l1.2-2.05C3.700 12.300 3 11.500 3 10.500v-7c0-1.100.8-2 2-2z";
 const LATE = ["#6fd08c", "#f5d547", "#ff5c5c"];
 const HEAT = { fresh: "#ff8a3c", familiar: "#8a6a55" }, ALERT = "#ff5c5c", AIRSPACE = "#d58cff";
+const EXTRA = { sigmet: "#c9a7ff", navarea: "#ff9f6b", travel: "#ff7a8a" };
 const MARINE = { cable: "#5f7fa8", surveyed: "#8fd0ff", landing: "#8fd0ff", pipeline: "#c98f5a", platform: "#e0b080", wind: "#7fc7a0", military: "#d06a7c", nuclear: "#d8e06a" };
 // A line of a legend is also a filter: name, colour, and the test that finds its marks on the map.
 const has = (key, ...values) => ["in", ["coalesce", ["get", key], "?"], ["literal", values]];
@@ -64,7 +65,7 @@ const LAYERS = [
       ["underwater works", SHIPS.works[0], has("why", "works")], ["drifting", SHIPS.slow[0], has("why", "slow")]] },
   { id: "traffic", label: "Other ships", about: "Every other ship that reports its position.", icon: dot(SHIPS.traffic[0], 3), map: ["traffic"] },
   { id: "gnss", label: "Poor GNSS quality", about: "Squares where several aircraft had poor satellite navigation: can be jamming.", icon: square("#b0444a"), map: ["gnss"] },
-  { id: "quake", label: "Earthquakes", about: "INGV. Any size within 150 km, magnitude 2 or more in Italy.", icon: dot("#98a1ab"), kind: (k) => !OTHER_KINDS.has(k) },
+  { id: "quake", label: "Earthquakes", about: "INGV: any size within 150 km, magnitude 2 or more in Italy. EMSC: 3.5 or more in the rest of Europe.", icon: dot("#98a1ab"), kind: (k) => !OTHER_KINDS.has(k) },
   { id: "alert", label: "Civil Protection alerts", about: "Weather and flood alert of each zone, today and tomorrow. Colour is the level.", icon: dot(SEVERITY[1]), kind: (k) => k === "weather_alert" },
   { id: "fires", label: "Fires and heat, last day", about: "Hot spots seen by two NASA satellites, a few times a day, about 3 hours late.", icon: dot(HEAT.fresh), map: ["fires"], kind: (k) => k === "heat",
     legend: [["new", HEAT.fresh, ["!", ["to-boolean", ["get", "familiar"]]]], ["familiar, such as a steelworks", HEAT.familiar, ["to-boolean", ["get", "familiar"]]]] },
@@ -76,6 +77,9 @@ const LAYERS = [
     legend: [["on", "#6fd08c", has("state", 0)], ["off for less than half an hour", SEVERITY[3], has("state", 2)], ["off for longer", "#77828d", has("state", 1)], ["province or exchange", "#e8edf2", has("state", 3)]] },
   { id: "online", label: "Online services", about: "Faults that Google, Apple, Cloudflare and others report on their own pages, often late.", icon: ring(SEVERITY[2]), kind: (k) => k === "service_down" },
   { id: "cyber", label: "Security warnings", about: "From CSIRT Italia. Yellow: already used in attacks.", icon: dot("#98a1ab", 3), kind: (k) => k === "cyber_alert" },
+  { id: "sigmet", label: "Dangerous weather for aircraft", about: "SIGMET: storms, turbulence, icing, mountain waves and volcanic ash over Europe.", icon: square(EXTRA.sigmet), map: ["x-sigmet", "x-sigmet-dot"] },
+  { id: "navarea", label: "Warnings to ships", about: "NAVAREA III, Mediterranean and Black Sea: exercises, cable works, platforms, dangers. Not for navigation.", icon: square(EXTRA.navarea), map: ["x-navarea", "x-navarea-dot"] },
+  { id: "travel", label: "Travel warnings", about: "Countries, or parts of them, that the British government tells people not to visit.", icon: ring(EXTRA.travel), map: ["x-travel", "x-travel-dot"] },
   { id: "circling", label: "Circling or on duty", about: "Aircraft that stay over one area, and rescue or police flights within 50 km.", icon: ring(SEVERITY[1]), kind: (k) => k === "aircraft_circling" || k === "aircraft_nearby" },
   { id: "emergency", label: "Aircraft emergencies", about: "Aircraft that declare an emergency by radio code.", icon: ring(SEVERITY[2]), kind: (k) => k === "aircraft_emergency" },
   { id: "grid", label: "European power grid", about: "Its frequency, the same in the whole of continental Europe, measured in Germany. Normal is within 0.05 Hz of 50; a jump of 0.2 means that a large part of supply or demand has gone.", icon: ring("#ffd27a"), kind: (k) => k === "grid_frequency" },
@@ -95,25 +99,25 @@ const LAYERS = [
 ];
 // How the panel lists the layers.
 const GROUPS = [
-  { id: "sky", label: "Sky", layers: ["aircraft", "circling", "emergency", "gnss", "airspace"] },
-  { id: "sea", label: "Sea", layers: ["ships", "traffic", "cables", "energy", "ranges"] },
+  { id: "sky", label: "Sky", layers: ["aircraft", "circling", "emergency", "gnss", "airspace", "sigmet"] },
+  { id: "sea", label: "Sea", layers: ["ships", "traffic", "navarea", "cables", "energy", "ranges"] },
   { id: "meteo", label: "Weather", layers: ["radar", "lightning", "clouds", "weather", "air"] },
   { id: "roads", label: "Roads and railways", layers: ["roads", "flow", "rail", "running", "trains", "strikes"] },
   { id: "cameras", label: "Cameras", layers: ["cameras", "webcams"] },
   { id: "hazards", label: "Fires, floods, earthquakes", layers: ["fires", "rivers", "alert", "quake"] },
-  { id: "conflict", label: "Conflict", layers: ["sirens", "news"] },
+  { id: "conflict", label: "Conflict", layers: ["sirens", "travel", "news"] },
   { id: "networks", label: "Networks and power", layers: ["grid", "line", "probes", "online", "outage", "cyber", "space", "nuclear", "mesh"] },
 ];
 const SHORT = { radar: "radar", roads: "incidents", rail: "railways", running: "trains", trains: "stations", strikes: "strikes", flow: "traffic speed", cameras: "roads", webcams: "weather and towns", lightning: "lightning", clouds: "clouds", aircraft: "military and rescue",
   ships: "of interest", traffic: "other ships", gnss: "GNSS", quake: "earthquakes", alert: "Civil Protection", fires: "fires", sirens: "air alerts", airspace: "airspace", grid: "power grid", outage: "internet", circling: "circling",
-  emergency: "emergencies", space: "space weather", news: "news", rivers: "rivers", weather: "cities", air: "air pollution", cables: "cables", energy: "pipelines, wind", ranges: "military areas", nuclear: "nuclear", mesh: "mesh", line: "our line", probes: "probes", online: "services", cyber: "security" };
+  emergency: "emergencies", space: "space weather", news: "news", rivers: "rivers", weather: "cities", air: "air pollution", cables: "cables", energy: "pipelines, wind", ranges: "military areas", nuclear: "nuclear", mesh: "mesh", line: "our line", probes: "probes", online: "services", cyber: "security", sigmet: "weather aloft", navarea: "warnings to ships", travel: "travel" };
 // Presets: which layers, and where to look. What the reader then changes is kept with each preset.
 const VIEWS = {
   radar: { label: "Radar", title: "Centred on home: the layers follow the zoom", on: [] },
   home: { label: "Home", title: "What matters around home", place: "home",
     on: ["aircraft", "circling", "emergency", "radar", "lightning", "weather", "rivers", "alert", "roads", "flow", "rail", "running", "trains", "strikes", "cameras", "webcams", "fires", "quake", "grid", "line", "online", "outage", "mesh"] },
   military: { label: "Military", title: "Aircraft, ships, jamming and alerts over Europe", place: "europe",
-    on: ["aircraft", "circling", "emergency", "gnss", "airspace", "ships", "ranges", "sirens"] },
+    on: ["aircraft", "circling", "emergency", "gnss", "airspace", "ships", "navarea", "ranges", "sirens"] },
   hazards: { label: "Hazards", title: "Storms, floods, fires, earthquakes and bad air", place: "region",
     on: ["radar", "lightning", "weather", "rivers", "alert", "roads", "rail", "cameras", "webcams", "air", "fires", "quake", "emergency", "circling"] },
   networks: { label: "Networks", title: "Cables, pipelines, power, internet and satellites", place: "europe",
@@ -140,7 +144,7 @@ const SERIOUS_EVENTS = new Set(["quake", "alert", "emergency", "circling", "rail
 const matters = ({ geometry, properties: p }) => p.severity >= (p.kind === "road" ? 9 : 2)
   || (p.severity >= 1 && Boolean(geometry) && km(home, geometry.coordinates) <= 50);
 // No past is kept for these: while the clock is moved back they are hidden rather than wrong.
-const LIVE_ONLY = new Set(["flow", "running", "trains", "cameras", "webcams", "traffic", "weather", "air", "mesh", "probes"]);
+const LIVE_ONLY = new Set(["flow", "running", "trains", "cameras", "webcams", "traffic", "weather", "air", "mesh", "probes", "sigmet", "navarea", "travel"]);
 const OTHER_KINDS = new Set(["weather_alert", "internet_outage", "aircraft_emergency", "aircraft_circling", "aircraft_nearby", "space_weather", "grid_frequency", "news_violence",
   "heat", "air_alert", "airspace_warning", "lightning", "road", "rail", "strike", "train_delays", "line_down", "network_drop", "service_down", "cyber_alert", "route_anomaly"]);
 // These have a layer of their own: no second mark on the map.
@@ -633,7 +637,17 @@ function netCard(p) {
   return { title: p.anchor ? "RIPE Atlas anchor" : "RIPE Atlas probe", rows: [["Network", `${p.operator ? `${p.operator}, ` : ""}AS${p.asn}`], ["State", p.on ? "on" : "off"], ["Since", ago(p.since)], ["Ping to root servers", p.rtt ? `${p.rtt} ms` : p.lost ? "no answer" : null]],
     notes: ["Its place is rounded to about a kilometre."], links: [["Page of the probe", `https://atlas.ripe.net/probes/${encodeURIComponent(p.entity)}/`]] };
 }
+// Areas and points of several small sources: "layer" says which.
+const extraMarks = (features) => features.flatMap((f) => (f.properties.ring ? [f, { ...f, geometry: { type: "Polygon", coordinates: [f.properties.ring] } }] : [f]));
+const ADVICE = ["", "Avoid some areas unless essential", "Avoid some areas", "Avoid unless essential", "Avoid the whole country"];
+function extraCard(p) {
+  const metres = (feet) => `${(Math.round(feet * 0.3048 / 100) * 100).toLocaleString()} m`;
+  if (p.layer === "sigmet") return { title: p.name, tag: [EXTRA.sigmet, `Flight region of ${p.region}`], rows: [["Height", p.top ? `${metres(p.base || 0)} to ${metres(p.top)}` : null], ["Until", time(p.until)]] };
+  if (p.layer === "navarea") return { title: p.name, tag: [EXTRA.navarea, p.sea], rows: [["Number", `NAVAREA III ${p.number}`], ["Issued", ago(p.ts)]], notes: [p.text] };
+  return { title: p.country, tag: [EXTRA.travel, ADVICE[p.level]], rows: [["Page changed", ago(p.ts)], ["Last change", p.note]], links: [["Read the advice", p.url]] };
+}
 function openFeature(layer, p, at) {
+  if (layer === "extra") { show(at, extraCard(p)); return; }
   if (layer === "probes") { show(at, netCard(p)); return; }
   if (layer === "aircraft") {
     show(at, aircraftCard(p));
@@ -685,7 +699,7 @@ function addLayers() {
   for (const [what, color] of Object.entries(RAIL)) map.addImage(`rail-${what}`, icon(color, TRAIN), { pixelRatio: 2 });
   for (const [what, color] of Object.entries(ROAD)) map.addImage(`road-${what}`, icon(color, "M8 2.5L14 13H2z"), { pixelRatio: 2 });
   map.addImage("camera", icon("#9fd8cf", LENS), { pixelRatio: 2 }); map.addImage("webcam", icon("#c9b6f2", LENS), { pixelRatio: 2 });
-  for (const id of ["gnss", "trails", "path", "events", "rivers", "mesh", "traffic", "ships", "aircraft", "blind", "cities", "infrastructure", "here", "fires", "airspace", "lightning", "roads", "rail", "trains", "running", "flow", "cameras", "webcams", "probes"]) {
+  for (const id of ["gnss", "trails", "path", "events", "rivers", "mesh", "traffic", "ships", "aircraft", "blind", "cities", "infrastructure", "here", "fires", "airspace", "lightning", "roads", "rail", "trains", "running", "flow", "cameras", "webcams", "probes", "extra"]) {
     map.addSource(id, { type: "geojson", data: EMPTY });
   }
   map.addSource("rings", { type: "geojson", data: fc([
@@ -746,6 +760,11 @@ function addLayers() {
     "icon-size": ["interpolate", ["linear"], ["zoom"], 7, 0.45, 11, 0.85] } });
   add({ id: "cameras", type: "symbol", source: "cameras", minzoom: 7, layout: { "icon-image": "camera", "icon-padding": 0,
     "icon-size": ["interpolate", ["linear"], ["zoom"], 7, 0.45, 11, 0.85] } });
+  for (const [id, colour] of Object.entries(EXTRA)) {
+    const mine = (shape) => ["all", ["==", ["get", "layer"], id], ["==", ["geometry-type"], shape]];
+    add({ id: `x-${id}`, type: "fill", source: "extra", filter: mine("Polygon"), paint: { "fill-color": colour, "fill-opacity": 0.14, "fill-outline-color": colour } });
+    add({ id: `x-${id}-dot`, type: "circle", source: "extra", filter: mine("Point"), paint: { "circle-radius": 5, "circle-color": colour, "circle-stroke-color": "#101316", "circle-stroke-width": 1.5 } });
+  }
   add({ id: "probes", type: "circle", source: "probes", filter: ["!=", ["get", "state"], 3], paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 2, 10, 5.5], "circle-color": ["match", ["get", "state"], 0, "#6fd08c", 2, SEVERITY[3], "#77828d"], "circle-stroke-color": "#101316", "circle-stroke-width": 1 } });
   add({ id: "hubs", type: "circle", source: "probes", filter: ["==", ["get", "state"], 3], paint: { "circle-radius": 9, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": ["match", ["get", "level"], 0, "#e8edf2", 1, SEVERITY[1], SEVERITY[3]], "circle-stroke-width": 2 } });
   add({ id: "trains", type: "circle", source: "trains", minzoom: 6.5, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 7, 4, 11, 7], "circle-color": "#101316",
@@ -800,7 +819,7 @@ function addLayers() {
     "symbol-sort-key": ["get", "order"] },
     paint: { "text-color": ["interpolate", ["linear"], ["get", "temp"], -10, "#8ab4ff", 5, "#cfe3ee", 18, "#ffe08a", 30, "#ff9a5c", 40, "#ff5c5c"], ...halo } });
 
-  const clickable = ["probes", "hubs", "aircraft", "ships", "events", "rail", "running", "trains", "roads", "fires", "lightning", "airspace", "mesh", "rivers", "weather", "cameras", "webcams", "flow", "traffic", "nuclear", "platform", "landing", "pipeline", "surveyed", "cable", "wind", "military", "gnss", "sirens", "outages"]; // first found wins
+  const clickable = ["probes", "hubs", ...Object.keys(EXTRA).map((id) => `x-${id}-dot`), "aircraft", "ships", "events", "rail", "running", "trains", "roads", "fires", "lightning", "airspace", "mesh", "rivers", "weather", "cameras", "webcams", "flow", "traffic", "nuclear", "platform", "landing", "pipeline", "surveyed", "cable", "wind", "military", "gnss", "sirens", "outages"]; // first found wins
   // The library closes the open card before the click arrives here, so remember if there was one.
   let waiting, openBefore = false;
   map.getCanvas().addEventListener("pointerdown", () => { openBefore = Boolean(popup?.isOpen()); }, true);
@@ -969,7 +988,7 @@ function drawCounts() {
 }
 // "0" must mean "looked and found nothing", never "has not looked yet".
 const SOURCES = { radar: "arpa_radar", aircraft: ["adsb_area", "adsb_military"], circling: "adsb_area", fires: "fires", sirens: "sirens", airspace: "easa_airspace", lightning: "lightning", clouds: "clouds", roads: "roads", rail: "rail", running: "trains", trains: "trains", strikes: "strikes", flow: "road_flow", cameras: "cameras", webcams: "webcams", ships: "openwaters_ais", traffic: "openwaters_ais", gnss: "adsb_area",
-  quake: "ingv", alert: "dpc_bulletin", grid: "grid", outage: "ioda", space: "noaa_scales", news: "gdelt", rivers: ["arpa_rivers", "omirl", "emilia_rivers", "lombardy_rivers"], weather: "weather", air: "air", cables: "infrastructure", energy: "infrastructure", ranges: "infrastructure", nuclear: "infrastructure", mesh: "meshmonitor", emergency: "adsb_area", line: ["home_line", "networks", "cf_radar"], probes: ["atlas", "exchanges"], online: "services", cyber: "cyber" };
+  quake: ["ingv", "emsc"], alert: "dpc_bulletin", grid: "grid", outage: "ioda", space: "noaa_scales", news: "gdelt", rivers: ["arpa_rivers", "omirl", "emilia_rivers", "lombardy_rivers"], weather: "weather", air: "air", cables: "infrastructure", energy: "infrastructure", ranges: "infrastructure", nuclear: "infrastructure", mesh: "meshmonitor", emergency: "adsb_area", line: ["home_line", "networks", "cf_radar"], probes: ["atlas", "exchanges"], online: "services", cyber: "cyber", sigmet: "sigmet", navarea: "navarea", travel: "travel_advice" };
 const every = (s) => (s < 5400 ? `${Math.round(s / 60)} min` : s < 2 * 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`);
 // How old the data are. The date of the last earthquake or notice says nothing, so there it is when the source was asked.
 function drawAge(layer, list) {
@@ -1009,11 +1028,11 @@ async function refresh() {
   if (state.at) return; // the past does not change
   const run = ++loading, t = Math.floor(now()), since = t - state.hours * 3600;
   try {
-    const [status, events, tracks, trails, cells, stations, fleet, nodes, cities, close, closeTrails, fires, sirens, airspace, lightning, flow, cameras, webcams, trains, onTheWay, atlas, networks, exchanges, line] = await Promise.all([
+    const [status, events, tracks, trails, cells, stations, fleet, nodes, cities, close, closeTrails, fires, sirens, airspace, lightning, flow, cameras, webcams, trains, onTheWay, atlas, networks, exchanges, line, ...extra] = await Promise.all([
       get("/api/status"), get(`/api/events?since=${since}&limit=5000`), get(`/api/tracks?since=${t - LIVE}&source=adsb_military`),
       get(`/api/trails?since=${since}&source=adsb_military`), get(`/api/cells?since=${since}`), get("/api/stations"), get("/api/ships"), get(`/api/tracks?since=${t - 6 * 3600}&source=meshmonitor`), get("/api/cities"),
       get(`/api/tracks?since=${t - LIVE}&source=adsb_area`), get(`/api/trails?since=${since}&source=adsb_area`),
-      get("/api/now/fires"), get("/api/now/sirens"), get("/api/now/easa_airspace"), get("/api/lightning"), get("/api/now/road_flow"), get("/api/now/cameras"), get("/api/now/webcams"), get("/api/now/trains"), get("/api/trains"), get("/api/now/atlas"), get("/api/now/networks"), get("/api/now/exchanges"), get("/api/now/home_line")]);
+      get("/api/now/fires"), get("/api/now/sirens"), get("/api/now/easa_airspace"), get("/api/lightning"), get("/api/now/road_flow"), get("/api/now/cameras"), get("/api/now/webcams"), get("/api/now/trains"), get("/api/trains"), get("/api/now/atlas"), get("/api/now/networks"), get("/api/now/exchanges"), get("/api/now/home_line"), get("/api/now/sigmet"), get("/api/now/navarea"), get("/api/now/travel_advice")]);
     cities.features.forEach((f, i) => { f.properties.order = km(home, f.geometry.coordinates); });
     if (run !== loading || state.at) return; // a newer request has started, or the clock was moved back
     const from = (source, max) => tracks.features.filter((f) => f.properties.source === source && t - f.properties.ts <= max);
@@ -1029,7 +1048,7 @@ async function refresh() {
     // One bad reading is noise: ask for at least two, and one aircraft in twenty.
     const over = rivers.filter((f) => f.properties.over > 0).length;
     const gnss = cells.features.filter(({ properties: p }) => p.degraded >= 2 && p.degraded / p.rated >= 0.05);
-    for (const [id, data] of Object.entries({ aircraft, ships, traffic, cities: cities.features, mesh, rivers, gnss, fires: fires.features.filter((f) => t - f.properties.ts <= 86400 + 5400), airspace: airspace.features, flow: flow.features, cameras: cameras.features, webcams: webcams.features, trains: trains.features, probes: netMarks(atlas.features, networks.features, exchanges.features), trails: [...trails.features, ...closeTrails.features] })) {
+    for (const [id, data] of Object.entries({ aircraft, ships, traffic, cities: cities.features, mesh, rivers, gnss, fires: fires.features.filter((f) => t - f.properties.ts <= 86400 + 5400), airspace: airspace.features, flow: flow.features, cameras: cameras.features, webcams: webcams.features, trains: trains.features, extra: extraMarks(extra.flatMap((d) => d.features)), probes: netMarks(atlas.features, networks.features, exchanges.features), trails: [...trails.features, ...closeTrails.features] })) {
       map.getSource(id).setData(fc(data));
     }
     state.events = events.features;
@@ -1044,6 +1063,7 @@ async function refresh() {
     for (const f of state.events) if (f.properties.kind !== "grid_frequency") counts[layerOf(f.properties.kind)]++;
     const own = line.features[0]?.properties, low = networks.features.filter((f) => f.properties.level).length;
     if (own) counts.line = `${own.up ? `${Math.round(own.ms)} ms` : "line down"}${low ? `, ${low} low` : ""}`;
+    for (const id of Object.keys(EXTRA)) counts[id] = extra.flatMap((d) => d.features).filter((f) => f.properties.layer === id).length;
     counts.probes = `${atlas.features.filter((f) => f.properties.on).length} on`;
     counts.lightning = drawLightning(lightning.flashes, t);
     counts.roads = roadsNow().length;
