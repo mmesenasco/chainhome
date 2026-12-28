@@ -30,6 +30,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `lombardy_rivers` | River levels in Lombardy | 30 min | Regional open data, 2 to 3 hours late; publishes no thresholds |
 | `weather` | Temperature, rain, pressure and wind in the 60 nearest cities within 500 km | 30 min | Measured at an airport within 25 km when there is one, otherwise Open-Meteo |
 | `air` | PM2.5, PM10, NO₂ and ozone around home | 3 h | **Calculated** by the CAMS European model, not measured |
+| `infrastructure` | Submarine cables and landing points, pipelines, platforms, wind farms, military areas at sea, nuclear plants | 7 days | TeleGeography, **non-commercial use only** (CC BY-NC-SA), and EMODnet; no military areas for Italy |
 | `openwaters_ais` | Every ship in seven European seas (no pleasure craft); a history of listed, military, rescue, works and drifting ones | 15 min | Free for non-commercial use |
 | `ship_lists` | Sanctioned ships, "shadow fleet" and port detentions, by IMO number | 1 day | OpenSanctions, **non-commercial use only** (CC BY-NC); turn it off otherwise |
 | `aircraft_list` | Operator and role of 17,000 military, state and rescue aircraft | 1 day | plane-alert-db, ODbL |
@@ -61,6 +62,12 @@ weather, air pollution and mesh nodes, with rings at 50, 150 and 300 km from hom
   published. Open a gauge to see its last 24 hours against the thresholds.
 - Air pollution is a model on a grid of about 11 km, sampled every 40 km: it shows the general
   situation, not your street. Colours follow the European Air Quality Index.
+- Click an empty point, or "What happened around here?" in any card, to see everything recorded
+  around it in time order, and the cables, pipelines and other fixed things nearby. Outages count for
+  the whole country and space weather for everyone. Ships in the list are only the ones of interest.
+- Named submarine cables follow **schematic** routes, sometimes tens of kilometres from the real
+  ones, so no distance is given. Surveyed routes come from sea charts, mostly French, and often have no name.
+  The card of a ship says when it is within 3 km of a surveyed cable, a pipeline or a military area.
 - News of violence is off by default: a machine classifies it, and it is often wrong.
 - An outage colours the whole country: where exactly is not known.
 - A ship is "drifting" when it is large, says it is under way, moves at less than 4 knots for 40
@@ -165,6 +172,9 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 | `/api/cells?since=` | GNSS quality per 0.5° cell, GeoJSON |
 | `/api/radar?hours=` | Radar pictures of the last hours (24 at most) and where to lay them |
 | `/api/stations` | Latest value of each river and rain station, its thresholds and its change in an hour, GeoJSON |
+| `/api/here?lat=&lon=&km=&hours=` | What happened around a point, newest first, and what stands there |
+| `/api/infrastructure` | Cables, pipelines, platforms, wind farms, military areas and nuclear plants, GeoJSON |
+| `/api/cables/ID` | Owners, length and landing points of a submarine cable |
 | `/api/cities` | Weather now in the cities around home, GeoJSON |
 | `/api/air` | Pictures of air pollution, where to lay them and the values at home |
 | `/api/tracks?source=&since=` | Last position of each aircraft or node, GeoJSON |

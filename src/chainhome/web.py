@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
 import html
 import json
 import logging
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import aiohttp
 from aiohttp import web
 
-from . import __version__, radar, ships
+from . import __version__, here, infrastructure, radar, ships
 from .collector import Collector, source_state
 from .collectors import arpa_radar, weather
 from .config import Config
@@ -28,6 +30,7 @@ log = logging.getLogger("chainhome")
 PHOTOS = "https://api.planespotters.net/pub/photos/hex/"
 VESSELS = "https://ais.openwaters.io/v1/vessels/"
 
+CABLE = "https://www.submarinecablemap.com/api/v3/cable/"
 STATIC = Path(__file__).parent / "static"
 CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'"
 TILES = "https://tiles.openfreemap.org"
@@ -236,6 +239,52 @@ async def api_air(request: web.Request) -> web.Response:
     })
 
 
+def _marine(app: web.Application) -> Path:
+    return app[CONFIG].data_dir / "infrastructure.json"
+
+
+async def api_infrastructure(request: web.Request) -> web.StreamResponse:
+    """Cables, pipelines, platforms, wind farms, military areas and nuclear plants."""
+    path = _marine(request.app)
+    if not path.is_file():
+        return web.json_response({"type": "FeatureCollection", "features": []})
+    response = web.FileResponse(path, headers={"Content-Type": "application/json"})
+    response.enable_compression()
+    return response
+
+
+async def api_cable(request: web.Request) -> web.Response:
+    """Owners, length and landing points of a submarine cable."""
+    doc = await ask(request.app, f"{CABLE}{request.match_info['id']}.json", 86400) or {}
+    points = [p.get("name") for p in doc.get("landing_points") or []]
+    return web.json_response({k: doc.get(k) for k in (
+        "name", "length", "owners", "suppliers", "rfs", "is_planned", "url")} | {"points": points})
+
+
+def _number(request: web.Request, name: str, low: float, high: float, default: Any = None) -> float:
+    try:
+        value = float(request.query.get(name, default))
+    except (TypeError, ValueError):
+        raise web.HTTPBadRequest(text=f"{name} must be a number") from None
+    if not low <= value <= high:  # also refuses NaN
+        raise web.HTTPBadRequest(text=f"{name} must be between {low:g} and {high:g}")
+    return value
+
+
+async def api_here(request: web.Request) -> web.Response:
+    """What happened around a point, newest first, and what stands there."""
+    lat, lon = _number(request, "lat", -90, 90), _number(request, "lon", -180, 180)
+    km = _number(request, "km", 1, 300, 50)
+    until = int(time.time())
+    since = until - int(_number(request, "hours", 1, 720, 24) * 3600)
+    doc = here.look(request.app[DB], lat, lon, km, since, until, _hidden(request))
+    count = len(doc["items"])
+    doc["items"] = doc["items"][:200]
+    around = await asyncio.to_thread(
+        infrastructure.near, _marine(request.app), lat, lon, min(km, 50))
+    return web.json_response(doc | {"count": count, "around": around[:40]})
+
+
 async def api_air_picture(request: web.Request) -> web.StreamResponse:
     key = request.match_info["key"]
     path = request.app[CONFIG].data_dir / "air" / f"{key}.png"
@@ -290,6 +339,9 @@ async def api_ship(request: web.Request) -> web.Response:
         d["listing"] = None
     track = await ask(request.app, f"{VESSELS}{mmsi}/track", 300)
     geometry = (track or {}).get("geometry") or {}
+    d["near"] = [x for x in await asyncio.to_thread(
+        infrastructure.near, _marine(request.app), rows[0]["lat"], rows[0]["lon"], 3)
+        if x["kind"] in ("surveyed", "pipeline", "platform", "wind", "military")][:4]
     d["path"] = geometry.get("coordinates") if geometry.get("type") == "LineString" else None
     return web.json_response(d)
 
@@ -434,6 +486,8 @@ def build_app(
         web.get("/", index), web.get("/status", status_page), web.get("/api/config", api_config),
         web.get("/api/trails", api_trails), web.get("/api/cells", api_cells),
         web.get("/api/stations", api_stations),
+        web.get("/api/infrastructure", api_infrastructure), web.get("/api/here", api_here),
+        web.get(r"/api/cables/{id:[a-z0-9-]+}", api_cable),
         web.get("/api/cities", api_cities), web.get("/api/air", api_air),
         web.get("/api/air/{key}.png", api_air_picture), web.get("/api/radar", api_radar),
         web.get("/api/ships", api_ships), web.get(r"/api/ships/{mmsi:\d{9}}", api_ship),

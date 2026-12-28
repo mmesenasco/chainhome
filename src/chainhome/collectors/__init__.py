@@ -4,6 +4,7 @@ from .adsb import AdsbArea, AdsbMilitary
 from .arpa_radar import ArpaRadar
 from .dpc import DpcBulletin
 from .gdelt import Gdelt
+from .infrastructure import Infrastructure
 from .ingv import Ingv
 from .ioda import Ioda
 from .lists import AircraftList, ShipLists
@@ -17,5 +18,5 @@ from .weather import Air, Weather
 ALL = [
     AircraftList, ShipLists,
     ArpaRadar, AdsbMilitary, AdsbArea, Gdelt, Ioda, NoaaScales, Ingv, DpcBulletin, Omirl,
-    ArpaRivers, EmiliaRivers, LombardyRivers, Weather, Air, OpenWaters, MeshMonitor,
+    ArpaRivers, EmiliaRivers, LombardyRivers, Weather, Air, Infrastructure, OpenWaters, MeshMonitor,
 ]

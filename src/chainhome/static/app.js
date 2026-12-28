@@ -26,6 +26,7 @@ const dot = (c, r = 5) => shape(`<circle cx="8" cy="8" r="${r}" fill="${c}"/>`);
 const ring = (c) => shape(`<circle cx="8" cy="8" r="5" fill="none" stroke="${c}" stroke-width="2"/>`);
 const ship = (c) => shape(`<path fill="${c}" d="M8 1.5c2 2 2.7 4 2.7 6.5v5.5H5.3V8c0-2.5.7-4.5 2.7-6.5z"/>`);
 const square = (c) => shape(`<rect x="3" y="3" width="10" height="10" fill="${c}"/>`);
+const MARINE = { cable: "#5f7fa8", surveyed: "#8fd0ff", landing: "#8fd0ff", pipeline: "#c98f5a", platform: "#e0b080", wind: "#7fc7a0", military: "#d06a7c", nuclear: "#d8e06a" };
 const LAYERS = [
   { id: "radar", label: "Weather radar", on: true, icon: square("#348ecf"), map: ["radar", "radar-reach", "blind"] },
   { id: "aircraft", label: "Military aircraft", on: true, icon: plane("#d5dade"), map: ["trails", "aircraft"],
@@ -46,6 +47,12 @@ const LAYERS = [
     legend: [["below", RIVER[0]], ["attention", RIVER[1]], ["guard", RIVER[2]], ["danger", RIVER[3]], ["no thresholds", RIVER_BARE]] },
   { id: "weather", label: "Weather in cities", on: true, icon: ring("#ffd27a"), map: ["weather"] },
   { id: "air", label: "Air pollution, calculated", on: false, icon: square("#ebd750"), map: ["air"] },
+  { id: "cables", label: "Submarine cables", on: true, icon: square(MARINE.cable), map: ["cable", "surveyed", "landing"],
+    legend: [["schematic route", MARINE.cable], ["surveyed route", MARINE.surveyed]] },
+  { id: "energy", label: "Pipelines, platforms, wind farms", on: false, icon: square(MARINE.pipeline), map: ["wind", "pipeline", "platform"],
+    legend: [["pipeline", MARINE.pipeline], ["platform", MARINE.platform], ["wind farm", MARINE.wind]] },
+  { id: "ranges", label: "Military areas at sea", on: false, icon: square(MARINE.military), map: ["military", "military-edge"] },
+  { id: "nuclear", label: "Nuclear power plants", on: false, icon: dot(MARINE.nuclear), map: ["nuclear"] },
   { id: "mesh", label: "Mesh nodes", on: true, icon: dot(MESH, 3), map: ["mesh"] },
 ];
 const OTHER_KINDS = new Set(["weather_alert", "internet_outage", "aircraft_emergency", "space_weather", "news_violence"]);
@@ -55,17 +62,21 @@ const layerOf = (kind) => LAYERS.find((l) => l.kind?.(kind)).id;
 const saved = (() => { try { return JSON.parse(localStorage.getItem("chainhome")) || {}; } catch { return {}; } })();
 const state = {
   hours: Object.values(WINDOWS).includes(saved.hours) ? saved.hours : 24,
-  off: new Set(Array.isArray(saved.off) ? saved.off : LAYERS.filter((l) => !l.on).map((l) => l.id)),
+  // A layer added after the last visit starts as its author meant, not simply on.
+  off: new Set([...(Array.isArray(saved.off) ? saved.off : []), ...LAYERS.filter((l) => !l.on
+    && !(Array.isArray(saved.known) ? saved.known : saved.off ? ["news"] : []).includes(l.id)).map((l) => l.id)]),
   serious: saved.serious === true,
   closed: saved.closed ?? innerWidth <= 700,
   tab: saved.tab === "events" ? "events" : "layers",
   air: saved.air || "pm2_5",
+  here: saved.here || 50,
   events: [],
+  rivers: [],
 };
 const save = () => {
   try {
     localStorage.setItem("chainhome", JSON.stringify({
-      hours: state.hours, off: [...state.off], serious: state.serious, closed: state.closed, tab: state.tab, air: state.air }));
+      hours: state.hours, off: [...state.off], known: LAYERS.map((l) => l.id), here: state.here, serious: state.serious, closed: state.closed, tab: state.tab, air: state.air }));
   } catch { /* private window: choices last until the page closes */ }
 };
 
@@ -135,14 +146,21 @@ function card(content) {
   for (const note of notes) if (note) box.append(el("p", { textContent: note }));
   const safe = links.filter((l) => l && /^https?:\/\//.test(l[1]));
   if (safe.length) box.append(el("p", { className: "links" }, ...safe.map(link)));
+  if (content.around) box.append(hereLink(content.around));
   return box;
 }
+const hereLink = (at) => {
+  const button = el("button", { className: "more", textContent: "What happened around here?" });
+  button.onclick = () => openHere(at);
+  return button;
+};
 function show(at, content) {
   popup?.remove();
   opened++;
-  const mine = popup = new maplibregl.Popup({ maxWidth: "330px" }).setLngLat(at).setDOMContent(card(content)).addTo(map);
+  if (!content.node) content.around = at;
+  const mine = popup = new maplibregl.Popup({ maxWidth: "330px" }).setLngLat(at).setDOMContent(content.node || card(content)).addTo(map);
   if (!map.isMoving()) requestAnimationFrame(reveal);
-  mine.on("close", () => { if (popup === mine) { opened++; map.getSource("path").setData(EMPTY); } });
+  mine.on("close", () => { if (popup === mine) { opened++; map.getSource("path").setData(EMPTY); map.getSource("here").setData(EMPTY); } });
 }
 // Move the map just enough to show the whole card, clear of the panel and of the radar bar.
 function reveal() {
@@ -161,7 +179,7 @@ async function complete(path, fill) {
   try {
     const content = fill(await get(path));
     if (turn !== opened) return;
-    popup.setDOMContent(card(content));
+    popup.setDOMContent(card({ ...content, around: popup.getLngLat().toArray() }));
     requestAnimationFrame(reveal);
   } catch (error) { console.warn(error); }
 }
@@ -194,12 +212,77 @@ function shipCard(p) {
       ["Now", [upper(p.status), p.sog != null ? `${p.sog} kn` : ""].filter(Boolean).join(", ")],
       ["Slow since", p.slow_since ? ago(p.slow_since) : null],
       ["Size", p.length ? `${p.length}${p.beam ? ` × ${p.beam}` : ""} m` : null], ["Draught", p.draught ? `${p.draught} m` : null],
+      ["Close to", p.near?.map((x) => `${thing(x).toLowerCase()} ${x.name}${x.km ? ` (${x.km} km)` : ""}`).join("; ")],
       ["IMO", p.imo], ["Seen", ago(p.ts)]],
     notes: [l?.status.includes("detained") ? "Held by port inspectors in the past." : "",
       p.why === "listed" ? "Matched by IMO number, which a ship can declare falsely." : ""],
     links: [["MarineTraffic", `https://www.marinetraffic.com/en/ais/details/ships/mmsi:${p.entity}`],
       p.imo ? ["VesselFinder", `https://www.vesselfinder.com/vessels/details/${p.imo}`] : null, l ? ["OpenSanctions", l.url] : null],
   };
+}
+const THINGS = { cable: "Submarine cable", surveyed: "Submarine cable", landing: "Cable landing", pipeline: "Pipeline", platform: "Offshore platform",
+  wind: "Wind farm", military: "Military area", nuclear: "Nuclear power plant" };
+const thing = (p) => THINGS[p.kind] || p.kind;
+const marineCard = (p, more) => ({ title: p.name, tag: [MARINE[p.kind], thing(p)],
+  rows: [["Status", more?.is_planned ? "Planned" : upper(p.status)], ["Carries", p.carries], ["From, to", p.route !== p.name ? p.route : null], ["Used for", p.use], ["Also", p.also],
+    ["Power", p.power_mw ? `${p.power_mw} MW` : null], ["Turbines", p.turbines], ["Operator", p.operator], ["Country", p.country],
+    ["In service", more?.rfs], ["Length", more?.length], ["Owners", more?.owners],
+    ["Lands at", more?.points?.length ? more.points.slice(0, 8).join("; ") + (more.points.length > 8 ? ` and ${more.points.length - 8} more` : "") : null]],
+  notes: [p.kind === "cable" ? "The route is schematic: the real cable can be tens of kilometres away." : "",
+    p.kind === "surveyed" ? "The route comes from sea charts; the name of the cable is often not published." : ""],
+  links: [p.kind === "cable" ? ["Submarine Cable Map", `https://www.submarinecablemap.com/submarine-cable/${encodeURIComponent(p.id)}`]
+    : p.kind === "landing" ? ["Submarine Cable Map", `https://www.submarinecablemap.com/landing-point/${encodeURIComponent(p.id)}`] : null] });
+
+// ---- what happened around one point ----
+const RADII = [10, 25, 50, 100, 200];
+const KIND_NAMES = { aircraft: "aircraft", ship: "ship", gnss: "satellite navigation", weather_alert: "weather alert", internet_outage: "internet",
+  space_weather: "space weather", news_violence: "news, unverified", aircraft_emergency: "aircraft emergency", river: "river" };
+function openHere(at, keep) {
+  const point = Array.isArray(at) ? at : [at.lng, at.lat], radius = state.here;
+  const list = el("div", { className: "here" }, el("p", { textContent: "Looking…" }));
+  const choose = (label, values, current, set) => {
+    const box = el("select", { ariaLabel: label }, ...values.map((v) => el("option", { value: v, textContent: `${v} km`, selected: v === current })));
+    box.onchange = () => { set(Number(box.value)); save(); openHere(point, true); };
+    return box;
+  };
+  const span = Object.values(WINDOWS).includes(state.hours) ? (state.hours > 48 ? `${state.hours / 24} days` : `${state.hours} h`) : "";
+  show(point, { node: el("div", {}, el("strong", { textContent: "What happened around here" }),
+    el("div", { className: "row" }, el("span", { textContent: "Within" }), choose("Radius", RADII, radius, (v) => { state.here = v; }), el("span", { textContent: `, last ${span}` })), list) });
+  map.getSource("here").setData(fc([{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: circle(point, radius) } }]));
+  const turn = opened;
+  get(`/api/here?lat=${point[1].toFixed(5)}&lon=${point[0].toFixed(5)}&km=${radius}&hours=${state.hours}`).then((doc) => {
+    if (turn !== opened) return;
+    drawHere(list, doc, point, radius);
+    requestAnimationFrame(reveal);
+  }).catch((error) => { console.warn(error); if (turn === opened) list.replaceChildren(el("p", { textContent: "No answer. Close and try again." })); });
+}
+function drawHere(list, doc, point, radius) {
+  const high = state.rivers.filter((f) => f.properties.over > 0 && km(point, f.geometry.coordinates) <= radius).map((f) => ({
+    ts: f.properties.ts, kind: "river", severity: f.properties.over, km: Math.round(km(point, f.geometry.coordinates)),
+    title: `${f.properties.name}: ${STAGES[f.properties.over].toLowerCase()}`, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] }));
+  const items = [...high, ...doc.items].sort((a, b) => b.ts - a.ts);
+  const rows = items.map((x) => {
+    const place = x.where || (x.km < 1 ? "here" : `${Math.round(x.km)} km`);
+    const role = x.kind === "aircraft" ? ROLE_NAMES[x.detail] || x.detail : x.kind === "ship" ? SHIPS[x.detail]?.[1] : null;
+    const long = x.since && x.ts - x.since > 600 ? `, for ${Math.round((x.ts - x.since) / 60)} min` : "";
+    const row = el(x.lat != null ? "button" : "div", { className: "item" }, el("i"),
+      el("span", {}, el("b", { textContent: x.title }), el("small", { textContent:
+        [`${time(x.ts)}${long}`, role ? role.toLowerCase() : KIND_NAMES[x.kind] || x.kind.replaceAll("_", " "), place, x.times > 1 ? `${x.times} times` : ""].filter(Boolean).join(" · ") })));
+    row.firstChild.style.background = x.kind === "ship" ? SHIPS[x.detail]?.[0] || "#8f99a4" : x.kind === "aircraft" ? ROLES[x.detail] || ROLES.other : SEVERITY[x.severity] || SEVERITY[0];
+    if (x.lat != null) row.onclick = () => map.easeTo({ center: [x.lon, x.lat] });
+    return row;
+  });
+  const parts = [rows.length ? el("div", {}, ...rows) : el("p", { textContent: "Nothing recorded here in this time." })];
+  if (doc.count > doc.items.length) parts.push(el("p", { textContent: `Only the latest ${doc.items.length} of ${doc.count}.` }));
+  if (doc.around.length) {
+    const same = new Map(); // nearest first: keep the nearest of those with the same name
+    for (const x of doc.around) { const k = `${x.kind} ${x.name}`; same.has(k) ? same.get(k).more++ : same.set(k, { ...x, more: 0 }); }
+    const short = [...same.values()].slice(0, 12), rest = same.size - short.length;
+    parts.push(el("h4", { textContent: `Standing here${radius > 50 ? ", within 50 km" : ""}` }), el("dl", {}, ...short.flatMap((x) => [
+      el("dt", { textContent: thing(x) }), el("dd", { textContent: `${x.name}${x.schematic ? ", roughly" : x.km ? `, ${x.km} km` : ", inside"}${x.more ? ` and ${x.more} more` : ""}` })])));
+    if (rest) parts.push(el("p", { textContent: `And ${rest} more.` }));
+  }
+  list.replaceChildren(...parts);
 }
 const describe = {
   gnss: (p) => ({ title: "Poor GNSS quality", rows: [["Aircraft affected", `${p.degraded} of ${p.rated} readings`]],
@@ -282,6 +365,9 @@ function openFeature(layer, p, at) {
   } else if (layer === "rivers") {
     show(at, riverCard(p));
     complete(`/api/samples?source=${p.source}&series=${encodeURIComponent(p.series)}`, (more) => riverCard(p, more.values));
+  } else if (layer === "infrastructure") {
+    show(at, marineCard(p));
+    if (p.kind === "cable") complete(`/api/cables/${encodeURIComponent(p.id)}`, (more) => marineCard(p, more));
   } else show(at, describe[layer](p));
 }
 
@@ -306,7 +392,7 @@ function addLayers() {
   for (const [role, color] of Object.entries(ROLES)) map.addImage(`plane-${role}`, icon(color, PLANE), { pixelRatio: 2 });
   for (const [role, color] of Object.entries(ROLES)) map.addImage(`heli-${role}`, icon(color, ROTOR), { pixelRatio: 2 });
   for (const [why, [color]] of Object.entries(SHIPS)) map.addImage(`ship-${why}`, icon(color, HULL), { pixelRatio: 2 });
-  for (const id of ["gnss", "trails", "path", "events", "rivers", "mesh", "traffic", "ships", "aircraft", "blind", "cities"]) {
+  for (const id of ["gnss", "trails", "path", "events", "rivers", "mesh", "traffic", "ships", "aircraft", "blind", "cities", "infrastructure", "here"]) {
     map.addSource(id, { type: "geojson", data: EMPTY });
   }
   map.addSource("rings", { type: "geojson", data: fc([
@@ -355,6 +441,18 @@ function addLayers() {
     paint: { "fill-color": SEVERITY[1], "fill-opacity": 0.1 } }, "water");
   add({ id: "blind", type: "fill", source: "blind", minzoom: 5.5,
     paint: { "fill-color": "#000", "fill-opacity": 0.28, "fill-antialias": false } }, "borders");
+  const marine = (id, layer, kind = id) => add({ id, source: "infrastructure", filter: ["==", ["get", "kind"], kind], ...layer }, "rings");
+  const gone = ["match", ["get", "status"], ["not in use", "Not in use", "Abandoned", "Decommissioned", "Closed down", "Removed", "Dismantled", "Permanently shut down"], 0.25, 0.8];
+  marine("military", { type: "fill", paint: { "fill-color": MARINE.military, "fill-opacity": 0.14 } });
+  marine("military-edge", { type: "line", paint: { "line-color": MARINE.military, "line-width": 0.8, "line-opacity": 0.6 } }, "military");
+  marine("wind", { type: "fill", paint: { "fill-color": MARINE.wind, "fill-opacity": ["*", gone, 0.5] } });
+  marine("cable", { type: "line", paint: { "line-color": MARINE.cable, "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 9, 1.8], "line-opacity": 0.55 } });
+  marine("surveyed", { type: "line", minzoom: 5, paint: { "line-color": MARINE.surveyed, "line-width": 1.2, "line-opacity": gone } });
+  marine("pipeline", { type: "line", paint: { "line-color": MARINE.pipeline, "line-width": 1.2, "line-opacity": gone } });
+  marine("landing", { type: "circle", minzoom: 6.5, paint: { "circle-radius": 3, "circle-color": "#101316", "circle-stroke-color": MARINE.landing, "circle-stroke-width": 1.2 } });
+  marine("platform", { type: "circle", minzoom: 5, paint: { "circle-radius": 3, "circle-color": MARINE.platform, "circle-opacity": gone } });
+  marine("nuclear", { type: "circle", paint: { "circle-radius": 5, "circle-color": MARINE.nuclear, "circle-opacity": gone, "circle-stroke-color": "#101316", "circle-stroke-width": 1.5 } });
+  add({ id: "here", type: "line", source: "here", paint: { "line-color": "#4cc9ba", "line-width": 1.5, "line-opacity": 0.9 } });
   add({ id: "path", type: "line", source: "path", paint: { "line-color": "#e6e8eb", "line-width": 2, "line-opacity": 0.8 } });
   add({ id: "traffic", type: "circle", source: "traffic", minzoom: 4.5,
     paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 1.2, 9, 3.5], "circle-color": SHIPS.traffic[0],
@@ -376,12 +474,21 @@ function addLayers() {
     "symbol-sort-key": ["get", "order"] },
     paint: { "text-color": ["interpolate", ["linear"], ["get", "temp"], -10, "#8ab4ff", 5, "#cfe3ee", 18, "#ffe08a", 30, "#ff9a5c", 40, "#ff5c5c"], ...halo } });
 
-  const clickable = ["aircraft", "ships", "events", "mesh", "rivers", "weather", "traffic", "gnss", "outages"]; // first found wins
+  const clickable = ["aircraft", "ships", "events", "mesh", "rivers", "weather", "traffic", "nuclear", "platform", "landing", "pipeline", "surveyed", "cable", "wind", "military", "gnss", "outages"]; // first found wins
+  // The library closes the open card before the click arrives here, so remember if there was one.
+  let waiting, openBefore = false;
+  map.getCanvas().addEventListener("pointerdown", () => { openBefore = Boolean(popup?.isOpen()); }, true);
+  map.on("dblclick", () => clearTimeout(waiting)); // it was a zoom
   map.on("click", (e) => {
     const near = [[e.point.x - 4, e.point.y - 4], [e.point.x + 4, e.point.y + 4]]; // small marks, big fingers
     const found = map.queryRenderedFeatures(near, { layers: clickable });
     const f = clickable.map((id) => found.find((x) => x.layer.id === id)).find(Boolean);
-    if (!f) return;
+    clearTimeout(waiting);
+    if (!f) {
+      // Empty map: the first click closes an open card, the next one asks about the place.
+      if (!openBefore) waiting = setTimeout(() => openHere(e.lngLat), 260);
+      return;
+    }
     const at = f.geometry.type === "Point" ? f.geometry.coordinates : e.lngLat;
     openFeature(f.layer.id === "outages" ? "countries" : f.source, f.properties, at);
   });
@@ -441,7 +548,7 @@ function drawCounts() {
 }
 // "0" must mean "looked and found nothing", never "has not looked yet".
 const SOURCES = { radar: "arpa_radar", aircraft: "adsb_military", ships: "openwaters_ais", traffic: "openwaters_ais", gnss: "adsb_area",
-  quake: "ingv", alert: "dpc_bulletin", outage: "ioda", space: "noaa_scales", news: "gdelt", rivers: ["arpa_rivers", "omirl", "emilia_rivers", "lombardy_rivers"], weather: "weather", air: "air", mesh: "meshmonitor", emergency: "adsb_area" };
+  quake: "ingv", alert: "dpc_bulletin", outage: "ioda", space: "noaa_scales", news: "gdelt", rivers: ["arpa_rivers", "omirl", "emilia_rivers", "lombardy_rivers"], weather: "weather", air: "air", cables: "infrastructure", energy: "infrastructure", ranges: "infrastructure", nuclear: "infrastructure", mesh: "meshmonitor", emergency: "adsb_area" };
 function drawStates(sources) {
   const by = Object.fromEntries(sources.map((s) => [s.source, s]));
   for (const layer of LAYERS) {
@@ -485,9 +592,11 @@ async function refresh() {
       map.getSource(id).setData(fc(data));
     }
     state.events = events.features;
+    state.rivers = rivers;
     Object.assign(counts, { aircraft: aircraft.length, ships: ships.length, traffic: traffic.length, mesh: mesh.length, rivers: over ? `${over} high of ${rivers.length}` : rivers.length, weather: cities.features.length, gnss: gnss.length });
     for (const layer of LAYERS) if (layer.kind) counts[layer.id] = 0;
     for (const f of state.events) counts[layerOf(f.properties.kind)]++;
+    if (!marineLoaded) await loadMarine().catch((error) => console.warn(error));
     applyLayers(); drawCounts(); drawStates(status.sources); drawHealth(status.sources);
     await Promise.all([refreshRadar(), refreshAir()]);
     lastGood = Date.now();
@@ -531,6 +640,16 @@ function drawAir() {
   map.getSource("air").updateImage({ url: s.url, coordinates: doc.corners });
   $("count-air").textContent = ago(doc.ts);
 }
+
+// ---- cables and the like: they change once a week, so they load once ----
+async function loadMarine() {
+  const doc = await get("/api/infrastructure"), n = {};
+  map.getSource("infrastructure").setData(doc);
+  for (const f of doc.features) n[f.properties.kind] = (n[f.properties.kind] || 0) + 1;
+  marineLoaded = doc.features.length > 0;
+  Object.assign(counts, { cables: n.cable, energy: (n.pipeline || 0) + (n.platform || 0) + (n.wind || 0), ranges: n.military, nuclear: n.nuclear });
+}
+let marineLoaded = false;
 
 // ---- weather radar: a short film of pictures ----
 const RADAR_OLD = 45 * 60; // Chainhome fetches every 10 minutes, so 20 minutes is normal

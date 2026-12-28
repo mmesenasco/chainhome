@@ -79,6 +79,17 @@ body.closed #radar-bar { left: 50%; }
 #air-box .scale { margin-left: 0; }
 select { font: inherit; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 2px 5px; }
 .maplibregl-popup-content svg { display: block; width: 100%; margin-top: 8px; }
+.maplibregl-popup-content .more { display: block; margin-top: 8px; padding: 0; border: 0; background: none;
+  color: var(--link); font: inherit; cursor: pointer; text-align: left; }
+.maplibregl-popup-content .row { display: flex; justify-content: flex-start; align-items: center; gap: 6px; margin: 5px 0; color: var(--text-2); }
+.here { max-height: min(46vh, 380px); overflow-y: auto; margin-right: -20px; padding-right: 8px; }
+.here .item { display: grid; grid-template-columns: 8px 1fr; gap: 9px; width: 100%; padding: 5px 0; border: 0; border-radius: 0;
+  border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; }
+.here button.item { cursor: pointer; }
+.here .item i { width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; }
+.here .item b { display: block; font-weight: 500; overflow-wrap: anywhere; }
+.here .item small { color: var(--muted); font-size: 12px; }
+.here h4 { margin: 10px 0 0; font-size: 13px; }
 body.closed #panel { display: none; }
 .maplibregl-popup { max-width: 330px !important; }
 .maplibregl-popup-content { background: #1b1f24; color: var(--text); border: 1px solid var(--line);
