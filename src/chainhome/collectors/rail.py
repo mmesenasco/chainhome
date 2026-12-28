@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 from ..collector import Collector
 from ..db import Batch, Event, Sample, Track
 from ..geo import distance_km
+from ..running import merge, passes
 
 ROME = ZoneInfo("Europe/Rome")
 NOTICES = "https://www.rfi.it/content/rfi/it/news-e-media/infomobilita.rss.updates.xml"
@@ -74,6 +75,22 @@ class Stations:
         longer = [v for k, v in self.at.items() if k.startswith(key + " ") or (
             " " in key and k.endswith(" " + key))]
         return longer[0] if len(longer) == 1 else None
+
+    def near(self, text: str, last: tuple[float, float]) -> tuple[str, list[float]] | None:
+        """A stop as boards shorten it, "MI ROGOREDO" or "CASTEL S.P.": each piece begins a word
+        of the full name, in order. Of several, the one closest to the stop before."""
+        text = re.sub(r"c\.le\b", "centrale", text.lower().replace("'", " "))
+        key = plain(text)
+        if key in self.at:
+            return self.at[key]
+        parts, best = key.split(), None
+        for full, found in self.at.items():
+            words = iter(full.split())
+            if parts and all(any(w.startswith(p) for w in words) for p in parts):
+                far = distance_km(*last, *found[1])
+                if far < 150 and (best is None or far < best[0]):
+                    best = (far, found)
+        return best[1] if best else None
 
     def place(self, notice: str) -> tuple[list[tuple[str, list[float]]], bool]:
         """One or two stations, and whether the notice names only the line."""
@@ -176,12 +193,15 @@ class Rail(Collector):
 
 # ---- the boards of the stations ----
 BOARDS = "https://iechub.rfi.it/ArriviPartenze/ArrivalsDepartures/"
-OPTION = re.compile(r'<option value="(\d+)">\s*([^<]+?)\s*</option>')
+OPTION = re.compile(r'<option\b[^>]*value="(\d+)"[^>]*>\s*([^<]+?)\s*</option>')
 UPDATED = re.compile(r"aggiornato il\D+(\d{2}/\d{2}/\d{4})\D+(\d{2}:\d{2}:\d{2})", re.S)
 TRAIN = re.compile(r'<tr id="[^"]*" name="treno".*?</tr>', re.S)
 CELL = re.compile(r'<td id="(R\w+)"[^>]*>(.*?)</td>', re.S)
+STOPS = re.compile(r"FERMA A:(.*?)</div>", re.S)
+STOP = re.compile(r"([^()]+?)\s*\((\d{1,2}:\d{2})\)")
 CANCELLED = re.compile(r"cancellat|soppress", re.I)
 LATE, VERY_LATE = 15, 30  # minutes
+REACH = 30  # km: delays count for the event only if the train stops this close to home
 
 
 def board(page: str) -> tuple[int, list[dict[str, Any]]]:
@@ -198,6 +218,7 @@ def board(page: str) -> tuple[int, list[dict[str, Any]]]:
                 for k, v in cells.items()}
         delay = said.get("RRitardo", "")
         minutes = re.search(r"\d+", delay)
+        stops = STOPS.search(html.unescape(html.unescape(row)))
         kind = re.search(r'alt="Categoria ([^"]*)"', cells.get("RCategoria", ""))
         trains.append({
             "n": said.get("RTreno", ""), "to": said.get("RStazione", "").title(),
@@ -205,7 +226,9 @@ def board(page: str) -> tuple[int, list[dict[str, Any]]]:
             "kind": html.unescape(kind[1]) if kind else None,
             # "RITARDO" without a number: late, nobody knows how much.
             "late": int(minutes[0]) if minutes else None if delay else 0,
-            "cancelled": bool(CANCELLED.search(delay)) or None})
+            "cancelled": bool(CANCELLED.search(delay)) or None,
+            "next": [[name.strip(" -\n\r\t"), at] for name, at in STOP.findall(stops[1])]
+            if stops else []})
     return ts, trains
 
 
@@ -225,7 +248,9 @@ class Trains(Collector):
     async def ids(self) -> dict[str, str]:
         wanted = ",".join(self.config.stations)
         saved = json.loads(self.db.get_state("trains.ids") or "{}")
-        if saved.get("wanted") == wanted:
+        complete = len(saved.get("ids", ())) == len(self.config.stations)
+        # A name not found is looked for again every day: the list may change.
+        if saved.get("wanted") == wanted and (complete or time.time() - saved["ts"] < 86400):
             return saved["ids"]
         _, body, _ = await self.get(BOARDS + "Home")
         listed = {plain(html.unescape(name)): number
@@ -233,7 +258,8 @@ class Trains(Collector):
         found = {n: listed[plain(n)] for n in self.config.stations if plain(n) in listed}
         if not found:
             raise ValueError(f"RFI does not know these stations: {wanted}")
-        self.db.set_state("trains.ids", json.dumps({"wanted": wanted, "ids": found}))
+        self.db.set_state("trains.ids", json.dumps(
+            {"wanted": wanted, "ids": found, "ts": int(time.time())}))
         return found
 
     async def collect(self) -> Batch:
@@ -251,7 +277,13 @@ class Trains(Collector):
         if not boards:
             raise last
         episode = json.loads(self.db.get_state("trains.episode") or "null")
-        batch, episode = self.build(boards, station_table(), episode, int(time.time()))
+        now, stations = int(time.time()), station_table()
+        known = json.loads(self.db.get_state("trains.running") or "{}")
+        running = merge(known, boards, stations, ROME, now)
+        self.db.set_state("trains.running", json.dumps(running))
+        near = {t["n"] for t in running.values()
+                if passes(t, self.config.lat, self.config.lon, REACH)}
+        batch, episode = self.build(boards, stations, episode, now, near)
         self.db.set_state("trains.episode", json.dumps(episode))
         missing = [n for n in self.config.stations if n not in boards
                    and not any(p.startswith(f"{n}:") for p in problems)]
@@ -260,12 +292,15 @@ class Trains(Collector):
         return batch
 
     def build(self, boards: dict[str, tuple[int, list[dict[str, Any]]]], stations: Stations,
-              episode: dict[str, Any] | None, now: int) -> tuple[Batch, dict[str, Any] | None]:
+              episode: dict[str, Any] | None, now: int, near: set[str] | None = None,
+              ) -> tuple[Batch, dict[str, Any] | None]:
         batch = Batch(snapshot=[], data_ts=max(ts for ts, _ in boards.values()))
         bad: dict[str, dict[str, Any]] = {}  # the same train is on several boards
         every: dict[str, int] = {}
         for name, (ts, trains) in boards.items():
             for t in trains:
+                if near is not None and t["n"] not in near:
+                    continue
                 every[t["n"]] = max(every.get(t["n"], 0), t["late"] or 0)
                 if t["cancelled"] or (t["late"] or 0) >= VERY_LATE:
                     bad.setdefault(t["n"], t)
@@ -277,7 +312,7 @@ class Trains(Collector):
                 state = 2 if off or worst >= VERY_LATE else 1 if worst >= LATE else 0
                 batch.snapshot.append(Track(name, ts, *place[1], {
                     "name": place[0], "state": state, "worst": worst, "cancelled": off,
-                    "trains": trains[:12]}))
+                    "trains": [{k: v for k, v in t.items() if k != "next"} for t in trains[:12]]}))
         if len(bad) >= 3:
             if not episode or now - episode["last"] > 3600:
                 episode = {"start": now, "last": now, "most": 0}
@@ -293,8 +328,8 @@ class Trains(Collector):
                           for t in list(bad.values())[:12]]}))
         late = sum(v >= LATE for v in every.values())
         batch.samples.append(Sample("late", now, late))
-        batch.note = f"{len(every)} trains at {len(boards)} stations, {late} at least " \
-                     f"{LATE} minutes late"
+        batch.note = f"{len(boards)} stations, {len(every)} trains that stop near home, " \
+                     f"{late} at least {LATE} minutes late"
         return batch, episode
 
 

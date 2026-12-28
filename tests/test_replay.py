@@ -84,3 +84,12 @@ def test_every_line_of_a_legend_can_filter():
     entry = r'\["[^"]+", (?:"#\w+"|[A-Z][\w.]*(?:\[\d\])?)'
     assert len(re.findall(entry + ", ", block)) > 25
     assert not re.findall(entry + r"\]", block)  # a colour without its test
+
+
+def test_scales_of_the_radar_view_name_real_layers():
+    layers = set(re.findall(r'^  \{ id: "(\w+)", label', APP.split("const GROUPS")[0], re.M))
+    bands = APP.split("const BANDS = [")[1].split("\n];")[0]
+    lists = [set(re.findall(r'"(\w+)"', x)) for x in re.findall(r"on: \[(.*?)\]", bands)]
+    assert len(lists) == 3 and all(x <= layers for x in lists)
+    assert "trains" in lists[2] - lists[1] and "rivers" in lists[1] - lists[0]
+    assert "clouds" in lists[0] - lists[1]

@@ -21,12 +21,15 @@ from .collector import Collector, source_state
 from .collectors import arpa_radar, cameras, satellite, weather
 from .config import Config
 from .db import Database
+from .running import journeys
+from .tracks import Tracks
 
 DB = web.AppKey("db", Database)
 CONFIG = web.AppKey("config", Config)
 COLLECTORS = web.AppKey("collectors", list)
 SESSION = web.AppKey("session", object)  # an aiohttp session, or None in tests
 ASKED = web.AppKey("asked", dict)
+TRACKS = web.AppKey("tracks", list)  # read when somebody first looks at the trains
 
 log = logging.getLogger("chainhome")
 PHOTOS = "https://api.planespotters.net/pub/photos/hex/"
@@ -399,11 +402,21 @@ async def api_webcam(request: web.Request) -> web.Response:
                 headers={"x-windy-api-key": app[CONFIG].windy_key},
                 timeout=aiohttp.ClientTimeout(total=10)) as response:
                 response.raise_for_status()
-                memory[key] = (now + 300, cameras.windy_view(await response.json()))
+                memory[key] = (now + 300, cameras.windy_view(await response.json(), number))
         except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
             log.info("no webcam %s: %s", number, type(exc).__name__)
             raise web.HTTPBadGateway(text="Windy does not answer") from None
     return web.json_response(memory[key][1], headers={"Cache-Control": "no-store"})
+
+
+async def api_trains(request: web.Request) -> web.Response:
+    """Trains on their way: estimated from boards and delays, not measured."""
+    app = request.app
+    trains = json.loads(app[DB].get_state("trains.running") or "{}")
+    if app[TRACKS][0] is None:
+        app[TRACKS][0] = await asyncio.to_thread(Tracks.bundled)
+    doc = await asyncio.to_thread(journeys, trains, app[TRACKS][0], int(time.time()))
+    return web.json_response(doc)
 
 
 async def api_air_picture(request: web.Request) -> web.StreamResponse:
@@ -602,7 +615,7 @@ def build_app(
 ) -> web.Application:
     app = web.Application()
     app[CONFIG], app[DB], app[COLLECTORS] = config, db, collectors
-    app[SESSION], app[ASKED] = session, {}
+    app[SESSION], app[ASKED], app[TRACKS] = session, {}, [None]
     app[TURN] = asyncio.Lock()
     app.on_response_prepare.append(_revalidate)
     app.add_routes([
@@ -611,6 +624,7 @@ def build_app(
         web.get("/api/stations", api_stations),
         web.get("/api/infrastructure", api_infrastructure), web.get("/api/here", api_here),
         web.get(r"/api/webcams/{id:\d{1,12}}", api_webcam),
+        web.get("/api/trains", api_trains),
         web.get("/api/place", api_place), web.get("/api/search", api_search),
         web.get("/api/now/{source}", api_now), web.get("/api/replay", api_replay),
         web.get("/api/lightning", api_lightning), web.get("/api/clouds", api_clouds),

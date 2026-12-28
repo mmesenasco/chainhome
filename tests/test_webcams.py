@@ -64,8 +64,10 @@ def test_only_addresses_of_windy_are_opened():
     view = windy_view({
         "images": {"current": {"preview": "https://windy.com.evil.example/x.jpg"}},
         "player": {"day": "https://webcams.windy.com/webcams/public/embed/player/1/day"},
-        "urls": {"detail": "javascript:alert(1)"}, "lastUpdatedOn": "2026-12-28T16:00:00Z"})
-    assert view["picture"] is None and view["page"] == "https://www.windy.com/"
+        "urls": {"detail": "javascript:alert(1)"}, "lastUpdatedOn": "2026-12-28T16:00:00Z"}, "1")
+    assert view["picture"] is None and view["page"] == "https://www.windy.com/webcams/1"
+    page = "https://windy.com/webcams/1"  # without "www": it used to be refused
+    assert windy_view({"urls": {"detail": page}}, "1")["page"] == page
     assert view["day"].startswith("https://webcams.windy.com/")
 
 

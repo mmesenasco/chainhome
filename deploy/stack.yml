@@ -16,7 +16,7 @@ services:
       CHAINHOME_MESHMONITOR_URL: ${CHAINHOME_MESHMONITOR_URL:-}
       CHAINHOME_MESHMONITOR_TOKEN: ${CHAINHOME_MESHMONITOR_TOKEN:-}
       CHAINHOME_WINDY_KEY: ${CHAINHOME_WINDY_KEY:-}
-      CHAINHOME_STATIONS: ${CHAINHOME_STATIONS:-Tortona,Voghera,Novi Ligure,Alessandria}
+      CHAINHOME_STATIONS: ${CHAINHOME_STATIONS:-}
     volumes:
       # A Docker volume by default: nothing to prepare on the host.
       # Set CHAINHOME_DATA to a path to use a folder instead, which must belong to user 10001.

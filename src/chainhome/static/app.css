@@ -54,7 +54,7 @@ button[aria-pressed="true"] { background: var(--text); color: var(--bg); border-
 #presets { padding: 11px 14px 9px; border-bottom: 1px solid var(--line); }
 #presets h2 { font-size: 13px; color: var(--text-2); font-weight: 500; margin-bottom: 5px; }
 #presets p { margin: 7px 0 0; font-size: 13px; color: var(--text-2); }
-#views button { flex: 1; padding: 4px 5px; font-size: 13px; }
+#views button { flex: 1 1 auto; padding: 4px 3px; font-size: 13px; }
 .plain { background: none; border: 0; padding: 0; color: var(--link); text-decoration: underline; }
 #layers .fold { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 0; background: none; padding: 5px 0; text-align: left; }
 #layers .names { min-width: 0; }
@@ -80,7 +80,10 @@ button[aria-pressed="true"] { background: var(--text); color: var(--bg); border-
 .chip[aria-pressed="false"] i { opacity: .3; }
 #layers .age { display: block; font-size: 12px; line-height: 1.25; color: var(--muted); }
 #layers .age.old { color: var(--s1); }
-#layers .off .age, body.past #layers .age { display: none; }
+#layers .off .age, #layers .later .age, body.past #layers .age { display: none; }
+#layers .scale-note { display: block; font-size: 12px; line-height: 1.25; color: var(--link); }
+#layers .scale-note:empty { display: none; }
+#layers .later .name, #layers .later .count { color: var(--muted); }
 #layers .sources { padding: 0; margin: 0 0 8px; font-size: 12px; color: var(--muted); }
 #layers .sources li { margin-bottom: 3px; }
 #layers .sources b { display: block; font-weight: 500; color: var(--text-2); }

@@ -80,3 +80,7 @@ Bundled in src/chainhome:
 src/chainhome/stations.json is derived from https://github.com/trainline-eu/stations
 (names and positions of Italian stations), made available by Trainline under the
 Open Database License (ODbL) 1.0. The derived table stays under the same licence.
+
+src/chainhome/rails.json is derived from OpenStreetMap (railway tracks of north-western
+Italy, simplified), (c) OpenStreetMap contributors, Open Database License (ODbL) 1.0.
+The derived table stays under the same licence.
