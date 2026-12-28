@@ -26,10 +26,14 @@ const dot = (c, r = 5) => shape(`<circle cx="8" cy="8" r="${r}" fill="${c}"/>`);
 const ring = (c) => shape(`<circle cx="8" cy="8" r="5" fill="none" stroke="${c}" stroke-width="2"/>`);
 const ship = (c) => shape(`<path fill="${c}" d="M8 1.5c2 2 2.7 4 2.7 6.5v5.5H5.3V8c0-2.5.7-4.5 2.7-6.5z"/>`);
 const square = (c) => shape(`<rect x="3" y="3" width="10" height="10" fill="${c}"/>`);
+const FLASH = ["#fff6a8", "#ffb13c", "#b5552e"], BOLT = shape(`<path d="M9 1L3 9h4l-1 6 6-8H8z" fill="${FLASH[0]}"/>`);
 const HEAT = { fresh: "#ff8a3c", familiar: "#8a6a55" }, ALERT = "#ff5c5c", AIRSPACE = "#d58cff";
 const MARINE = { cable: "#5f7fa8", surveyed: "#8fd0ff", landing: "#8fd0ff", pipeline: "#c98f5a", platform: "#e0b080", wind: "#7fc7a0", military: "#d06a7c", nuclear: "#d8e06a" };
 const LAYERS = [
   { id: "radar", label: "Weather radar", on: true, icon: square("#348ecf"), map: ["radar", "radar-reach", "blind"] },
+  { id: "lightning", label: "Lightning, last hour", on: true, icon: BOLT, map: ["lightning"], kind: (k) => k === "lightning",
+    legend: [["last 10 minutes", FLASH[0]], ["last half hour", FLASH[1]], ["older", FLASH[2]]] },
+  { id: "clouds", label: "High clouds, from satellite", on: false, icon: square("#cfd6de"), map: [] },
   { id: "aircraft", label: "Military, state and rescue aircraft", on: true, icon: plane("#d5dade"), map: ["trails", "aircraft"],
     legend: [["surveillance", "#4cc9ba"], ["tanker", "#b79cff"], ["combat", "#ff9fb2"], ["transport", "#d5dade"],
       ["government", "#dcc078"], ["police, rescue", "#7ab8ff"], ["maybe air ambulance", "#b7d9f7"], ["other", "#8f99a4"]] },
@@ -65,7 +69,7 @@ const LAYERS = [
 const GROUPS = [
   { id: "sky", label: "Sky", layers: ["aircraft", "circling", "emergency", "gnss", "airspace"] },
   { id: "sea", label: "Sea", layers: ["ships", "traffic", "cables", "energy", "ranges"] },
-  { id: "meteo", label: "Weather and water", layers: ["radar", "weather", "rivers", "alert", "air"] },
+  { id: "meteo", label: "Weather and water", layers: ["radar", "lightning", "clouds", "weather", "rivers", "alert", "air"] },
   { id: "hazards", label: "Fires and earthquakes", layers: ["fires", "quake"] },
   { id: "conflict", label: "Conflict", layers: ["sirens", "news"] },
   { id: "networks", label: "Networks and power", layers: ["outage", "space", "nuclear", "mesh"] },
@@ -73,20 +77,20 @@ const GROUPS = [
 // Ready-made choices: which layers, and where to look.
 const VIEWS = {
   home: { label: "Home", title: "What matters around home", place: "home",
-    on: ["aircraft", "circling", "emergency", "radar", "weather", "rivers", "alert", "fires", "quake", "outage", "mesh"] },
+    on: ["aircraft", "circling", "emergency", "radar", "lightning", "weather", "rivers", "alert", "fires", "quake", "outage", "mesh"] },
   military: { label: "Military", title: "Aircraft, ships, jamming and alerts over Europe", place: "europe",
     on: ["aircraft", "circling", "emergency", "gnss", "airspace", "ships", "ranges", "sirens"] },
   hazards: { label: "Hazards", title: "Storms, floods, fires, earthquakes and bad air", place: "region",
-    on: ["radar", "weather", "rivers", "alert", "air", "fires", "quake", "emergency", "circling"] },
+    on: ["radar", "lightning", "weather", "rivers", "alert", "air", "fires", "quake", "emergency", "circling"] },
   networks: { label: "Networks", title: "Cables, pipelines, power, internet and satellites", place: "europe",
     on: ["cables", "energy", "nuclear", "outage", "space", "gnss", "ships", "fires"] },
 };
 // No past is kept for these: while the clock is moved back they are hidden rather than wrong.
 const LIVE_ONLY = new Set(["traffic", "weather", "air", "mesh"]);
 const OTHER_KINDS = new Set(["weather_alert", "internet_outage", "aircraft_emergency", "aircraft_circling", "aircraft_nearby", "space_weather", "news_violence",
-  "heat", "air_alert", "airspace_warning"]);
+  "heat", "air_alert", "airspace_warning", "lightning"]);
 // These have a layer of their own: no second mark on the map.
-const DRAWN_ELSEWHERE = new Set(["internet_outage", "aircraft_nearby", "heat", "air_alert", "airspace_warning"]);
+const DRAWN_ELSEWHERE = new Set(["internet_outage", "aircraft_nearby", "heat", "air_alert", "airspace_warning", "lightning"]);
 const layerOf = (kind) => LAYERS.find((l) => l.kind?.(kind)).id;
 
 // ---- remembered choices ----
@@ -274,7 +278,7 @@ const marineCard = (p, more) => ({ title: p.name, tag: [MARINE[p.kind], thing(p)
 // ---- what happened around one point ----
 const RADII = [10, 25, 50, 100, 200];
 const KIND_NAMES = { aircraft: "aircraft", ship: "ship", gnss: "satellite navigation", weather_alert: "weather alert", internet_outage: "internet",
-  space_weather: "space weather", news_violence: "news, unverified", aircraft_emergency: "aircraft emergency", aircraft_circling: "circling", heat: "seen by satellite", air_alert: "air alert", airspace_warning: "airspace", river: "river" };
+  space_weather: "space weather", news_violence: "news, unverified", aircraft_emergency: "aircraft emergency", aircraft_circling: "circling", heat: "seen by satellite", air_alert: "air alert", airspace_warning: "airspace", lightning: "lightning", river: "river" };
 function openHere(at, keep) {
   const point = Array.isArray(at) ? at : [at.lng, at.lat], radius = state.here;
   const list = el("div", { className: "here" }, el("p", { textContent: "Looking…" }));
@@ -324,6 +328,8 @@ function drawHere(list, doc, point, radius) {
 }
 const MW = (v) => (v >= 10 ? `${Math.round(v)} MW` : `${v} MW`);
 const describe = {
+  lightning: (p) => ({ title: "Lightning", tag: [FLASH[0], `${p.n}${p.n >= 20 ? " or more" : ""} flash${p.n > 1 ? "es" : ""} in 5 minutes`], rows: [["Seen", time(p.ts)]],
+    notes: ["Seen from space, inside the clouds too: the place is accurate to several kilometres, and it is not always a strike on the ground."] }),
   fires: (p) => ({ title: p.familiar ? "Familiar heat source" : "New heat source", tag: [p.familiar ? HEAT.familiar : HEAT.fresh, MW(p.mw)],
     rows: [["Last seen", time(p.ts)], ["First, in these 24 h", p.first !== p.ts ? time(p.first) : null], ["Points", p.pixels], ["Days seen", p.days > 1 ? p.days : null]],
     notes: [p.familiar ? "Seen here before, days apart: often a steelworks, a refinery or a landfill." : "A fire, an explosion or a plant that was quiet until now. The place is accurate to about 400 m.",
@@ -344,6 +350,9 @@ const describe = {
     ["SNR", p.snr], ["Hops", p.hops]] }),
   events: (p) => {
     const rows = [["When", time(p.ts)], ["Severity", p.severity]], notes = [], links = [];
+    if (p.kind === "lightning") return { title: p.title, tag: [FLASH[0], "Thunderstorm"],
+      rows: [["Began", time(p.ts)], ["Last flash", time(p.until)], ["Nearest flash", `${p.nearest_km} km`], ["At its strongest", `${p.peak} flash${p.peak > 1 ? "es" : ""} in 5 minutes`]],
+      notes: ["Within 50 km of home. Satellite positions are accurate to several kilometres."] };
     if (p.kind === "heat") return describe.fires(p);
     if (p.kind === "airspace_warning") return { ...describe.airspace(p), title: p.title };
     if (p.kind === "air_alert") return { title: p.title, tag: [ALERT, "Air alert"],
@@ -454,7 +463,7 @@ function addLayers() {
   for (const [role, color] of Object.entries(ROLES)) map.addImage(`plane-${role}`, icon(color, PLANE), { pixelRatio: 2 });
   for (const [role, color] of Object.entries(ROLES)) map.addImage(`heli-${role}`, icon(color, ROTOR), { pixelRatio: 2 });
   for (const [why, [color]] of Object.entries(SHIPS)) map.addImage(`ship-${why}`, icon(color, HULL), { pixelRatio: 2 });
-  for (const id of ["gnss", "trails", "path", "events", "rivers", "mesh", "traffic", "ships", "aircraft", "blind", "cities", "infrastructure", "here", "fires", "airspace"]) {
+  for (const id of ["gnss", "trails", "path", "events", "rivers", "mesh", "traffic", "ships", "aircraft", "blind", "cities", "infrastructure", "here", "fires", "airspace", "lightning"]) {
     map.addSource(id, { type: "geojson", data: EMPTY });
   }
   map.addSource("rings", { type: "geojson", data: fc([
@@ -470,6 +479,8 @@ function addLayers() {
   const halo = { "text-halo-color": "#101316", "text-halo-width": 1.4 };
   const add = (layer, before) => map.addLayer(layer, before);
   map.addSource("air", { type: "image", url: "/static/blank.png", coordinates: [[5, 46], [6, 46], [6, 45], [5, 45]] });
+  map.addSource("clouds", { type: "image", url: "/static/blank.png", coordinates: [[5, 46], [6, 46], [6, 45], [5, 45]] });
+  add({ id: "clouds", type: "raster", source: "clouds", layout: { visibility: "none" }, paint: { "raster-opacity": 0.75, "raster-fade-duration": 0 } }, "borders");
   add({ id: "air", type: "raster", source: "air", paint: { "raster-opacity": 0.42, "raster-fade-duration": 0 } }, "borders");
   add({ id: "radar", type: "raster", source: "radar", layout: { visibility: "none" },
     paint: { "raster-opacity": 0.7, "raster-resampling": "nearest", "raster-fade-duration": 0 } }, "borders");
@@ -504,6 +515,9 @@ function addLayers() {
   add({ id: "sirens-edge", type: "line", source: "ukraine", filter: ["in", ["get", "code"], ["literal", []]], paint: { "line-color": ALERT, "line-width": 0.7, "line-opacity": 0.6 } }, "borders");
   add({ id: "airspace", type: "symbol", source: "airspace", layout: { ...text(11), "text-font": ["Noto Sans Bold"], "text-field": "⚠ EASA", "text-padding": 4 },
     paint: { "text-color": AIRSPACE, ...halo } });
+  add({ id: "lightning", type: "circle", source: "lightning", layout: { "circle-sort-key": ["-", ["get", "age"]] },
+    paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, ["interpolate", ["linear"], ["get", "n"], 1, 1.6, 20, 3.5], 9, ["interpolate", ["linear"], ["get", "n"], 1, 5, 20, 11]],
+      "circle-color": ["step", ["get", "age"], FLASH[0], 600, FLASH[1], 1800, FLASH[2]], "circle-opacity": ["step", ["get", "age"], 0.95, 600, 0.75, 1800, 0.45] } });
   add({ id: "fires", type: "circle", source: "fires", layout: { "circle-sort-key": ["get", "mw"] },
     paint: { "circle-radius": ["interpolate", ["linear"], ["sqrt", ["get", "mw"]], 0, 3, 5, 5, 20, 11], "circle-color": ["case", ["get", "familiar"], HEAT.familiar, HEAT.fresh],
       "circle-opacity": 0.85, "circle-stroke-color": "#101316", "circle-stroke-width": 1 } });
@@ -544,7 +558,7 @@ function addLayers() {
     "symbol-sort-key": ["get", "order"] },
     paint: { "text-color": ["interpolate", ["linear"], ["get", "temp"], -10, "#8ab4ff", 5, "#cfe3ee", 18, "#ffe08a", 30, "#ff9a5c", 40, "#ff5c5c"], ...halo } });
 
-  const clickable = ["aircraft", "ships", "events", "fires", "airspace", "mesh", "rivers", "weather", "traffic", "nuclear", "platform", "landing", "pipeline", "surveyed", "cable", "wind", "military", "gnss", "sirens", "outages"]; // first found wins
+  const clickable = ["aircraft", "ships", "events", "fires", "lightning", "airspace", "mesh", "rivers", "weather", "traffic", "nuclear", "platform", "landing", "pipeline", "surveyed", "cable", "wind", "military", "gnss", "sirens", "outages"]; // first found wins
   // The library closes the open card before the click arrives here, so remember if there was one.
   let waiting, openBefore = false;
   map.getCanvas().addEventListener("pointerdown", () => { openBefore = Boolean(popup?.isOpen()); }, true);
@@ -587,6 +601,7 @@ function applyLayers() {
   map.setPaintProperty("outages", "fill-color", ["case", ["in", ["get", "code"], ["literal", [...ongoing]]], SEVERITY[2], SEVERITY[1]]);
   drawFeed(visible);
   drawRadar();
+  drawClouds();
   drawPanel();
 }
 
@@ -623,7 +638,7 @@ function drawCounts() {
   for (const layer of LAYERS) $(`count-${layer.id}`).textContent = counts[layer.id] ?? "";
 }
 // "0" must mean "looked and found nothing", never "has not looked yet".
-const SOURCES = { radar: "arpa_radar", aircraft: ["adsb_area", "adsb_military"], circling: "adsb_area", fires: "fires", sirens: "sirens", airspace: "easa_airspace", ships: "openwaters_ais", traffic: "openwaters_ais", gnss: "adsb_area",
+const SOURCES = { radar: "arpa_radar", aircraft: ["adsb_area", "adsb_military"], circling: "adsb_area", fires: "fires", sirens: "sirens", airspace: "easa_airspace", lightning: "lightning", clouds: "clouds", ships: "openwaters_ais", traffic: "openwaters_ais", gnss: "adsb_area",
   quake: "ingv", alert: "dpc_bulletin", outage: "ioda", space: "noaa_scales", news: "gdelt", rivers: ["arpa_rivers", "omirl", "emilia_rivers", "lombardy_rivers"], weather: "weather", air: "air", cables: "infrastructure", energy: "infrastructure", ranges: "infrastructure", nuclear: "infrastructure", mesh: "meshmonitor", emergency: "adsb_area" };
 function drawStates(sources) {
   const by = Object.fromEntries(sources.map((s) => [s.source, s]));
@@ -652,11 +667,11 @@ async function refresh() {
   if (state.at) return; // the past does not change
   const run = ++loading, t = Math.floor(now()), since = t - state.hours * 3600;
   try {
-    const [status, events, tracks, trails, cells, stations, fleet, nodes, cities, close, closeTrails, fires, sirens, airspace] = await Promise.all([
+    const [status, events, tracks, trails, cells, stations, fleet, nodes, cities, close, closeTrails, fires, sirens, airspace, lightning] = await Promise.all([
       get("/api/status"), get(`/api/events?since=${since}&limit=5000`), get(`/api/tracks?since=${t - LIVE}&source=adsb_military`),
       get(`/api/trails?since=${since}&source=adsb_military`), get(`/api/cells?since=${since}`), get("/api/stations"), get("/api/ships"), get(`/api/tracks?since=${t - 6 * 3600}&source=meshmonitor`), get("/api/cities"),
       get(`/api/tracks?since=${t - LIVE}&source=adsb_area`), get(`/api/trails?since=${since}&source=adsb_area`),
-      get("/api/now/fires"), get("/api/now/sirens"), get("/api/now/easa_airspace")]);
+      get("/api/now/fires"), get("/api/now/sirens"), get("/api/now/easa_airspace"), get("/api/lightning")]);
     cities.features.forEach((f, i) => { f.properties.order = km(home, f.geometry.coordinates); });
     if (run !== loading || state.at) return; // a newer request has started, or the clock was moved back
     const from = (source, max) => tracks.features.filter((f) => f.properties.source === source && t - f.properties.ts <= max);
@@ -682,10 +697,11 @@ async function refresh() {
     Object.assign(counts, { aircraft: aircraft.length, ships: ships.length, traffic: traffic.length, mesh: mesh.length, rivers: over ? `${over} high of ${rivers.length}` : rivers.length, weather: cities.features.length, gnss: gnss.length });
     for (const layer of LAYERS) if (layer.kind) counts[layer.id] = 0;
     for (const f of state.events) counts[layerOf(f.properties.kind)]++;
+    counts.lightning = drawLightning(lightning.flashes, t);
     Object.assign(counts, { fires: fires.features.length, sirens: [...alerts.values()].filter((p) => p.whole && !p.always && p.level !== "yellow").length, airspace: airspace.features.length });
     if (!marineLoaded) await loadMarine().catch((error) => console.warn(error));
     applyLayers(); drawCounts(); drawStates(status.sources); drawHealth(status.sources);
-    await Promise.all([refreshRadar(), refreshAir()]);
+    await Promise.all([refreshRadar(), refreshAir(), refreshClouds()]);
     drawPanel();
     lastGood = Date.now();
     $("offline").hidden = true;
@@ -782,6 +798,27 @@ function drawRadar() {
   if (!old && on && radar.shown !== frame.url) { radar.shown = frame.url; map.getSource("radar").updateImage({ url: frame.url, coordinates: radar.corners }); }
 }
 
+// ---- clouds and lightning from the satellite ----
+const clouds = { active: false, frames: [] };
+async function refreshClouds() {
+  Object.assign(clouds, await get("/api/clouds"));
+  drawClouds();
+}
+function drawClouds() {
+  if (!clouds.active) return;
+  const at = state.at || now(), frame = clouds.frames.findLast((f) => f.ts <= at);
+  const old = !frame || at - frame.ts > (state.at ? 3600 : 2 * 3600), on = !state.off.has("clouds");
+  map.setLayoutProperty("clouds", "visibility", on && !old ? "visible" : "none");
+  $("count-clouds").textContent = old ? (state.at ? "no picture" : "waiting") : new Date(frame.ts * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  if (on && !old && clouds.shown !== frame.url) { clouds.shown = frame.url; map.getSource("clouds").updateImage({ url: frame.url, coordinates: clouds.corners }); }
+}
+function drawLightning(flashes, at) {
+  const last = new Map(); // one mark for each place: its latest flash
+  for (const [ts, lat, lon, n] of flashes) if (ts <= at && at - ts <= 3900) last.set(`${lat},${lon}`, { ts, lat, lon, n });
+  map.getSource("lightning").setData(fc([...last.values()].map((p) => ({ type: "Feature", properties: { ts: p.ts, n: p.n, age: at - p.ts }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } }))));
+  return last.size ? `${last.size} places` : 0;
+}
+
 // ---- one clock for every layer ----
 const past = { doc: null, timer: null, loading: null, hours: 0 };
 const stepOf = () => (state.hours > 24 ? 1800 : state.hours > 6 ? 600 : state.hours > 1 ? 120 : 30);
@@ -856,6 +893,9 @@ function drawPast() {
   // Only the last day of satellite passes is kept in detail.
   const fires = now() - at > 86400 ? [] : state.fires.filter((f) => f.properties.first <= at);
   for (const [id, data] of Object.entries({ aircraft, ships, trails, gnss, rivers, fires })) map.getSource(id).setData(fc(data));
+  // Longer periods come in longer steps: a flash lasts until the next step.
+  const { every, flashes } = doc.lightning;
+  const places = drawLightning(flashes.filter(([ts]) => ts <= at && at - ts <= Math.max(3600, every)).map(([ts, ...rest]) => [Math.max(ts, at - 3600), ...rest]), at);
   const names = ["quiet", "partial", "alert", "always"], list = [];
   for (const [code, changes] of Object.entries(doc.alerts)) {
     const was = changes.findLast(([ts]) => ts <= at);
@@ -866,6 +906,7 @@ function drawPast() {
   for (const layer of LAYERS) if (layer.kind && layer.id !== "airspace") counts[layer.id] = state.events.filter((f) => layerOf(f.properties.kind) === layer.id && f.properties.ts <= at).length;
   Object.assign(counts, { aircraft: aircraft.length, ships: ships.length, gnss: gnss.length, fires: fires.length, sirens: list.filter((p) => p.whole && !p.always).length,
     rivers: high ? `${high} high of ${rivers.length}` : rivers.length });
+  counts.lightning = places;
   for (const id of LIVE_ONLY) counts[id] = "only now";
   drawCounts(); applyLayers(); drawBar();
 }

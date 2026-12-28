@@ -38,7 +38,7 @@ def look(db: Database, lat: float, lon: float, km: float, since: int, until: int
         return round(distance_km(lat, lon, row["lat"], row["lon"]), 1)
 
     for r in db.rows("SELECT * FROM events WHERE ts BETWEEN ? AND ? AND kind NOT IN "
-                     "('internet_outage', 'space_weather', 'aircraft_nearby') "
+                     "('internet_outage', 'space_weather', 'aircraft_nearby', 'lightning') "
                      "AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?", (since, until, *box)):
         if r["source"] not in hidden and (d := away(r)) <= km:
             items.append({"ts": r["ts"], "kind": r["kind"], "title": r["title"], "km": d,
@@ -87,10 +87,21 @@ def look(db: Database, lat: float, lon: float, km: float, since: int, until: int
     items += passages.values()
 
     gnss = db.rows("SELECT SUM(degraded) AS bad, SUM(rated) AS rated, MAX(CASE WHEN degraded > 0 "
-                   "THEN ts END) AS ts FROM cells WHERE cell=? AND ts BETWEEN ? AND ?",
+                   "THEN ts END) AS ts FROM cells WHERE source='adsb_area' AND cell=? "
+                   "AND ts BETWEEN ? AND ?",
                    (cell(lat, lon), since, until))[0]
     if gnss["ts"] and gnss["bad"] >= 2 and gnss["bad"] / gnss["rated"] >= 0.05:
         items.append({"ts": gnss["ts"], "kind": "gnss", "severity": 1, "where": "in this square",
                       "title": f"Poor GNSS for {gnss['bad']} of {gnss['rated']} aircraft"})
+    storm = [(r["ts"], r["total"], d) for r in db.rows(
+        "SELECT ts, cell, total FROM cells WHERE source='lightning' AND ts BETWEEN ? AND ? "
+        "AND CAST(cell AS REAL) BETWEEN ? AND ? "  # the text starts with the latitude
+        "AND CAST(substr(cell, instr(cell, ',') + 1) AS REAL) BETWEEN ? AND ?",
+        (since, until, *box))
+        if (d := distance_km(lat, lon, *map(float, r["cell"].split(",")))) <= km]
+    if storm:
+        items.append({"ts": max(s[0] for s in storm), "since": min(s[0] for s in storm),
+                      "kind": "lightning", "severity": 1, "km": round(min(s[2] for s in storm), 1),
+                      "title": f"Lightning, up to {max(s[1] for s in storm)} flashes in 5 minutes"})
     items.sort(key=lambda x: x["ts"], reverse=True)
     return {"country": land, "items": items}
