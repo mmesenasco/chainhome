@@ -71,4 +71,5 @@ Bundled in src/chainhome/static:
 - countries.json, from Natural Earth (public domain) through world-atlas 2.0.2, ISC
 
 Bundled in src/chainhome:
+- airfields.json, from OurAirports (public domain)
 - ports.json, from UN/LOCODE (UNECE) through https://github.com/datasets/un-locode, PDDL

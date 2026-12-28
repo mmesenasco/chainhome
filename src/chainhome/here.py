@@ -38,8 +38,8 @@ def look(db: Database, lat: float, lon: float, km: float, since: int, until: int
         return round(distance_km(lat, lon, row["lat"], row["lon"]), 1)
 
     for r in db.rows("SELECT * FROM events WHERE ts BETWEEN ? AND ? AND kind NOT IN "
-                     "('internet_outage', 'space_weather') AND lat BETWEEN ? AND ? "
-                     "AND lon BETWEEN ? AND ?", (since, until, *box)):
+                     "('internet_outage', 'space_weather', 'aircraft_nearby') "
+                     "AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?", (since, until, *box)):
         if r["source"] not in hidden and (d := away(r)) <= km:
             items.append({"ts": r["ts"], "kind": r["kind"], "title": r["title"], "km": d,
                           "severity": r["severity"], "lat": r["lat"], "lon": r["lon"]})
@@ -62,12 +62,13 @@ def look(db: Database, lat: float, lon: float, km: float, since: int, until: int
                      "AND lon BETWEEN ? AND ? ORDER BY ts", (since, until, *box)):
         if r["source"] in hidden or r["source"] == "meshmonitor" or (d := away(r)) > km:
             continue
-        key = (r["source"], r["entity"])
+        plane = r["source"].startswith("adsb")  # two sources can see the same aircraft
+        key = ("aircraft" if plane else "ship", r["entity"])
         old = passages.get(key)
         data = json.loads(r["data"])
         passages[key] = {
             "ts": r["ts"], "since": old["since"] if old else r["ts"],
-            "kind": "aircraft" if r["source"].startswith("adsb") else "ship",
+            "kind": key[0],
             "entity": r["entity"], "title": (data.get("flight") or data.get("reg")
                                              or data.get("name") or r["entity"]).strip(),
             "detail": data.get("role") or data.get("why"), "severity": 0,
