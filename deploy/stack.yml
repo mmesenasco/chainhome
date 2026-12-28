@@ -5,14 +5,14 @@ services:
     ports:
       - "${CHAINHOME_HTTP_PORT:-8095}:8080"
     environment:
-      CHAINHOME_RADAR_RETENTION_DAYS: ${CHAINHOME_RADAR_RETENTION_DAYS:-14}
+      CHAINHOME_RADAR_RETENTION_DAYS: ${CHAINHOME_RADAR_RETENTION_DAYS:-5}
       CHAINHOME_RADAR_MAX_GB: ${CHAINHOME_RADAR_MAX_GB:-50}
       CHAINHOME_MESHMONITOR_URL: ${CHAINHOME_MESHMONITOR_URL:-}
       CHAINHOME_MESHMONITOR_TOKEN: ${CHAINHOME_MESHMONITOR_TOKEN:-}
     volumes:
-      - type: bind
-        source: ${CHAINHOME_DATA:-/srv/data/chainhome}
-        target: /data
+      # A Docker volume by default: nothing to prepare on the host.
+      # Set CHAINHOME_DATA to a path to use a folder instead, which must belong to user 10001.
+      - ${CHAINHOME_DATA:-data}:/data
       - type: tmpfs  # Swarm ignores the short 'tmpfs:' key
         target: /tmp
     read_only: true
@@ -33,3 +33,7 @@ services:
         delay: 10s
       resources:
         limits: {memory: 512M}
+
+volumes:
+  data:
+    name: chainhome_data
