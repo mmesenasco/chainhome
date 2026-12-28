@@ -60,6 +60,7 @@ export function dayAt(live, { replay, radarDay }, at, home) {
   return {
     ...live, ...movers(replay, at), box: live.ships ? sea(live, home) : null, cells: cells(replay, at), stations: levels(replay, live.stations, at), sirens: sirens(replay, live.ukraine, at), cities: null,
     events: fc(list(live.events).filter((f) => f.properties.ts <= at).map((f) => (f.properties.duration ? { ...f, properties: { ...f.properties, ongoing: at < f.properties.ts + f.properties.duration } } : f))),
+    news: live.news, // the stage itself leaves out what was not published yet
     fires: fc(list(live.fires).filter((f) => f.properties.first <= at).map((f) => ({ ...f, properties: { ...f.properties, ts: Math.min(f.properties.ts, at) } }))),
     lightning: { flashes: flashes.filter(([ts]) => ts <= at && at - ts < Math.max(HOUR, every)) }, radar: until(radarDay, at), clouds: until(live.clouds, at),
   };

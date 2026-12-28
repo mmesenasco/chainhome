@@ -7,6 +7,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 # Around Tortona, and where fast trains that do not stop there do stop.
+NEWS_FEEDS = ("Oggi Cronaca|https://www.oggicronaca.it/feed/,"
+              "Tortona Oggi|https://www.tortonaoggi.it/feed/,"
+              "Radio Gold|https://radiogold.it/feed/,"
+              "Il Piccolo|https://www.ilpiccolo.net/feed/,"
+              "Giornale7|https://www.giornale7.it/feed/,"
+              "VogheraNews|https://vogheranews.it/feed/,"
+              "Alessandria Oggi|https://www.alessandriaoggi.info/sito/feed/")
 STATIONS = ("Tortona,Voghera,Novi Ligure,Alessandria,Arquata Scrivia,Pavia,Milano Rogoredo,"
             "Milano Centrale,Genova Piazza Principe,Asti,Piacenza")
 
@@ -52,6 +59,14 @@ def _profile() -> str:
     return profile
 
 
+def _feeds(text: str) -> tuple[tuple[str, str], ...]:
+    """'Name|https://address' pairs separated by commas; at most twelve."""
+    pairs = [x.split("|", 1) for x in text.split(",") if x.strip()]
+    if any(len(p) != 2 or not p[1].strip().startswith("https://") for p in pairs):
+        raise ValueError("CHAINHOME_NEWS_FEEDS: write Name|https://address, separated by commas")
+    return tuple((name.strip(), url.strip()) for name, url in pairs)[:12]
+
+
 @dataclass(frozen=True)
 class Config:
     data_dir: Path
@@ -78,6 +93,7 @@ class Config:
     meshmonitor_source: str
     windy_key: str
     stations: tuple[str, ...]
+    news_feeds: tuple[tuple[str, str], ...]  # name of the paper, address of its feed
 
     @property
     def db_path(self) -> Path:
@@ -119,4 +135,5 @@ class Config:
             stations=tuple(n for x in _env(
                 "STATIONS", STATIONS).split(",")
                 if (n := x.strip()))[:16],
+            news_feeds=_feeds(_env("NEWS_FEEDS", NEWS_FEEDS)),
         )
