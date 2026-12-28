@@ -68,7 +68,7 @@ def test_area_stores_counts_not_flights(config, db):
         aircraft(), aircraft(hex="b", nic=3), aircraft(hex="c", alt_baro="ground"),
         aircraft(hex="d", squawk="7700"),
     ))
-    assert batch.tracks == []
+    assert batch.tracks == []  # ordinary civil flights leave no trace
     [cell] = batch.cells
     assert (cell.cell, cell.total, cell.rated, cell.degraded) == ("45,9", 3, 3, 1)
     assert [e.kind for e in batch.events] == ["aircraft_emergency"]

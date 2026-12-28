@@ -17,8 +17,8 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | Name | What it stores | Every | Notes |
 |---|---|---|---|
 | `arpa_radar` | Raw volumes of the Monte Settepani and Bric della Croce weather radars | 10 min | Arpa keeps one hour online; **about 2.5 GB a day** |
-| `adsb_military` | Military aircraft over Europe, by role | 5 min | adsb.lol, ODbL; includes police, fire brigade and government flights |
-| `adsb_area` | Air traffic and GNSS quality per 0.5° cell, 250 NM around home | 15 min | Counts only, no civil flight is stored |
+| `adsb_military` | Military aircraft over Europe, by role | 12 min | adsb.lol, ODbL; includes police, fire brigade and government flights |
+| `adsb_area` | Within 250 NM of home: GNSS quality and traffic per 0.5° cell; military, state and rescue aircraft; aircraft that circle within 100 km | 5.5 min | A civil flight is stored only if it circles away from airfields, or is a helicopter of a model used as air ambulance within 100 km |
 | `gdelt` | News volume and conflict per country, violent events | 15 min | Media attention, not facts; single events are often misfiled |
 | `ioda` | Internet outages per country | 15 min | Two methods agreeing is a confirmation |
 | `noaa_scales` | Solar and geomagnetic storms | 30 min | Rules out a natural cause for GNSS trouble |
@@ -40,7 +40,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 
 | Provider | Published limit | Chainhome uses |
 |---|---|---|
-| adsb.lol | 500 a day per address, all programs together | 384 a day |
+| adsb.lol | 500 a day per address, all programs together | 382 a day |
 | Open Waters | 20 area queries a minute per address | 7 every 15 min, plus 1 when you open a ship |
 | Open-Meteo | 10,000 calls a day, where each place may count as one; non-commercial use | About 5,000 a day at most |
 | Others | None found | 50 to 900 a day each |
@@ -68,6 +68,9 @@ weather, air pollution and mesh nodes, with rings at 50, 150 and 300 km from hom
 - Named submarine cables follow **schematic** routes, sometimes tens of kilometres from the real
   ones, so no distance is given. Surveyed routes come from sea charts, mostly French, and often have no name.
   The card of a ship says when it is within 3 km of a surveyed cable, a pipeline or a military area.
+- "Circling" means at least 15 minutes inside a circle of 10 km, judged from positions about 5 minutes
+  apart. Lessons around an airfield, gliders and ultralights are left out. An owner who asked not to
+  be followed is shown without a name.
 - News of violence is off by default: a machine classifies it, and it is often wrong.
 - An outage colours the whole country: where exactly is not known.
 - A ship is "drifting" when it is large, says it is under way, moves at less than 4 knots for 40
