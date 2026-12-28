@@ -13,7 +13,7 @@ NAMES = {"R": "radio blackout", "S": "solar radiation storm", "G": "geomagnetic 
 
 class NoaaScales(Collector):
     name = "noaa_scales"
-    interval = 600
+    interval = 1800  # context for other sources, not an alarm
     max_data_age = 7200
     attribution = "NOAA Space Weather Prediction Center"
 

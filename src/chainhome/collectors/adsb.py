@@ -2,8 +2,9 @@
 
 The "military" list also holds state aircraft: fire brigade, police and government flights.
 
-adsb.lol allows 500 requests a day per address. The two collectors use 288 + 144 = 432, which
-leaves a margin for restarts. Do not shorten the intervals without changing that sum.
+adsb.lol allows 500 requests a day per address. The two collectors use 288 + 96 = 384, which leaves
+room for checks by hand and for other programs at home. Do not shorten the intervals without
+changing that sum: a test enforces it.
 
 The navigation-quality rule follows God's Eye View (MIT, Copyright (c) 2026 Bilawal Sidhu),
 src/layers/gnss/model.js: NIC below 7 or NACp below 8 on ADS-B version 1 or 2. It marks low
@@ -113,8 +114,8 @@ class AdsbMilitary(Collector):
 
 class AdsbArea(Collector):
     name = "adsb_area"
-    interval = 600
-    max_data_age = 1800
+    interval = 900
+    max_data_age = 2700
     attribution = "adsb.lol contributors, ODbL 1.0"
 
     async def collect(self) -> Batch:

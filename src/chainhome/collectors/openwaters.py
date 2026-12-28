@@ -36,8 +36,8 @@ def loitering(p: dict) -> bool:
 
 class OpenWaters(Collector):
     name = "openwaters_ais"
-    interval = 600
-    max_data_age = 1800
+    interval = 900
+    max_data_age = 2700
     attribution = "Open Waters AIS (openwaters.io) and its sources, among them AISHub"
 
     async def collect(self) -> Batch:

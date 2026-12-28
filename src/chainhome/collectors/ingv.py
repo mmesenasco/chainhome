@@ -19,7 +19,7 @@ def severity(magnitude: float) -> int:
 
 class Ingv(Collector):
     name = "ingv"
-    interval = 120
+    interval = 300  # two requests each; a location takes minutes to be published anyway
     max_data_age = 86400
     attribution = "INGV, CC BY 4.0"
     local = True

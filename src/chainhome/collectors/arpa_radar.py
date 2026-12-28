@@ -78,7 +78,7 @@ def prune(root: Path, keep_days: int, max_bytes: float, now: float | None = None
 
 class ArpaRadar(Collector):
     name = "arpa_radar"
-    interval = 300
+    interval = 600  # two scans per run; they stay online for an hour
     max_data_age = 1800
     attribution = "Arpa Piemonte (radars in acceptance testing, data provided as is)"
     local = True
