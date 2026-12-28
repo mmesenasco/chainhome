@@ -22,6 +22,7 @@ class Ingv(Collector):
     interval = 120
     max_data_age = 86400
     attribution = "INGV, CC BY 4.0"
+    local = True
 
     async def collect(self) -> Batch:
         start = (datetime.now(UTC) - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%S")

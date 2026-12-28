@@ -92,6 +92,7 @@ class DpcBulletin(Collector):
     interval = 900
     max_data_age = 30 * 3600  # one bulletin a day, normally by 16:00
     attribution = "Dipartimento della Protezione Civile, CC BY 4.0"
+    local = True
 
     async def collect(self) -> Batch:
         etag = self.db.get_state("dpc.etag")

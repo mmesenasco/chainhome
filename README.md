@@ -8,6 +8,9 @@ the British radar network of 1940.
 the alert rules and the TAK bridge come next: they need a few weeks of history to know what
 "unusual" means.
 
+This is a personal project, built first for Tortona, in north-west Italy. It is shared because much
+of it works anywhere in Europe: see [Using it elsewhere](#using-it-elsewhere).
+
 It is an aid, not a safety system. For emergencies follow IT-alert and the Protezione Civile.
 
 ## Sources
@@ -59,14 +62,42 @@ docker exec CONTAINER chainhome once ingv ioda
 > **There is no login.** Keep it on your LAN or VPN. Do not publish it through a reverse proxy
 > without adding authentication.
 
+## Using it elsewhere
+
+Set `CHAINHOME_PROFILE` to `europe`, and `CHAINHOME_LAT` and `CHAINHOME_LON` to your own position.
+
+| Profile | Sources |
+|---|---|
+| `tortona` (default) | All of them |
+| `europe` | All except `arpa_radar`, `omirl`, `dpc_bulletin` and `ingv`, which only make sense in Italy |
+
+`CHAINHOME_ENABLED` turns single sources back on. From Rome, for example:
+`CHAINHOME_ENABLED=ingv,dpc_bulletin`.
+
+`openwaters_ais` still watches three fixed areas: the Ligurian Sea, the Sicily Channel and the
+Baltic.
+
+### Contributing
+
+New sources go where they help Tortona first, and there is no promise of support. Pull requests for
+other areas are welcome when they:
+
+- are one collector with `local = True`, tested against a saved response
+- use a source whose terms allow it, with its attribution
+- come from somebody who will fix it when the source changes
+
+A local source that breaks and that nobody fixes will be removed.
+
 ## Settings
 
 All optional, as environment variables.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `CHAINHOME_LAT`, `CHAINHOME_LON` | Tortona town centre | Centre of the rings |
-| `CHAINHOME_DISABLED` | | Sources to turn off, comma separated |
+| `CHAINHOME_PROFILE` | `tortona` | `tortona` or `europe`, see [above](#using-it-elsewhere) |
+| `CHAINHOME_LAT`, `CHAINHOME_LON` | Tortona town centre | Centre of the rings, required by the `europe` profile |
+| `CHAINHOME_ENABLED` | | Local sources to turn on in the `europe` profile, comma separated |
+| `CHAINHOME_DISABLED` | | Sources to turn off, comma separated. Always wins |
 | `CHAINHOME_RADAR_RETENTION_DAYS` | `5` | Days of radar volumes to keep, about 2.5 GB each |
 | `CHAINHOME_RADAR_MAX_GB` | `50` | Size limit of the radar archive, oldest deleted first |
 | `CHAINHOME_MIN_FREE_GB` | `5` | Pause the radar archive below this free space |
