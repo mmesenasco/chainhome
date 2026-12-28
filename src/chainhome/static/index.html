@@ -39,17 +39,20 @@
     <button>Find</button>
   </form>
   <ul id="found" aria-live="polite"></ul>
-  <div class="group" id="views" role="group" aria-label="Views"></div>
   <div class="tabs" role="tablist">
     <button id="tab-layers" role="tab" aria-controls="page-layers">Layers</button>
-    <button id="tab-legend" role="tab" aria-controls="page-legend">Legend</button>
     <button id="tab-events" role="tab" aria-controls="page-events">Events <span id="event-count"></span></button>
   </div>
-  <section id="page-layers" role="tabpanel" aria-labelledby="tab-layers"><ul id="layers"></ul></section>
-  <section id="page-legend" role="tabpanel" aria-labelledby="tab-legend"><ul id="legend"></ul></section>
+  <section id="page-layers" role="tabpanel" aria-labelledby="tab-layers">
+    <div id="presets">
+      <h2 id="presets-name">Presets</h2>
+      <div class="group" id="views" role="group" aria-labelledby="presets-name"></div>
+      <p><span id="view-about"></span> <button id="view-reset" class="plain" hidden>Undo changes</button></p>
+    </div>
+    <ul id="layers"></ul></section>
   <section id="page-events" role="tabpanel" aria-labelledby="tab-events" class="feed">
     <div class="row">
-      <label><input type="checkbox" id="serious"> Severity 2+</label></div>
+      <select id="near" aria-label="How far from home"></select><label><input type="checkbox" id="serious"> Only serious</label></div>
     <ol id="feed"></ol>
   </section>
 </aside>

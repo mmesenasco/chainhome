@@ -33,47 +33,50 @@ const roadColour = (p) => (p.closed && p.what !== "cleared" ? ROAD.closed : ROAD
 const LENS = "M2 4.5h8.2v2.2L14 4.6v6.8l-3.8-2.1v2.2H2z", CAMERA = shape(`<path d="${LENS}" fill="#9fd8cf"/>`), WEBCAM = shape(`<path d="${LENS}" fill="#c9b6f2"/>`);
 const HEAT = { fresh: "#ff8a3c", familiar: "#8a6a55" }, ALERT = "#ff5c5c", AIRSPACE = "#d58cff";
 const MARINE = { cable: "#5f7fa8", surveyed: "#8fd0ff", landing: "#8fd0ff", pipeline: "#c98f5a", platform: "#e0b080", wind: "#7fc7a0", military: "#d06a7c", nuclear: "#d8e06a" };
+// A line of a legend is also a filter: name, colour, and the test that finds its marks on the map.
+const has = (key, ...values) => ["in", ["coalesce", ["get", key], "?"], ["literal", values]];
+const band = (key, from, to) => ["all", ["has", key], [">=", ["get", key], from], ["<", ["get", key], to]];
 const LAYERS = [
-  { id: "radar", label: "Weather radar", about: "Rain seen by the two Arpa Piemonte radars, every 5 minutes. Colours are dBZ: above 40 heavy rain, above 55 probably hail. Darker map: out of their reach.", on: true, icon: square("#348ecf"), map: ["radar", "radar-reach", "blind"] },
-  { id: "roads", label: "Road incidents", about: "CCISS bulletins of the last three hours. A street is shown in the middle of its town.", on: true, icon: shape(`<path d="M8 2.5L14 13H2z" fill="${ROAD.accident}"/>`), map: ["roads"], kind: (k) => k === "road",
-    legend: [["accident", ROAD.accident], ["closed", ROAD.closed], ["flood, fire, landslide", ROAD.hazard], ["queue", ROAD.queue], ["works", ROAD.works], ["other", ROAD.other]] },
-  { id: "flow", label: "Traffic speed, Piemonte", about: "Measured on the road by 5T, compared with the usual speed of each point.", on: true, icon: dot(FLOW[2], 3), map: ["flow", "flow-labels"],
-    legend: [["usual", FLOW[2]], ["slower", FLOW[1]], ["very slow", FLOW[0]], ["still learning", FLOW[3]]] },
-  { id: "cameras", label: "Road cameras", about: "Cameras that motorway operators publish, in Italy and Finland. They open from the operator's own site; nothing is recorded.", on: true, icon: CAMERA, map: ["cameras"] },
-  { id: "webcams", label: "Weather and town webcams", about: "Webcams of weather, rivers, ports, mountains and towns within 250 km, provided by windy.com.", on: true, icon: WEBCAM, map: ["webcams"] },
-  { id: "lightning", label: "Lightning, last hour", about: "Seen by the Meteosat satellite, within several kilometres.", on: true, icon: BOLT, map: ["lightning"], kind: (k) => k === "lightning",
-    legend: [["last 10 minutes", FLASH[0]], ["last half hour", FLASH[1]], ["older", FLASH[2]]] },
-  { id: "clouds", label: "High clouds", about: "Infrared picture from Meteosat. Low clouds and fog do not show.", on: false, icon: square("#cfd6de"), map: [] },
-  { id: "aircraft", label: "Military and rescue aircraft", about: "Military over Europe; state, rescue and police within 460 km of home.", on: true, icon: plane("#d5dade"), map: ["trails", "aircraft"],
-    legend: [["surveillance", "#4cc9ba"], ["tanker", "#b79cff"], ["combat", "#ff9fb2"], ["transport", "#d5dade"],
-      ["government", "#dcc078"], ["police, rescue", "#7ab8ff"], ["maybe air ambulance", "#b7d9f7"], ["other", "#8f99a4"]] },
-  { id: "ships", label: "Ships of interest", about: "Sanctioned, military, rescue, works at sea, or drifting far from port.", on: true, icon: ship("#d5dade"), map: ["ships"],
-    legend: [["listed", SHIPS.listed[0]], ["military", SHIPS.military[0]], ["coast guard, rescue", SHIPS.authority[0]],
-      ["underwater works", SHIPS.works[0]], ["drifting", SHIPS.slow[0]]] },
-  { id: "traffic", label: "Other ships", about: "Every other ship that reports its position.", on: true, icon: dot(SHIPS.traffic[0], 3), map: ["traffic"] },
-  { id: "gnss", label: "Poor GNSS quality", about: "Squares where several aircraft had poor satellite navigation: can be jamming.", on: true, icon: square("#b0444a"), map: ["gnss"] },
-  { id: "quake", label: "Earthquakes", about: "INGV. Any size within 150 km, magnitude 2 or more in Italy.", on: true, icon: dot("#98a1ab"), kind: (k) => !OTHER_KINDS.has(k) },
-  { id: "alert", label: "Civil Protection alerts", about: "Weather and flood alert of each zone, today and tomorrow. Colour is the level.", on: true, icon: dot(SEVERITY[1]), kind: (k) => k === "weather_alert" },
-  { id: "fires", label: "Fires and heat, last day", about: "Hot spots seen by two NASA satellites, a few times a day, about 3 hours late.", on: true, icon: dot(HEAT.fresh), map: ["fires"], kind: (k) => k === "heat",
-    legend: [["new", HEAT.fresh], ["familiar, such as a steelworks", HEAT.familiar]] },
-  { id: "sirens", label: "Air alerts in Ukraine", about: "Stronger red: whole region. Faint: part of it, or on alert for more than a month.", on: true, icon: square(ALERT), map: ["sirens", "sirens-edge"], kind: (k) => k === "air_alert" },
-  { id: "airspace", label: "Airspace warnings", about: "EASA bulletins on where it is dangerous to fly.", on: true, icon: ring(AIRSPACE), map: ["airspace"], kind: (k) => k === "airspace_warning" },
-  { id: "outage", label: "Internet outages", about: "By country, from IODA. Strong while it lasts, faint afterwards.", on: true, icon: square("#98a1ab"), map: ["outages"], kind: (k) => k === "internet_outage" },
-  { id: "circling", label: "Circling or on duty near home", about: "Aircraft that stay over one area, and rescue or police flights within 50 km.", on: true, icon: ring(SEVERITY[1]), kind: (k) => k === "aircraft_circling" || k === "aircraft_nearby" },
-  { id: "emergency", label: "Aircraft emergencies", about: "Aircraft that declare an emergency by radio code.", on: true, icon: ring(SEVERITY[2]), kind: (k) => k === "aircraft_emergency" },
-  { id: "space", label: "Space weather", about: "Solar and geomagnetic storms, from NOAA. They disturb radio and GNSS.", on: true, icon: ring(SEVERITY[1]), kind: (k) => k === "space_weather" },
-  { id: "news", label: "Violence in the news", about: "Classified by a machine, not verified and often misplaced.", on: false, icon: dot("#7c6a6a", 3), kind: (k) => k === "news_violence" },
-  { id: "rivers", label: "River levels", about: "Each gauge against its own alert thresholds.", on: true, icon: dot(RIVER[0], 5), map: ["rivers", "river-labels"],
-    legend: [["below", RIVER[0]], ["attention", RIVER[1]], ["guard", RIVER[2]], ["danger", RIVER[3]], ["no thresholds", RIVER_BARE]] },
-  { id: "weather", label: "Weather in cities", about: "Measured at the nearest airport, or else from a model.", on: true, icon: ring("#ffd27a"), map: ["weather"] },
-  { id: "air", label: "Air pollution", about: "Calculated by a European model, not measured. Colours follow the European index.", on: false, icon: square("#ebd750"), map: ["air"] },
-  { id: "cables", label: "Submarine cables", about: "Named cables follow schematic routes.", on: true, icon: square(MARINE.cable), map: ["cable", "surveyed", "landing"],
-    legend: [["schematic route", MARINE.cable], ["surveyed route", MARINE.surveyed]] },
-  { id: "energy", label: "Pipelines, platforms, wind", about: "From EMODnet. Faint: no longer in use.", on: false, icon: square(MARINE.pipeline), map: ["wind", "pipeline", "platform"],
-    legend: [["pipeline", MARINE.pipeline], ["platform", MARINE.platform], ["wind farm", MARINE.wind]] },
-  { id: "ranges", label: "Military areas at sea", about: "Exercise and firing areas. Italy does not publish its own.", on: false, icon: square(MARINE.military), map: ["military", "military-edge"] },
-  { id: "nuclear", label: "Nuclear power plants", about: "Faint: shut down for good.", on: false, icon: dot(MARINE.nuclear), map: ["nuclear"] },
-  { id: "mesh", label: "Mesh nodes", about: "Nodes of your own MeshMonitor.", on: true, icon: dot(MESH, 3), map: ["mesh"] },
+  { id: "radar", label: "Weather radar", about: "Rain seen by the two Arpa Piemonte radars, every 5 minutes. Colours are dBZ: above 40 heavy rain, above 55 probably hail. Darker map: out of their reach.", icon: square("#348ecf"), map: ["radar", "radar-reach", "blind"] },
+  { id: "roads", label: "Road incidents", about: "CCISS bulletins of the last three hours. A street is shown in the middle of its town.", icon: shape(`<path d="M8 2.5L14 13H2z" fill="${ROAD.accident}"/>`), map: ["roads"], kind: (k) => k === "road",
+    legend: [["accident", ROAD.accident, has("mark", "accident")], ["closed", ROAD.closed, has("mark", "closed")], ["flood, fire, landslide", ROAD.hazard, has("mark", "hazard")], ["queue", ROAD.queue, has("mark", "queue")], ["works", ROAD.works, has("mark", "works")], ["other", ROAD.other, has("mark", "other")]] },
+  { id: "flow", label: "Traffic speed, Piemonte", about: "Measured on the road by 5T, compared with the usual speed of each point.", icon: dot(FLOW[2], 3), map: ["flow", "flow-labels"],
+    legend: [["usual", FLOW[2], band("ratio", 0.8, 99)], ["slower", FLOW[1], band("ratio", 0.6, 0.8)], ["very slow", FLOW[0], band("ratio", -1, 0.6)], ["still learning", FLOW[3], ["!", ["has", "ratio"]]]] },
+  { id: "cameras", label: "Road cameras", about: "Cameras that motorway operators publish, in Italy and Finland. They open from the operator's own site; nothing is recorded.", icon: CAMERA, map: ["cameras"] },
+  { id: "webcams", label: "Weather and town webcams", about: "Webcams of weather, rivers, ports, mountains and towns within 250 km, provided by windy.com.", icon: WEBCAM, map: ["webcams"] },
+  { id: "lightning", label: "Lightning, last hour", about: "Seen by the Meteosat satellite, within several kilometres.", icon: BOLT, map: ["lightning"], kind: (k) => k === "lightning",
+    legend: [["last 10 minutes", FLASH[0], band("age", -9999, 600)], ["last half hour", FLASH[1], band("age", 600, 1800)], ["older", FLASH[2], band("age", 1800, 1e6)]] },
+  { id: "clouds", label: "High clouds", about: "Infrared picture from Meteosat. Low clouds and fog do not show.", icon: square("#cfd6de"), map: [] },
+  { id: "aircraft", label: "Military and rescue", about: "Military over Europe; state, rescue and police within 460 km of home.", icon: plane("#d5dade"), map: ["trails", "aircraft"],
+    legend: [["surveillance", "#4cc9ba", has("role", "recon", "awacs")], ["tanker", "#b79cff", has("role", "tanker")], ["combat", "#ff9fb2", has("role", "combat")], ["transport", "#d5dade", has("role", "transport")],
+      ["government", "#dcc078", has("role", "government")], ["police, rescue", "#7ab8ff", has("role", "police", "rescue")], ["maybe air ambulance", "#b7d9f7", has("role", "helicopter")], ["other", "#8f99a4", has("role", "trainer", "other")]] },
+  { id: "ships", label: "Ships of interest", about: "Sanctioned, military, rescue, works at sea, or drifting far from port.", icon: ship("#d5dade"), map: ["ships"],
+    legend: [["listed", SHIPS.listed[0], has("why", "listed")], ["military", SHIPS.military[0], has("why", "military")], ["coast guard, rescue", SHIPS.authority[0], has("why", "authority")],
+      ["underwater works", SHIPS.works[0], has("why", "works")], ["drifting", SHIPS.slow[0], has("why", "slow")]] },
+  { id: "traffic", label: "Other ships", about: "Every other ship that reports its position.", icon: dot(SHIPS.traffic[0], 3), map: ["traffic"] },
+  { id: "gnss", label: "Poor GNSS quality", about: "Squares where several aircraft had poor satellite navigation: can be jamming.", icon: square("#b0444a"), map: ["gnss"] },
+  { id: "quake", label: "Earthquakes", about: "INGV. Any size within 150 km, magnitude 2 or more in Italy.", icon: dot("#98a1ab"), kind: (k) => !OTHER_KINDS.has(k) },
+  { id: "alert", label: "Civil Protection alerts", about: "Weather and flood alert of each zone, today and tomorrow. Colour is the level.", icon: dot(SEVERITY[1]), kind: (k) => k === "weather_alert" },
+  { id: "fires", label: "Fires and heat, last day", about: "Hot spots seen by two NASA satellites, a few times a day, about 3 hours late.", icon: dot(HEAT.fresh), map: ["fires"], kind: (k) => k === "heat",
+    legend: [["new", HEAT.fresh, ["!", ["to-boolean", ["get", "familiar"]]]], ["familiar, such as a steelworks", HEAT.familiar, ["to-boolean", ["get", "familiar"]]]] },
+  { id: "sirens", label: "Air alerts in Ukraine", about: "Stronger red: whole region. Faint: part of it, or on alert for more than a month.", icon: square(ALERT), map: ["sirens", "sirens-edge"], kind: (k) => k === "air_alert" },
+  { id: "airspace", label: "Airspace warnings", about: "EASA bulletins on where it is dangerous to fly.", icon: ring(AIRSPACE), map: ["airspace"], kind: (k) => k === "airspace_warning" },
+  { id: "outage", label: "Internet outages", about: "By country, from IODA. Strong while it lasts, faint afterwards.", icon: square("#98a1ab"), map: ["outages"], kind: (k) => k === "internet_outage" },
+  { id: "circling", label: "Circling or on duty", about: "Aircraft that stay over one area, and rescue or police flights within 50 km.", icon: ring(SEVERITY[1]), kind: (k) => k === "aircraft_circling" || k === "aircraft_nearby" },
+  { id: "emergency", label: "Aircraft emergencies", about: "Aircraft that declare an emergency by radio code.", icon: ring(SEVERITY[2]), kind: (k) => k === "aircraft_emergency" },
+  { id: "space", label: "Space weather", about: "Solar and geomagnetic storms, from NOAA. They disturb radio and GNSS.", icon: ring(SEVERITY[1]), kind: (k) => k === "space_weather" },
+  { id: "news", label: "Violence in the news", about: "Classified by a machine, not verified and often misplaced.", icon: dot("#7c6a6a", 3), kind: (k) => k === "news_violence" },
+  { id: "rivers", label: "River levels", about: "Each gauge against its own alert thresholds.", icon: dot(RIVER[0], 5), map: ["rivers", "river-labels"],
+    legend: [["below", RIVER[0], has("over", 0)], ["attention", RIVER[1], has("over", 1)], ["guard", RIVER[2], has("over", 2)], ["danger", RIVER[3], has("over", 3)], ["no thresholds", RIVER_BARE, ["<", ["coalesce", ["get", "over"], -1], 0]]] },
+  { id: "weather", label: "Weather in cities", about: "Measured at the nearest airport, or else from a model.", icon: ring("#ffd27a"), map: ["weather"] },
+  { id: "air", label: "Air pollution", about: "Calculated by a European model, not measured. Colours follow the European index.", icon: square("#ebd750"), map: ["air"] },
+  { id: "cables", label: "Submarine cables", about: "Named cables follow schematic routes.", icon: square(MARINE.cable), map: ["cable", "surveyed", "landing"],
+    legend: [["schematic route", MARINE.cable, has("kind", "cable")], ["surveyed route", MARINE.surveyed, has("kind", "surveyed")]] },
+  { id: "energy", label: "Pipelines, platforms, wind", about: "From EMODnet. Faint: no longer in use.", icon: square(MARINE.pipeline), map: ["wind", "pipeline", "platform"],
+    legend: [["pipeline", MARINE.pipeline, has("kind", "pipeline")], ["platform", MARINE.platform, has("kind", "platform")], ["wind farm", MARINE.wind, has("kind", "wind")]] },
+  { id: "ranges", label: "Military areas at sea", about: "Exercise and firing areas. Italy does not publish its own.", icon: square(MARINE.military), map: ["military", "military-edge"] },
+  { id: "nuclear", label: "Nuclear power plants", about: "Faint: shut down for good.", icon: dot(MARINE.nuclear), map: ["nuclear"] },
+  { id: "mesh", label: "Mesh nodes", about: "Nodes of your own MeshMonitor.", icon: dot(MESH, 3), map: ["mesh"] },
 ];
 // How the panel lists the layers.
 const GROUPS = [
@@ -86,7 +89,10 @@ const GROUPS = [
   { id: "conflict", label: "Conflict", layers: ["sirens", "news"] },
   { id: "networks", label: "Networks and power", layers: ["outage", "space", "nuclear", "mesh"] },
 ];
-// Ready-made choices: which layers, and where to look.
+const SHORT = { radar: "radar", roads: "incidents", flow: "traffic speed", cameras: "roads", webcams: "weather and towns", lightning: "lightning", clouds: "clouds", aircraft: "military and rescue",
+  ships: "of interest", traffic: "other ships", gnss: "GNSS", quake: "earthquakes", alert: "Civil Protection", fires: "fires", sirens: "air alerts", airspace: "airspace", outage: "internet", circling: "circling",
+  emergency: "emergencies", space: "space weather", news: "news", rivers: "rivers", weather: "cities", air: "air pollution", cables: "cables", energy: "pipelines, wind", ranges: "military areas", nuclear: "nuclear", mesh: "mesh" };
+// Presets: which layers, and where to look. What the reader then changes is kept with each preset.
 const VIEWS = {
   home: { label: "Home", title: "What matters around home", place: "home",
     on: ["aircraft", "circling", "emergency", "radar", "lightning", "weather", "rivers", "alert", "roads", "flow", "cameras", "webcams", "fires", "quake", "outage", "mesh"] },
@@ -109,30 +115,38 @@ const layerOf = (kind) => LAYERS.find((l) => l.kind?.(kind)).id;
 const saved = (() => { try { return JSON.parse(localStorage.getItem("chainhome")) || {}; } catch { return {}; } })();
 const state = {
   hours: Object.values(WINDOWS).includes(saved.hours) ? saved.hours : 24,
-  // A layer added after the last visit starts as its author meant, not simply on.
-  off: new Set([...(Array.isArray(saved.off) ? saved.off : []), ...LAYERS.filter((l) => !l.on
-    && !(Array.isArray(saved.known) ? saved.known : saved.off ? ["news"] : []).includes(l.id)).map((l) => l.id)]),
-  view: VIEWS[saved.view] || saved.view === "mine" ? saved.view : saved.off ? "mine" : "home",
-  mine: Array.isArray(saved.mine) ? saved.mine : null, // the layers off in the choice made by hand
-  folded: new Set(Array.isArray(saved.folded) ? saved.folded : []),
+  view: VIEWS[saved.view] ? saved.view : "home",
+  edits: Object.fromEntries(Object.keys(VIEWS).map((v) => [v, new Set(saved.edits?.[v] || [])])), // layers switched by hand in each preset
+  muted: new Set(Array.isArray(saved.muted) ? saved.muted : []), // lines of a legend switched off, as "layer/name"
+  near: { home: 150, ...(typeof saved.near === "object" ? saved.near : {}) }, // how far the list of events reaches in each preset, km; 0 is everywhere
+  open: new Set(), // layers whose details are unfolded
+  off: new Set(),
+  folded: new Set(saved.edits && Array.isArray(saved.folded) ? saved.folded : GROUPS.map((g) => g.id)),
   ground: ["satellite", "recent"].includes(saved.ground) ? saved.ground : "map", // what lies under the layers
   at: null, // the moment on the map; null is the present
   serious: saved.serious === true,
   closed: saved.closed ?? innerWidth <= 700,
-  tab: ["events", "legend"].includes(saved.tab) ? saved.tab : "layers",
+  tab: saved.tab === "events" ? "events" : "layers",
   air: saved.air || "pm2_5",
   here: saved.here || 50,
   events: [],
   rivers: [],
   fires: [],
   cameras: [],
+  planes: [],
 };
-if (VIEWS[state.view]) state.off = new Set(LAYERS.map((l) => l.id).filter((id) => !VIEWS[state.view].on.includes(id)));
-if (!saved.folded) state.folded = new Set(GROUPS.filter((g) => g.layers.every((l) => state.off.has(l))).map((g) => g.id));
+const preset = (id) => VIEWS[state.view].on.includes(id);
+// Before 0.15 the changes made by hand were one more view, called "Mine": they become changes to Home.
+if (!saved.edits && saved.view === "mine" && Array.isArray(saved.off)) {
+  const known = new Set(Array.isArray(saved.known) ? saved.known : []);
+  state.edits.home = new Set(LAYERS.map((l) => l.id).filter((id) => known.has(id) && VIEWS.home.on.includes(id) === saved.off.includes(id)));
+}
+const settle = () => { state.off = new Set(LAYERS.map((l) => l.id).filter((id) => preset(id) === state.edits[state.view].has(id))); };
+settle();
 const save = () => {
   try {
     localStorage.setItem("chainhome", JSON.stringify({
-      hours: state.hours, off: [...state.off], known: LAYERS.map((l) => l.id), ground: state.ground, view: state.view, mine: state.mine, folded: [...state.folded], here: state.here, serious: state.serious, closed: state.closed, tab: state.tab, air: state.air }));
+      hours: state.hours, edits: Object.fromEntries(Object.entries(state.edits).map(([v, ids]) => [v, [...ids]])), muted: [...state.muted], near: state.near, ground: state.ground, view: state.view, folded: [...state.folded], here: state.here, serious: state.serious, closed: state.closed, tab: state.tab, air: state.air }));
   } catch { /* private window: choices last until the page closes */ }
 };
 
@@ -712,8 +726,29 @@ function roadsNow() {
 }
 
 // ---- drawing the data ----
-const counts = {};
+const counts = {}, baseFilter = {};
+const muted = (layer) => (layer.legend || []).filter(([name]) => state.muted.has(`${layer.id}/${name}`));
+// Hides the marks of the legend lines that are switched off.
+function filterMarks() {
+  for (const layer of LAYERS) {
+    if (!layer.legend) continue;
+    const tests = muted(layer).map((line) => line[2]);
+    for (const id of [...layer.map, ...(layer.id === "aircraft" ? ["aircraft-labels"] : [])]) {
+      if (id === "trails") {
+        // A trail knows only whose it is.
+        const roles = new Set(tests.flatMap((t) => t[2][1]));
+        const gone = state.planes.filter((f) => roles.has(f.properties.role)).map((f) => f.properties.entity);
+        map.setFilter(id, gone.length ? ["!", has("entity", ...gone)] : null);
+        continue;
+      }
+      if (!(id in baseFilter)) baseFilter[id] = map.getFilter(id) || null;
+      const keep = ["!", ["any", ...tests]];
+      map.setFilter(id, !tests.length ? baseFilter[id] : baseFilter[id] ? ["all", baseFilter[id], keep] : keep);
+    }
+  }
+}
 function applyLayers() {
+  filterMarks();
   for (const layer of LAYERS) {
     for (const id of [...(layer.map || []), ...(layer.id === "aircraft" ? ["aircraft-labels"] : [])]) {
       if (id === "radar") continue; // drawRadar decides, from the age of the picture
@@ -735,13 +770,20 @@ function applyLayers() {
   drawPanel();
 }
 
+// Too far for the list. A grave event is listed from anywhere; a closed road, however serious, only matters nearby.
+function isAway({ geometry, properties: p }, reach) {
+  if (p.severity >= (p.kind === "road" ? 3 : 2)) return false;
+  if (p.kind === "internet_outage") return p.country !== "IT"; // its point is only the middle of a country
+  return Boolean(geometry) && km(home, geometry.coordinates) > reach;
+}
 function drawFeed(events) {
   // The same outage comes back many times a day: one row, with how often.
-  const groups = new Map();
+  const groups = new Map(), away = new Set(), reach = state.near[state.view] || 0;
   for (const f of events) {
     const p = f.properties, key = p.kind === "internet_outage" ? p.title : `${p.source} ${p.uid}`;
     if (state.serious && p.severity < 2) continue;
     if (p.kind === "road" && !p.severity) continue; // queues and works stay on the map only
+    if (reach && isAway(f, reach)) { away.add(key); continue; }
     if (groups.has(key)) groups.get(key).times++; else groups.set(key, { f, times: 1 });
   }
   const list = [...groups.values()].slice(0, 200);
@@ -763,7 +805,9 @@ function drawFeed(events) {
   });
   $("event-count").textContent = groups.size || "";
   $("feed").replaceChildren(...(items.length ? items
-    : [el("li", { className: "empty", textContent: "No events in this time window." })]));
+    : [el("li", { className: "empty", textContent: "No events in this time window." })]),
+  el("li", { className: "empty", textContent: `${away.size ? `${away.size} farther away not listed. ` : ""}Events come from the layers that are on.` }));
+  $("near").value = String(reach);
 }
 
 function drawCounts() {
@@ -772,6 +816,16 @@ function drawCounts() {
 // "0" must mean "looked and found nothing", never "has not looked yet".
 const SOURCES = { radar: "arpa_radar", aircraft: ["adsb_area", "adsb_military"], circling: "adsb_area", fires: "fires", sirens: "sirens", airspace: "easa_airspace", lightning: "lightning", clouds: "clouds", roads: "roads", flow: "road_flow", cameras: "cameras", webcams: "webcams", ships: "openwaters_ais", traffic: "openwaters_ais", gnss: "adsb_area",
   quake: "ingv", alert: "dpc_bulletin", outage: "ioda", space: "noaa_scales", news: "gdelt", rivers: ["arpa_rivers", "omirl", "emilia_rivers", "lombardy_rivers"], weather: "weather", air: "air", cables: "infrastructure", energy: "infrastructure", ranges: "infrastructure", nuclear: "infrastructure", mesh: "meshmonitor", emergency: "adsb_area" };
+const every = (s) => (s < 5400 ? `${Math.round(s / 60)} min` : s < 2 * 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`);
+// How old the data are. For earthquakes the date of the last one says nothing, so there it is when INGV was asked.
+function drawAge(layer, list) {
+  const age = $(`age-${layer.id}`), asked = layer.id === "quake", moment = (s) => (asked ? s.last_ok : Math.min(s.data_ts ?? s.last_ok, now()));
+  const times = list.filter((s) => s.last_ok).map(moment);
+  age.textContent = times.length ? `${asked ? "checked" : "data"} ${ago(Math.max(...times)).replace(/^now$/, "just now")}` : "no data yet";
+  age.classList.toggle("old", list.every((s) => s.state !== "ok"));
+  $(`sources-${layer.id}`).replaceChildren(...list.map((s) => el("li", {}, el("b", { textContent: s.attribution }),
+    el("span", { textContent: s.last_ok ? `${s.data_ts && !asked ? `Data of ${time(s.data_ts)}. ` : ""}Read ${time(s.last_ok)}, every ${every(s.interval)}.` : `Never read. Asked every ${every(s.interval)}.` }))));
+}
 function drawStates(sources) {
   const by = Object.fromEntries(sources.map((s) => [s.source, s]));
   for (const layer of LAYERS) {
@@ -779,6 +833,8 @@ function drawStates(sources) {
     // Several sources behind one layer: it answers as long as one of them does.
     const s = list.find((x) => x.state === "ok") || list[0], count = $(`count-${layer.id}`);
     $(`layer-${layer.id}`).hidden = !s; // the source is switched off
+    drawAge(layer, list);
+    count.classList.toggle("silent", s?.state === "blind");
     if (s?.state === "starting") { count.textContent = "waiting"; count.title = "Not asked yet"; }
     else if (s?.state === "blind") { count.textContent = "no answer"; count.title = s.error || ""; }
     else count.title = s?.last_ok ? `Asked ${ago(s.last_ok)}` : "";
@@ -825,6 +881,7 @@ async function refresh() {
     state.events = events.features;
     drawSirens(sirens.features.map((f) => f.properties).filter((p) => t - p.ts <= 1800));
     state.rivers = rivers;
+    state.planes = aircraft;
     state.cameras = [...cameras.features, ...webcams.features];
     Object.assign(counts, { cameras: cameras.features.length, webcams: webcams.features.length });
     state.fires = fires.features;
@@ -879,7 +936,6 @@ function drawAir() {
   const level = s.home == null ? -1 : s.limits.findLastIndex((l) => s.home >= l);
   box.replaceChildren(el("div", { className: "row" }, choice, el("span", { textContent: level < 0 ? "" : `Home: ${s.home} ${s.unit}, ${doc.words[level]}` })), scale);
   map.getSource("air").updateImage({ url: s.url, coordinates: doc.corners });
-  $("count-air").textContent = ago(doc.ts);
 }
 
 // ---- alerts in Ukraine: which regions, and how much of each ----
@@ -965,6 +1021,7 @@ function drawBar() {
   slider.max = lengthOf();
   if (!state.at && !past.loading) slider.value = slider.max;
   bar.classList.toggle("past", Boolean(state.at));
+  document.body.classList.toggle("past", Boolean(state.at)); // the age of the present data would mislead
   $("time-now").hidden = !state.at;
   $("time-label").textContent = past.loading ? "Loading the past…" : state.at ? time(state.at) : "Now";
 }
@@ -1009,7 +1066,7 @@ function drawPast() {
     if (plane) {
       const line = [w.at];
       for (let k = w.i; k >= 0 && at - m.points[k][0] <= 3 * 3600; k--) line.unshift([m.points[k][1], m.points[k][2]]);
-      if (line.length > 1) trails.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: line } });
+      if (line.length > 1) trails.push({ type: "Feature", properties: { entity: m.entity }, geometry: { type: "LineString", coordinates: line } });
     }
   }
   const cells = new Map();
@@ -1029,6 +1086,7 @@ function drawPast() {
   });
   // Only the last day of satellite passes is kept in detail.
   const fires = now() - at > 86400 ? [] : state.fires.filter((f) => f.properties.first <= at);
+  state.planes = aircraft; filterMarks();
   for (const [id, data] of Object.entries({ aircraft, ships, trails, gnss, rivers, fires })) map.getSource(id).setData(fc(data));
   // Longer periods come in longer steps: a flash lasts until the next step.
   const { every, flashes } = doc.lightning;
@@ -1178,80 +1236,92 @@ function setPanel(closed) {
 }
 function setTab(tab) {
   state.tab = tab;
-  for (const name of ["layers", "legend", "events"]) {
+  for (const name of ["layers", "events"]) {
     $(`tab-${name}`).setAttribute("aria-selected", String(name === tab));
     $(`page-${name}`).hidden = name !== tab;
   }
   save();
 }
 $("tab-layers").onclick = () => setTab("layers");
-$("tab-legend").onclick = () => setTab("legend");
 $("tab-events").onclick = () => setTab("events");
 setTab(state.tab);
-function choose(id, on) { // a change by hand makes the choice one's own
-  state.off[on ? "delete" : "add"](id);
-  state.view = "mine"; state.mine = [...state.off];
+function choose(id, on) {
+  state.edits[state.view][on === preset(id) ? "delete" : "add"](id);
+  settle();
 }
+const layersOf = (group) => group.layers.map((id) => LAYERS.find((l) => l.id === id));
+const present = (id) => !$(`layer-${id}`).hidden; // its source is switched on in the settings
 for (const group of GROUPS) {
   const all = el("input", { type: "checkbox", id: `all-${group.id}`, ariaLabel: `All of ${group.label}` });
   all.onchange = () => { for (const id of group.layers) choose(id, all.checked); save(); applyLayers(); };
-  const fold = el("button", { className: "fold" }, el("span", { textContent: group.label }), el("small", { id: `sum-${group.id}` }));
+  const fold = el("button", { className: "fold" }, el("span", { className: "names" }, el("b", { textContent: group.label }), el("span", { className: "short", id: `short-${group.id}` })), el("small", { id: `sum-${group.id}` }));
   fold.onclick = () => { state.folded[state.folded.has(group.id) ? "delete" : "add"](group.id); save(); drawPanel(); };
   fold.setAttribute("aria-controls", `group-${group.id}`); fold.id = `fold-${group.id}`;
   const list = el("ul", { id: `group-${group.id}` });
   $("layers").append(el("li", { className: "layer-group" }, el("div", { className: "head" }, all, fold), list));
-  for (const layer of group.layers.map((id) => LAYERS.find((l) => l.id === id))) {
+  for (const layer of layersOf(group)) {
     const box = el("input", { type: "checkbox", id: `box-${layer.id}` });
     box.onchange = () => { choose(layer.id, box.checked); save(); applyLayers(); };
     const swatch = el("span"); swatch.innerHTML = layer.icon; // our own constant, never outside data
-    list.append(el("li", { id: `layer-${layer.id}`, title: layer.about }, el("label", {}, box, swatch.firstChild, el("span", { className: "name", textContent: layer.label }),
-      el("span", { className: "count", id: `count-${layer.id}` })),
-    ...(layer.id === "air" ? [el("div", { id: "air-box" })] : []),
-    ...(layer.id === "radar" ? [el("div", { className: "scale", id: "scale", title: "Reflectivity in dBZ: above 40 heavy rain, above 55 probably hail" })] : [])));
+    const more = el("button", { className: "more", id: `more-${layer.id}`, ariaLabel: `About ${layer.label}` });
+    more.onclick = () => { state.open[state.open.has(layer.id) ? "delete" : "add"](layer.id); drawPanel(); };
+    more.setAttribute("aria-controls", `about-${layer.id}`);
+    const lines = (layer.legend || []).map(([name, colour]) => {
+      const key = `${layer.id}/${name}`, i = el("i"), chip = el("button", { className: "chip", title: `Show or hide: ${name}` }, i, name);
+      i.style.background = colour; chip.dataset.key = key;
+      chip.onclick = () => { state.muted[state.muted.has(key) ? "delete" : "add"](key); save(); filterMarks(); drawPanel(); };
+      return chip;
+    });
+    list.append(el("li", { id: `layer-${layer.id}` },
+      el("div", { className: "line", title: layer.about }, el("label", {}, box, swatch.firstChild, el("span", { className: "name" }, layer.label, el("small", { className: "age", id: `age-${layer.id}` })), el("span", { className: "count", id: `count-${layer.id}` })), more),
+      el("div", { className: "about", id: `about-${layer.id}`, hidden: true }, el("p", { textContent: layer.about }), el("ul", { className: "sources", id: `sources-${layer.id}` }),
+        ...(lines.length ? [el("div", { className: "chips", role: "group", ariaLabel: `Filter ${layer.label}` }, ...lines)] : []),
+        ...(layer.id === "air" ? [el("div", { id: "air-box" })] : []),
+        ...(layer.id === "radar" ? [el("div", { className: "scale", id: "scale", title: "Reflectivity in dBZ: above 40 heavy rain, above 55 probably hail" })] : []))));
   }
 }
 function drawPanel() {
   for (const layer of LAYERS) {
-    const off = state.off.has(layer.id);
+    const off = state.off.has(layer.id), open = state.open.has(layer.id);
     $(`box-${layer.id}`).checked = !off;
-    $(`layer-${layer.id}`).classList.toggle("off", off); // its legend would only take room
+    $(`layer-${layer.id}`).classList.toggle("off", off);
+    $(`layer-${layer.id}`).classList.toggle("filtered", !off && muted(layer).length > 0);
+    $(`about-${layer.id}`).hidden = !open;
+    $(`more-${layer.id}`).setAttribute("aria-expanded", String(open));
   }
+  for (const chip of document.querySelectorAll(".chip")) chip.setAttribute("aria-pressed", String(!state.muted.has(chip.dataset.key)));
+  let total = 0;
   for (const group of GROUPS) {
-    const here = group.layers.filter((id) => !$(`layer-${id}`).hidden), on = here.filter((id) => !state.off.has(id)).length;
-    const all = $(`all-${group.id}`), folded = state.folded.has(group.id);
-    all.checked = on > 0 && on === here.length; all.indeterminate = on > 0 && on < here.length;
-    $(`sum-${group.id}`).textContent = `${on} of ${here.length}`;
+    const here = group.layers.filter(present), on = here.filter((id) => !state.off.has(id));
+    const all = $(`all-${group.id}`), folded = state.folded.has(group.id), short = $(`short-${group.id}`);
+    total += on.length;
+    all.checked = on.length > 0 && on.length === here.length; all.indeterminate = on.length > 0 && on.length < here.length;
+    $(`sum-${group.id}`).textContent = `${on.length} of ${here.length}`;
+    // Folded, a group still says what it shows and what is wrong.
+    const silent = on.filter((id) => $(`count-${id}`).classList.contains("silent"));
+    const names = (ids) => ids.map((id) => SHORT[id]).join(", "), fine = on.filter((id) => !silent.includes(id));
+    short.replaceChildren(on.length ? names(fine) : "nothing shown",
+      ...(silent.length ? [el("em", { textContent: `${fine.length ? " · " : ""}no answer: ${names(silent)}` })] : []));
+    short.hidden = !folded;
     $(`group-${group.id}`).hidden = folded;
     $(`fold-${group.id}`).setAttribute("aria-expanded", String(!folded));
     all.closest(".layer-group").hidden = !here.length;
   }
-  // The legend explains only what is on the map now.
-  $("legend").replaceChildren(...GROUPS.flatMap((g) => g.layers).map((id) => LAYERS.find((l) => l.id === id))
-    .filter((l) => !state.off.has(l.id) && !$(`layer-${l.id}`).hidden).map((l) => {
-      const mark = el("span"); mark.innerHTML = l.icon;
-      return el("li", {}, el("strong", {}, mark.firstChild, l.label), el("p", { textContent: l.about }),
-        ...(l.legend ? [el("p", { className: "keys" }, ...l.legend.map(([name, color]) => {
-          const i = el("i"); i.style.background = color;
-          return el("span", {}, i, name);
-        }))] : []));
-    }));
   for (const button of $("views").children) button.setAttribute("aria-pressed", String(button.value === state.view));
-  $("view-mine").hidden = !state.mine;
+  const changes = [...state.edits[state.view]].filter(present).length + LAYERS.filter((l) => present(l.id) && !state.off.has(l.id) && muted(l).length).length;
+  $("view-about").textContent = `${VIEWS[state.view].title}. ${total} layers${changes ? `, ${changes} ${changes === 1 ? "change" : "changes"} by you.` : "."}`;
+  $("view-reset").hidden = !changes;
 }
+$("view-reset").onclick = () => {
+  state.edits[state.view].clear(); state.muted.clear();
+  settle(); save(); applyLayers();
+};
 const goPlace = { home: () => goHome(), europe: () => goEurope(), region: () => map.fitBounds([[home[0] - 4.2, home[1] - 2.6], [home[0] + 4.2, home[1] + 2.4]], { padding: 10 }) };
-for (const [id, view] of Object.entries({ ...VIEWS, mine: { label: "Mine", title: "The layers you chose by hand" } })) {
-  const button = el("button", { value: id, id: `view-${id}`, textContent: view.label, title: view.title });
-  button.onclick = () => {
-    state.view = id;
-    state.off = new Set(id === "mine" ? state.mine : LAYERS.map((l) => l.id).filter((l) => !view.on.includes(l)));
-    // Folded away: the groups with nothing on.
-    state.folded = new Set(GROUPS.filter((g) => g.layers.every((l) => state.off.has(l))).map((g) => g.id));
-    save(); applyLayers();
-    if (view.place) goPlace[view.place]();
-  };
+for (const [id, view] of Object.entries(VIEWS)) {
+  const button = el("button", { value: id, id: `view-${id}`, textContent: view.label, title: `${view.title}. Moves the map there.` });
+  button.onclick = () => { state.view = id; settle(); save(); applyLayers(); goPlace[view.place](); };
   $("views").append(button);
 }
-if (state.view === "mine" && !state.mine) state.mine = [...state.off];
 for (const [label, hours] of Object.entries(WINDOWS)) $("window").append(el("option", { value: hours, textContent: `Last ${label}`, selected: hours === state.hours }));
 $("window").onchange = (e) => {
   state.hours = Number(e.target.value); save();
@@ -1264,6 +1334,8 @@ const goEurope = () => map.fitBounds([[Math.max(west, -12), Math.max(south, 35)]
 control_europe.onclick = goEurope;
 $("serious").checked = state.serious;
 $("serious").onchange = (e) => { state.serious = e.target.checked; save(); applyLayers(); };
+for (const reach of [50, 150, 300, 0]) $("near").append(el("option", { value: reach, textContent: reach ? `Within ${reach} km` : "Everywhere" }));
+$("near").onchange = (e) => { state.near[state.view] = Number(e.target.value); save(); applyLayers(); };
 $("toggle").onclick = () => setPanel(!state.closed);
 
 const tick = () => {
