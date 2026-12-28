@@ -31,6 +31,8 @@ const ROAD = { accident: "#ff8f5a", closed: "#ff5c5c", hazard: "#c77dff", queue:
 const FLOW = ["#ff5c5c", "#f5d547", "#6fd08c", "#7d8894"];
 const roadColour = (p) => (p.closed && p.what !== "cleared" ? ROAD.closed : ROAD[p.what] || ROAD.other);
 const LENS = "M2 4.5h8.2v2.2L14 4.6v6.8l-3.8-2.1v2.2H2z", CAMERA = shape(`<path d="${LENS}" fill="#9fd8cf"/>`), WEBCAM = shape(`<path d="${LENS}" fill="#c9b6f2"/>`);
+const RAIL = { stopped: "#ff5c5c", slowed: "#f2863a" }, TRAIN = "M5 1.5h6c1.2 0 2 .9 2 2v7c0 1-.7 1.8-1.7 1.95L12.5 14.5h-1.7l-1-2H6.2l-1 2H3.5l1.2-2.05C3.700 12.300 3 11.500 3 10.500v-7c0-1.100.8-2 2-2z";
+const LATE = ["#6fd08c", "#f5d547", "#ff5c5c"];
 const HEAT = { fresh: "#ff8a3c", familiar: "#8a6a55" }, ALERT = "#ff5c5c", AIRSPACE = "#d58cff";
 const MARINE = { cable: "#5f7fa8", surveyed: "#8fd0ff", landing: "#8fd0ff", pipeline: "#c98f5a", platform: "#e0b080", wind: "#7fc7a0", military: "#d06a7c", nuclear: "#d8e06a" };
 // A line of a legend is also a filter: name, colour, and the test that finds its marks on the map.
@@ -40,6 +42,11 @@ const LAYERS = [
   { id: "radar", label: "Weather radar", about: "Rain seen by the two Arpa Piemonte radars, every 5 minutes. Colours are dBZ: above 40 heavy rain, above 55 probably hail. Darker map: out of their reach.", icon: square("#348ecf"), map: ["radar", "radar-reach", "blind"] },
   { id: "roads", label: "Road incidents", about: "CCISS bulletins of the last three hours. A street is shown in the middle of its town.", icon: shape(`<path d="M8 2.5L14 13H2z" fill="${ROAD.accident}"/>`), map: ["roads"], kind: (k) => k === "road",
     legend: [["accident", ROAD.accident, has("mark", "accident")], ["closed", ROAD.closed, has("mark", "closed")], ["flood, fire, landslide", ROAD.hazard, has("mark", "hazard")], ["queue", ROAD.queue, has("mark", "queue")], ["works", ROAD.works, has("mark", "works")], ["other", ROAD.other, has("mark", "other")]] },
+  { id: "rail", label: "Railway lines", about: "RFI notices on stopped or slowed lines. A notice may name only the line: then the mark is halfway.", icon: shape(`<path d="${TRAIN}" fill="${RAIL.slowed}"/>`), map: ["rail", "rail-line"], kind: (k) => k === "rail",
+    legend: [["stopped", RAIL.stopped, has("mark", "stopped")], ["slowed", RAIL.slowed, has("mark", "slowed")]] },
+  { id: "trains", label: "Trains nearby", about: "Departures at the stations you follow, from the boards of RFI.", icon: dot(LATE[1], 4), map: ["trains"], kind: (k) => k === "train_delays",
+    legend: [["on time", LATE[0], has("state", 0)], ["15 minutes late", LATE[1], has("state", 1)], ["30 minutes or cancelled", LATE[2], has("state", 2)]] },
+  { id: "strikes", label: "Transport strikes", about: "National ones, and those of Piemonte, Liguria, Lombardia and Emilia-Romagna, from the ministry. They are in the Events tab, not on the map.", icon: ring("#c8b79a"), kind: (k) => k === "strike" },
   { id: "flow", label: "Traffic speed, Piemonte", about: "Measured on the road by 5T, compared with the usual speed of each point.", icon: dot(FLOW[2], 3), map: ["flow", "flow-labels"],
     legend: [["usual", FLOW[2], band("ratio", 0.8, 99)], ["slower", FLOW[1], band("ratio", 0.6, 0.8)], ["very slow", FLOW[0], band("ratio", -1, 0.6)], ["still learning", FLOW[3], ["!", ["has", "ratio"]]]] },
   { id: "cameras", label: "Road cameras", about: "Cameras that motorway operators publish, in Italy and Finland. They open from the operator's own site; nothing is recorded.", icon: CAMERA, map: ["cameras"] },
@@ -83,32 +90,32 @@ const GROUPS = [
   { id: "sky", label: "Sky", layers: ["aircraft", "circling", "emergency", "gnss", "airspace"] },
   { id: "sea", label: "Sea", layers: ["ships", "traffic", "cables", "energy", "ranges"] },
   { id: "meteo", label: "Weather", layers: ["radar", "lightning", "clouds", "weather", "air"] },
-  { id: "roads", label: "Roads", layers: ["roads", "flow"] },
+  { id: "roads", label: "Roads and railways", layers: ["roads", "flow", "rail", "trains", "strikes"] },
   { id: "cameras", label: "Cameras", layers: ["cameras", "webcams"] },
   { id: "hazards", label: "Fires, floods, earthquakes", layers: ["fires", "rivers", "alert", "quake"] },
   { id: "conflict", label: "Conflict", layers: ["sirens", "news"] },
   { id: "networks", label: "Networks and power", layers: ["outage", "space", "nuclear", "mesh"] },
 ];
-const SHORT = { radar: "radar", roads: "incidents", flow: "traffic speed", cameras: "roads", webcams: "weather and towns", lightning: "lightning", clouds: "clouds", aircraft: "military and rescue",
+const SHORT = { radar: "radar", roads: "incidents", rail: "railways", trains: "trains", strikes: "strikes", flow: "traffic speed", cameras: "roads", webcams: "weather and towns", lightning: "lightning", clouds: "clouds", aircraft: "military and rescue",
   ships: "of interest", traffic: "other ships", gnss: "GNSS", quake: "earthquakes", alert: "Civil Protection", fires: "fires", sirens: "air alerts", airspace: "airspace", outage: "internet", circling: "circling",
   emergency: "emergencies", space: "space weather", news: "news", rivers: "rivers", weather: "cities", air: "air pollution", cables: "cables", energy: "pipelines, wind", ranges: "military areas", nuclear: "nuclear", mesh: "mesh" };
 // Presets: which layers, and where to look. What the reader then changes is kept with each preset.
 const VIEWS = {
   home: { label: "Home", title: "What matters around home", place: "home",
-    on: ["aircraft", "circling", "emergency", "radar", "lightning", "weather", "rivers", "alert", "roads", "flow", "cameras", "webcams", "fires", "quake", "outage", "mesh"] },
+    on: ["aircraft", "circling", "emergency", "radar", "lightning", "weather", "rivers", "alert", "roads", "flow", "rail", "trains", "strikes", "cameras", "webcams", "fires", "quake", "outage", "mesh"] },
   military: { label: "Military", title: "Aircraft, ships, jamming and alerts over Europe", place: "europe",
     on: ["aircraft", "circling", "emergency", "gnss", "airspace", "ships", "ranges", "sirens"] },
   hazards: { label: "Hazards", title: "Storms, floods, fires, earthquakes and bad air", place: "region",
-    on: ["radar", "lightning", "weather", "rivers", "alert", "roads", "cameras", "webcams", "air", "fires", "quake", "emergency", "circling"] },
+    on: ["radar", "lightning", "weather", "rivers", "alert", "roads", "rail", "cameras", "webcams", "air", "fires", "quake", "emergency", "circling"] },
   networks: { label: "Networks", title: "Cables, pipelines, power, internet and satellites", place: "europe",
     on: ["cables", "energy", "nuclear", "outage", "space", "gnss", "ships", "fires"] },
 };
 // No past is kept for these: while the clock is moved back they are hidden rather than wrong.
-const LIVE_ONLY = new Set(["flow", "cameras", "webcams", "traffic", "weather", "air", "mesh"]);
+const LIVE_ONLY = new Set(["flow", "trains", "cameras", "webcams", "traffic", "weather", "air", "mesh"]);
 const OTHER_KINDS = new Set(["weather_alert", "internet_outage", "aircraft_emergency", "aircraft_circling", "aircraft_nearby", "space_weather", "news_violence",
-  "heat", "air_alert", "airspace_warning", "lightning", "road"]);
+  "heat", "air_alert", "airspace_warning", "lightning", "road", "rail", "strike", "train_delays"]);
 // These have a layer of their own: no second mark on the map.
-const DRAWN_ELSEWHERE = new Set(["internet_outage", "aircraft_nearby", "heat", "air_alert", "airspace_warning", "lightning", "road"]);
+const DRAWN_ELSEWHERE = new Set(["internet_outage", "aircraft_nearby", "heat", "air_alert", "airspace_warning", "lightning", "road", "rail", "strike", "train_delays"]);
 const layerOf = (kind) => LAYERS.find((l) => l.kind?.(kind)).id;
 
 // ---- remembered choices ----
@@ -340,7 +347,7 @@ const marineCard = (p, more) => ({ title: p.name, tag: [MARINE[p.kind], thing(p)
 // ---- what happened around one point ----
 const RADII = [10, 25, 50, 100, 200];
 const KIND_NAMES = { aircraft: "aircraft", ship: "ship", gnss: "satellite navigation", weather_alert: "weather alert", internet_outage: "internet",
-  space_weather: "space weather", news_violence: "news, unverified", aircraft_emergency: "aircraft emergency", aircraft_circling: "circling", heat: "seen by satellite", air_alert: "air alert", airspace_warning: "airspace", lightning: "lightning", road: "road", river: "river" };
+  space_weather: "space weather", news_violence: "news, unverified", aircraft_emergency: "aircraft emergency", aircraft_circling: "circling", heat: "seen by satellite", air_alert: "air alert", airspace_warning: "airspace", lightning: "lightning", road: "road", rail: "railway", train_delays: "trains", river: "river" };
 function openHere(at, keep) {
   const point = Array.isArray(at) ? at : [at.lng, at.lat], radius = state.here;
   const list = el("div", { className: "here" }, el("p", { textContent: "Looking…" }));
@@ -390,6 +397,19 @@ function drawHere(list, doc, point, radius) {
 }
 const MW = (v) => (v >= 10 ? `${Math.round(v)} MW` : `${v} MW`);
 const ROAD_NAMES = { accident: "Accident", hazard: "Danger on the road", works: "Works", event: "Public event", queue: "Queue", obstacle: "Obstacle", cleared: "Being cleared", other: "Bulletin" };
+const CAUSES = { accident: "accident on the line", theft: "theft of cables or equipment", trespass: "people on the tracks", weather: "weather", fire: "fire brigade at work", police: "police at work", crossing: "level crossing", technical: "technical fault or checks", strike: "strike" };
+function railCard(p) {
+  const at = state.at || now(), over = p.over && !(p.end && p.end > at), stations = nested(p.stations) || [];
+  return { title: over ? "Trains run again" : p.stopped ? "Line stopped" : "Trains slowed", tag: [over ? "#8f99a4" : p.stopped ? RAIL.stopped : RAIL.slowed, over ? "Over" : p.stopped ? "Stopped" : "Slowed"],
+    rows: [["Where", stations.join(" – ")], ["Cause", CAUSES[p.cause]], ["Notice of", time(p.ts)], ["Until", p.end ? time(p.end) : null]],
+    notes: [p.title, p.whole_line ? "RFI names only the line: the mark is halfway between its ends." : ""], links: [["Notice of RFI", p.url]] };
+}
+function strikeRow(p) {
+  const day = (t) => new Date(t * 1000).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  const hour = (t) => new Date(t * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const last = day(p.end - 1), when = p.exact ? `${day(p.start)}, ${hour(p.start)} to ${last === day(p.start) ? "" : `${last}, `}${hour(p.end)}` : last === day(p.start) ? day(p.start) : `${day(p.start)} to ${last}`;
+  return el("li", { className: "strike" }, el("b", { textContent: `${when}. ${p.sector}` }), el("span", { textContent: p.who }), el("small", { textContent: [p.where || "All Italy", p.how, p.unions].filter(Boolean).join(" · ") }));
+}
 function roadCard(p) {
   // Streets are only placed in the middle of their town, one on top of the other: tell them all.
   const here = p.town_only ? roadsNow().filter((f) => f.properties.town_only && f.properties.where === p.where).map((f) => f.properties) : [];
@@ -437,6 +457,12 @@ function webcamCard(p, more) {
 const describe = {
   cameras: (p) => ({ title: p.name, camera: true, media: cameraMedia(p), notes: [p.video ? "A clip of a few seconds, renewed every few minutes: the time is written on it." : ""], links: [["Page of the operator", p.page]] }),
   roads: roadCard,
+  rail: railCard,
+  trains: (p) => {
+    const list = nested(p.trains) || [], state = (t) => (t.cancelled ? "cancelled" : t.late === null ? "late" : t.late ? `${t.late} min late` : "on time");
+    return { title: `${p.name}, departures`, tag: [LATE[p.state], p.cancelled ? `${p.cancelled} cancelled` : p.worst ? `Up to ${p.worst} min late` : "On time"],
+      rows: list.slice(0, 9).map((t) => [t.at, `${t.to}, ${state(t)}`]), notes: [list.length ? "" : "No train on the board.", `Board of ${ago(p.ts)}. RFI rounds delays to five minutes.`], links: [["Boards of RFI", "https://iechub.rfi.it/ArriviPartenze/"]] };
+  },
   flow: (p) => ({ title: p.name, tag: [p.ratio == null ? FLOW[3] : p.ratio < 0.6 ? FLOW[0] : p.ratio < 0.8 ? FLOW[1] : FLOW[2], p.flow ? `${p.speed} km/h` : "No vehicles"],
     rows: [["Usual speed", p.usual ? `${p.usual} km/h` : "still learning, about a day"], ["Vehicles", `${p.flow} an hour`], ["Direction", p.direction === "positive" ? "as the road is numbered" : "opposite to the numbering"], ["Measured", ago(p.ts)]] }),
   lightning: (p) => ({ title: "Lightning", tag: [FLASH[0], `${p.n}${p.n >= 20 ? " or more" : ""} flash${p.n > 1 ? "es" : ""} in 5 minutes`], rows: [["Seen", time(p.ts)]],
@@ -461,6 +487,8 @@ const describe = {
     ["SNR", p.snr], ["Hops", p.hops]] }),
   events: (p) => {
     const rows = [["When", time(p.ts)], ["Severity", p.severity]], notes = [], links = [];
+    if (p.kind === "rail") return railCard(p);
+    if (p.kind === "train_delays") return { title: p.title, rows: [["Began", time(p.ts)], ["Last seen", time(p.until)], ["At most", `${p.most} trains`], ["Stations", (nested(p.stations) || []).join(", ")]], notes: nested(p.trains) || [] };
     if (p.kind === "road") return roadCard({ ...p, where: state.events.find((f) => f.properties.uid === p.uid)?.geometry.coordinates.join() });
     if (p.kind === "lightning") return { title: p.title, tag: [FLASH[0], "Thunderstorm"],
       rows: [["Began", time(p.ts)], ["Last flash", time(p.until)], ["Nearest flash", `${p.nearest_km} km`], ["At its strongest", `${p.peak} flash${p.peak > 1 ? "es" : ""} in 5 minutes`]],
@@ -585,9 +613,10 @@ function addLayers() {
   for (const [role, color] of Object.entries(ROLES)) map.addImage(`plane-${role}`, icon(color, PLANE), { pixelRatio: 2 });
   for (const [role, color] of Object.entries(ROLES)) map.addImage(`heli-${role}`, icon(color, ROTOR), { pixelRatio: 2 });
   for (const [why, [color]] of Object.entries(SHIPS)) map.addImage(`ship-${why}`, icon(color, HULL), { pixelRatio: 2 });
+  for (const [what, color] of Object.entries(RAIL)) map.addImage(`rail-${what}`, icon(color, TRAIN), { pixelRatio: 2 });
   for (const [what, color] of Object.entries(ROAD)) map.addImage(`road-${what}`, icon(color, "M8 2.5L14 13H2z"), { pixelRatio: 2 });
   map.addImage("camera", icon("#9fd8cf", LENS), { pixelRatio: 2 }); map.addImage("webcam", icon("#c9b6f2", LENS), { pixelRatio: 2 });
-  for (const id of ["gnss", "trails", "path", "events", "rivers", "mesh", "traffic", "ships", "aircraft", "blind", "cities", "infrastructure", "here", "fires", "airspace", "lightning", "roads", "flow", "cameras", "webcams"]) {
+  for (const id of ["gnss", "trails", "path", "events", "rivers", "mesh", "traffic", "ships", "aircraft", "blind", "cities", "infrastructure", "here", "fires", "airspace", "lightning", "roads", "rail", "trains", "flow", "cameras", "webcams"]) {
     map.addSource(id, { type: "geojson", data: EMPTY });
   }
   map.addSource("rings", { type: "geojson", data: fc([
@@ -648,6 +677,11 @@ function addLayers() {
     "icon-size": ["interpolate", ["linear"], ["zoom"], 7, 0.45, 11, 0.85] } });
   add({ id: "cameras", type: "symbol", source: "cameras", minzoom: 7, layout: { "icon-image": "camera", "icon-padding": 0,
     "icon-size": ["interpolate", ["linear"], ["zoom"], 7, 0.45, 11, 0.85] } });
+  add({ id: "trains", type: "circle", source: "trains", minzoom: 6.5, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 7, 4, 11, 7], "circle-color": "#101316",
+    "circle-stroke-color": ["match", ["get", "state"], 2, LATE[2], 1, LATE[1], LATE[0]], "circle-stroke-width": 3 } });
+  const railColour = ["match", ["get", "mark"], "stopped", RAIL.stopped, RAIL.slowed];
+  add({ id: "rail-line", type: "line", source: "rail", filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": railColour, "line-width": 2, "line-dasharray": [2, 2], "line-opacity": 0.8 } });
+  add({ id: "rail", type: "symbol", source: "rail", filter: ["==", ["geometry-type"], "Point"], layout: { "icon-image": ["concat", "rail-", ["get", "mark"]], "icon-allow-overlap": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.8, 10, 1.2] } });
   add({ id: "roads", type: "symbol", source: "roads", layout: { "icon-image": ["concat", "road-", ["get", "mark"]], "icon-allow-overlap": true, "symbol-sort-key": ["get", "severity"],
     "icon-size": ["interpolate", ["linear"], ["zoom"], 5, ["match", ["get", "severity"], 0, 0.45, 0.7], 10, ["match", ["get", "severity"], 0, 0.8, 1.1]] } });
   add({ id: "lightning", type: "circle", source: "lightning", layout: { "circle-sort-key": ["-", ["get", "age"]] },
@@ -693,7 +727,7 @@ function addLayers() {
     "symbol-sort-key": ["get", "order"] },
     paint: { "text-color": ["interpolate", ["linear"], ["get", "temp"], -10, "#8ab4ff", 5, "#cfe3ee", 18, "#ffe08a", 30, "#ff9a5c", 40, "#ff5c5c"], ...halo } });
 
-  const clickable = ["aircraft", "ships", "events", "roads", "fires", "lightning", "airspace", "mesh", "rivers", "weather", "cameras", "webcams", "flow", "traffic", "nuclear", "platform", "landing", "pipeline", "surveyed", "cable", "wind", "military", "gnss", "sirens", "outages"]; // first found wins
+  const clickable = ["aircraft", "ships", "events", "rail", "trains", "roads", "fires", "lightning", "airspace", "mesh", "rivers", "weather", "cameras", "webcams", "flow", "traffic", "nuclear", "platform", "landing", "pipeline", "surveyed", "cable", "wind", "military", "gnss", "sirens", "outages"]; // first found wins
   // The library closes the open card before the click arrives here, so remember if there was one.
   let waiting, openBefore = false;
   map.getCanvas().addEventListener("pointerdown", () => { openBefore = Boolean(popup?.isOpen()); }, true);
@@ -724,6 +758,16 @@ function roadsNow() {
     .map((f) => ({ ...f, properties: { ...f.properties, where: f.geometry.coordinates.join(),
       mark: f.properties.closed && f.properties.what !== "cleared" ? "closed" : ROAD[f.properties.what] ? f.properties.what : "other" } }));
 }
+
+// ---- railways: the notices still open at the moment shown ----
+function railNow() {
+  const at = state.at || now();
+  return state.events.filter(({ properties: p }) => p.kind === "rail" && p.ts <= at && (p.over ? p.end > at : at - p.ts <= 86400));
+}
+const railMarks = () => railNow().filter((f) => f.geometry).flatMap((f) => {
+  const properties = { ...f.properties, mark: f.properties.stopped ? "stopped" : "slowed" }, path = nested(f.properties.path);
+  return [{ ...f, properties }, ...(path ? [{ type: "Feature", properties, geometry: { type: "LineString", coordinates: path } }] : [])];
+});
 
 // ---- drawing the data ----
 const counts = {}, baseFilter = {};
@@ -763,6 +807,7 @@ function applyLayers() {
   map.setFilter("outages", ["in", ["get", "code"], ["literal", [...ongoing, ...past]]]);
   map.setPaintProperty("outages", "fill-opacity", ["case", ["in", ["get", "code"], ["literal", [...ongoing]]], 0.4, 0.12]);
   map.setPaintProperty("outages", "fill-color", ["case", ["in", ["get", "code"], ["literal", [...ongoing]]], SEVERITY[2], SEVERITY[1]]);
+  map.getSource("rail").setData(fc(state.off.has("rail") ? [] : railMarks()));
   map.getSource("roads").setData(fc(state.off.has("roads") ? [] : roadsNow()));
   drawFeed(visible);
   drawRadar();
@@ -770,16 +815,27 @@ function applyLayers() {
   drawPanel();
 }
 
-// Too far for the list. A grave event is listed from anywhere; a closed road, however serious, only matters nearby.
+function drawStrikes(list) {
+  $("strikes").hidden = !list.length;
+  if (!list.length) return;
+  const at = state.at || now(), today = list.filter((p) => p.start <= at).length, next = list.find((p) => p.start > at);
+  $("strikes-title").textContent = today ? `Strikes: ${today} now, ${list.length - today} ahead` : `Strikes ahead: ${list.length}, first ${new Date(next.start * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
+  $("strikes-list").replaceChildren(...list.map(strikeRow));
+}
+// Too far for the list. A grave event is listed from anywhere; a closed road or line, however serious, only matters nearby.
 function isAway({ geometry, properties: p }, reach) {
-  if (p.severity >= (p.kind === "road" ? 3 : 2)) return false;
+  if (p.severity >= (p.kind === "road" || p.kind === "rail" ? 3 : 2)) return false;
   if (p.kind === "internet_outage") return p.country !== "IT"; // its point is only the middle of a country
+  if (p.kind === "rail") return !(p.km <= reach); // from the nearest station named; unknown is far
   return Boolean(geometry) && km(home, geometry.coordinates) > reach;
 }
 function drawFeed(events) {
   // The same outage comes back many times a day: one row, with how often.
   const groups = new Map(), away = new Set(), reach = state.near[state.view] || 0;
+  const strikes = events.filter((f) => f.properties.kind === "strike" && f.properties.end > (state.at || now())).map((f) => f.properties).sort((a, b) => a.start - b.start);
+  drawStrikes(strikes);
   for (const f of events) {
+    if (f.properties.kind === "strike") continue; // they have a list of their own
     const p = f.properties, key = p.kind === "internet_outage" ? p.title : `${p.source} ${p.uid}`;
     if (state.serious && p.severity < 2) continue;
     if (p.kind === "road" && !p.severity) continue; // queues and works stay on the map only
@@ -814,12 +870,12 @@ function drawCounts() {
   for (const layer of LAYERS) $(`count-${layer.id}`).textContent = counts[layer.id] ?? "";
 }
 // "0" must mean "looked and found nothing", never "has not looked yet".
-const SOURCES = { radar: "arpa_radar", aircraft: ["adsb_area", "adsb_military"], circling: "adsb_area", fires: "fires", sirens: "sirens", airspace: "easa_airspace", lightning: "lightning", clouds: "clouds", roads: "roads", flow: "road_flow", cameras: "cameras", webcams: "webcams", ships: "openwaters_ais", traffic: "openwaters_ais", gnss: "adsb_area",
+const SOURCES = { radar: "arpa_radar", aircraft: ["adsb_area", "adsb_military"], circling: "adsb_area", fires: "fires", sirens: "sirens", airspace: "easa_airspace", lightning: "lightning", clouds: "clouds", roads: "roads", rail: "rail", trains: "trains", strikes: "strikes", flow: "road_flow", cameras: "cameras", webcams: "webcams", ships: "openwaters_ais", traffic: "openwaters_ais", gnss: "adsb_area",
   quake: "ingv", alert: "dpc_bulletin", outage: "ioda", space: "noaa_scales", news: "gdelt", rivers: ["arpa_rivers", "omirl", "emilia_rivers", "lombardy_rivers"], weather: "weather", air: "air", cables: "infrastructure", energy: "infrastructure", ranges: "infrastructure", nuclear: "infrastructure", mesh: "meshmonitor", emergency: "adsb_area" };
 const every = (s) => (s < 5400 ? `${Math.round(s / 60)} min` : s < 2 * 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`);
-// How old the data are. For earthquakes the date of the last one says nothing, so there it is when INGV was asked.
+// How old the data are. The date of the last earthquake or notice says nothing, so there it is when the source was asked.
 function drawAge(layer, list) {
-  const age = $(`age-${layer.id}`), asked = layer.id === "quake", moment = (s) => (asked ? s.last_ok : Math.min(s.data_ts ?? s.last_ok, now()));
+  const age = $(`age-${layer.id}`), asked = ["quake", "rail"].includes(layer.id), moment = (s) => (asked ? s.last_ok : Math.min(s.data_ts ?? s.last_ok, now()));
   const times = list.filter((s) => s.last_ok).map(moment);
   age.textContent = times.length ? `${asked ? "checked" : "data"} ${ago(Math.max(...times)).replace(/^now$/, "just now")}` : "no data yet";
   age.classList.toggle("old", list.every((s) => s.state !== "ok"));
@@ -855,11 +911,11 @@ async function refresh() {
   if (state.at) return; // the past does not change
   const run = ++loading, t = Math.floor(now()), since = t - state.hours * 3600;
   try {
-    const [status, events, tracks, trails, cells, stations, fleet, nodes, cities, close, closeTrails, fires, sirens, airspace, lightning, flow, cameras, webcams] = await Promise.all([
+    const [status, events, tracks, trails, cells, stations, fleet, nodes, cities, close, closeTrails, fires, sirens, airspace, lightning, flow, cameras, webcams, trains] = await Promise.all([
       get("/api/status"), get(`/api/events?since=${since}&limit=5000`), get(`/api/tracks?since=${t - LIVE}&source=adsb_military`),
       get(`/api/trails?since=${since}&source=adsb_military`), get(`/api/cells?since=${since}`), get("/api/stations"), get("/api/ships"), get(`/api/tracks?since=${t - 6 * 3600}&source=meshmonitor`), get("/api/cities"),
       get(`/api/tracks?since=${t - LIVE}&source=adsb_area`), get(`/api/trails?since=${since}&source=adsb_area`),
-      get("/api/now/fires"), get("/api/now/sirens"), get("/api/now/easa_airspace"), get("/api/lightning"), get("/api/now/road_flow"), get("/api/now/cameras"), get("/api/now/webcams")]);
+      get("/api/now/fires"), get("/api/now/sirens"), get("/api/now/easa_airspace"), get("/api/lightning"), get("/api/now/road_flow"), get("/api/now/cameras"), get("/api/now/webcams"), get("/api/now/trains")]);
     cities.features.forEach((f, i) => { f.properties.order = km(home, f.geometry.coordinates); });
     if (run !== loading || state.at) return; // a newer request has started, or the clock was moved back
     const from = (source, max) => tracks.features.filter((f) => f.properties.source === source && t - f.properties.ts <= max);
@@ -875,7 +931,7 @@ async function refresh() {
     // One bad reading is noise: ask for at least two, and one aircraft in twenty.
     const over = rivers.filter((f) => f.properties.over > 0).length;
     const gnss = cells.features.filter(({ properties: p }) => p.degraded >= 2 && p.degraded / p.rated >= 0.05);
-    for (const [id, data] of Object.entries({ aircraft, ships, traffic, cities: cities.features, mesh, rivers, gnss, fires: fires.features.filter((f) => t - f.properties.ts <= 86400 + 5400), airspace: airspace.features, flow: flow.features, cameras: cameras.features, webcams: webcams.features, trails: [...trails.features, ...closeTrails.features] })) {
+    for (const [id, data] of Object.entries({ aircraft, ships, traffic, cities: cities.features, mesh, rivers, gnss, fires: fires.features.filter((f) => t - f.properties.ts <= 86400 + 5400), airspace: airspace.features, flow: flow.features, cameras: cameras.features, webcams: webcams.features, trains: trains.features, trails: [...trails.features, ...closeTrails.features] })) {
       map.getSource(id).setData(fc(data));
     }
     state.events = events.features;
@@ -890,6 +946,11 @@ async function refresh() {
     for (const f of state.events) counts[layerOf(f.properties.kind)]++;
     counts.lightning = drawLightning(lightning.flashes, t);
     counts.roads = roadsNow().length;
+    counts.rail = railNow().length || "running";
+    const held = new Map(trains.features.flatMap((f) => (nested(f.properties.trains) || []).map((x) => [x.n, x])));
+    const behind = [...held.values()].filter((x) => x.cancelled || x.late >= 15).length;
+    counts.trains = behind ? `${behind} late of ${held.size}` : held.size;
+    counts.strikes = state.events.filter((f) => f.properties.kind === "strike" && f.properties.end > t).length;
     const slow = flow.features.filter((f) => f.properties.ratio < 0.6 && f.properties.flow > 0).length;
     counts.flow = slow ? `${slow} slow of ${flow.features.length}` : flow.features.length;
     Object.assign(counts, { fires: fires.features.length, sirens: [...alerts.values()].filter((p) => p.whole && !p.always && p.level !== "yellow").length, airspace: airspace.features.length });

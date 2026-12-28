@@ -286,7 +286,7 @@ async def api_air(request: web.Request) -> web.Response:
     })
 
 
-NOW = ("fires", "sirens", "easa_airspace", "road_flow", "cameras", "webcams")
+NOW = ("fires", "sirens", "easa_airspace", "road_flow", "cameras", "webcams", "trains")
 
 
 async def api_now(request: web.Request) -> web.Response:

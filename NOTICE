@@ -74,3 +74,9 @@ Bundled in src/chainhome:
 - static/ukraine.json, from Natural Earth (public domain)
 - airfields.json, from OurAirports (public domain)
 - ports.json, from UN/LOCODE (UNECE) through https://github.com/datasets/un-locode, PDDL
+
+---
+
+src/chainhome/stations.json is derived from https://github.com/trainline-eu/stations
+(names and positions of Italian stations), made available by Trainline under the
+Open Database License (ODbL) 1.0. The derived table stays under the same licence.
