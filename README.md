@@ -75,6 +75,11 @@ sources of a step have stopped, the step says so and never calls the situation q
 from [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/), so the browser of the reader
 asks `s3.amazonaws.com` for it.
 
+"Play back the day" shows the last 24 hours in steps of ten minutes, for the steps whose past is recorded.
+"Find a place" tells everything again around another place; sources that cover only the area of home say so
+there. Road notices and camera names of the Italian sources are put in plainer words, and the card of a
+notice keeps the original.
+
 ## The map
 
 The panel lists the layers in groups. A folded group says in words what it shows and which source does not

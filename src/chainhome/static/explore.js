@@ -2,7 +2,10 @@
 // the reader only has to go forward. The page for experts stays at "/".
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
 import { style, look } from "./relief.js";
-import { L, LOCALE, THEMES, around, clock, km, now, when } from "./themes.js";
+import { dayAt } from "./past.js";
+import { L, LOCALE, THEMES, around, clock, km, setCentre, setClock, when } from "./themes.js";
+
+const now = () => Date.now() / 1000;
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -25,12 +28,12 @@ const LOGO = "M2 12h20M4 12L7 3l3 9-3 9zM13.500 12l3-9 3 9-3 9z", ARROW = "M5 12
 // ---- data: each address is asked for once a minute at most ----
 const SPAN = 48 * 3600, URLS = {
   events: () => `/api/events?since=${Math.floor(now() - SPAN)}&limit=8000`, running: () => "/api/trains", boards: () => "/api/now/trains", cameras: () => "/api/now/cameras", webcams: () => "/api/now/webcams",
-  stations: () => "/api/stations", radar: () => "/api/radar?hours=3", clouds: () => "/api/clouds", lightning: () => "/api/lightning", planes: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_area`,
+  stations: () => "/api/stations", cities: () => "/api/cities", replay: () => "/api/replay?hours=24", radarDay: () => "/api/radar?hours=24", radar: () => "/api/radar?hours=3", clouds: () => "/api/clouds", lightning: () => "/api/lightning", planes: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_area`,
   military: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_military`, cells: () => `/api/cells?since=${Math.floor(now() - 86400)}`, fires: () => "/api/now/fires", air: () => "/api/air", ships: () => "/api/ships",
   infrastructure: () => "/api/infrastructure", sirens: () => "/api/now/sirens", ukraine: () => "/static/ukraine.json", airspace: () => "/api/now/easa_airspace", grid: () => `/api/samples?source=grid&series=mean&since=${Math.floor(now() - 3600)}`, status: () => "/api/status",
 };
 const FIXED = new Set(["infrastructure", "ukraine"]), memory = new Map();
-let home, config;
+let home, base, config, spot = null; // home: the centre of everything shown; spot: another place, if one was searched
 async function fetched(key) {
   const response = await fetch(URLS[key](), { signal: AbortSignal.timeout(30_000) });
   if (!response.ok) throw new Error(`${key}: ${response.status}`);
@@ -73,6 +76,9 @@ function health(stage) {
   return known.length ? (last ? L(`I dati sono fermi: ${when(last)}.`, `No fresh data since ${when(last)}.`) : L("La fonte non risponde.", "The source does not answer.")) : L("Questa fonte non è attiva qui.", "This source is not active here.");
 }
 function build(stage, data) {
+  if (spot && ((stage.italian && !spot.italian) || (stage.reach && km(base, home) > stage.reach))) {
+    return { marks: [], items: [], brief: L("fuori zona", "not covered"), empty: L("Qui questi dati non arrivano: coprono solo la zona intorno a casa.", "No data here: it covers only the area around home.") };
+  }
   const down = health(stage), missing = stage.needs.every((k) => !data[k]);
   if (missing) return { marks: [], items: [], brief: L("senza dati", "no data"), empty: L("I dati non arrivano in questo momento.", "The data is not arriving right now."), down };
   try {
@@ -127,23 +133,35 @@ function setMarks(map, doc, theme) {
   for (const id of new Set(features.map((f) => f.properties.icon))) drawIcon(map, id);
   map.getSource("marks").setData(fc(features));
 }
-function paint(map, doc, theme) {
+function paint(map, doc, theme, samePicture) {
   const paths = doc.marks.filter((m) => m.path).map((m) => ({ type: "Feature", geometry: { type: "LineString", coordinates: m.path }, properties: { color: colour(m.tone, theme) } }));
   setMarks(map, doc, theme);
   map.getSource("lines").setData(fc([...(doc.lines || []).map((f) => ({ ...f, properties: { color: colour(f.properties.tone, theme) } })), ...paths]));
   map.getSource("shade").setData(fc((doc.shade || []).map((f) => ({ ...f, properties: { color: colour(f.properties.tone, theme) } }))));
   const shown = doc.picture;
   map.setPaintProperty("picture", "raster-opacity", shown ? shown.opacity : 0);
-  map.getSource("picture").updateImage(shown ? { url: shown.frames.at(-1).url, coordinates: shown.corners } : BLANK);
+  if (!samePicture) map.getSource("picture").updateImage(shown ? { url: shown.frames.at(-1).url, coordinates: shown.corners } : BLANK);
 }
 const travelTime = (ms) => (calm.matches ? 0 : ms);
 
 // ---- the page ----
 let map, view = { theme: null, stage: 0, docs: [], data: {} }, chosen = null, turn = 0, playing = null;
 const ready = (m) => new Promise((done) => (m.isStyleLoaded() ? done() : m.once("load", done)));
-const go = (theme, stage = 0) => { location.hash = theme ? `/${theme.id}/${stage + 1}` : "/"; };
+const tail = () => (spot ? `?${new URLSearchParams({ at: spot.at.map((v) => v.toFixed(3)).join(), name: spot.name, it: Number(spot.italian) })}` : "");
+const link = (theme, stage = 0) => `#/${theme ? `${theme.id}/${stage + 1}` : ""}${tail()}`;
+const go = (theme, stage = 0) => { location.hash = link(theme, stage); };
+function readSpot() {
+  const q = new URLSearchParams(location.hash.split("?")[1] || ""), at = (q.get("at") || "").split(",").map(Number);
+  return at.length === 2 && at.every(Number.isFinite) && Math.abs(at[0]) <= 180 && Math.abs(at[1]) <= 80 ? { at, name: (q.get("name") || L("questo luogo", "this place")).slice(0, 60), italian: q.get("it") === "1" } : null;
+}
+function moveTo(next) { // everything is told again around another place, or around home
+  if (JSON.stringify(next) === JSON.stringify(spot)) return false;
+  spot = next; home = spot?.at || base; setCentre(spot?.name || "");
+  memory.delete("radar"); // it says whether it rains here
+  return true;
+}
 const place = () => {
-  const [, id, step] = location.hash.replace(/^#/, "").split("/"), theme = THEMES.find((t) => t.id === id) || null;
+  const [, id, step] = location.hash.replace(/^#/, "").split("?")[0].split("/"), theme = THEMES.find((t) => t.id === id) || null;
   return { theme, stage: theme ? Math.min(Math.max((parseInt(step, 10) || 1) - 1, 0), theme.stages.length - 1) : 0 };
 };
 
@@ -167,7 +185,7 @@ const greeting = () => {
 const credit = () => el("p", { className: "credit" }, "© OpenStreetMap, OpenFreeMap. ", L("Rilievo: ", "Relief: "), "Mapzen, AWS Terrain Tiles. ", el("a", { href: "/status", textContent: L("Fonti dei dati", "Data sources") }));
 function cover() {
   const cards = THEMES.map((theme) => {
-    const card = el("a", { href: `#/${theme.id}/1`, className: "theme" },
+    const card = el("a", { href: link(theme), className: "theme" },
       el("span", { className: "shot" }), el("span", { className: "words" }, el("b", {}, icon(theme.icon), theme.name), el("span", { className: "news", textContent: "…" })));
     card.style.setProperty("--tint", theme.color);
     card.dataset.theme = theme.id;
@@ -175,8 +193,9 @@ function cover() {
   });
   $("page").className = "cover";
   $("page").replaceChildren(
-    el("header", {}, el("span", { className: "brand" }, icon(LOGO, 28), el("span", { textContent: "Chainhome" })), el("span", { className: "tools" }, lightButton(), el("a", { className: "plain", href: "/", textContent: L("Vista esperto", "Expert view") }))),
-    el("div", { className: "intro" }, el("h1", { textContent: L("Che cosa succede intorno a noi", "What is happening around us") }), el("p", { id: "summary", textContent: greeting(), role: "status" })),
+    el("header", {}, el("span", { className: "brand" }, icon(LOGO, 28), el("span", { textContent: "Chainhome" })), el("span", { className: "tools" }, finder(), lightButton(), el("a", { className: "plain", href: "/", textContent: L("Vista esperto", "Expert view") }))),
+    el("div", { className: "intro" }, el("h1", { textContent: spot ? L(`Che cosa succede intorno a ${spot.name}`, `What is happening around ${spot.name}`) : L("Che cosa succede intorno a noi", "What is happening around us") }), el("p", { id: "summary", textContent: greeting(), role: "status" }),
+      spot ? el("a", { className: "plain homeward", href: "#/", textContent: L("Torna a casa", "Back home") }) : ""),
     el("nav", { className: "themes", ariaLabel: L("Percorsi", "Paths") }, ...cards), credit());
 }
 let coverRun = 0;
@@ -201,7 +220,7 @@ async function fillCover() {
 const shots = new Map();
 let small = null;
 async function thumbnails(run) {
-  const key = (t) => `${t.id}-${isDay()}`, put = (t) => { const box = document.querySelector(`[data-theme="${t.id}"] .shot`); if (box && shots.has(key(t))) { box.style.backgroundImage = `url(${shots.get(key(t))})`; box.classList.add("on"); } };
+  const key = (t) => `${t.id}-${isDay()}-${tail()}`, put = (t) => { const box = document.querySelector(`[data-theme="${t.id}"] .shot`); if (box && shots.has(key(t))) { box.style.backgroundImage = `url(${shots.get(key(t))})`; box.classList.add("on"); } };
   THEMES.forEach(put);
   const wanted = THEMES.filter((t) => !shots.has(key(t)) && t.first);
   if (!wanted.length) return;
@@ -226,13 +245,13 @@ function path() {
   page.className = "path";
   page.style.setProperty("--tint", theme.color);
   const tabs = THEMES.map((t) => {
-    const tab = el("a", { href: `#/${t.id}/1`, ariaLabel: t.name }, icon(t.icon, 21), el("span", { textContent: t.name }));
+    const tab = el("a", { href: link(t), ariaLabel: t.name }, icon(t.icon, 21), el("span", { textContent: t.name }));
     tab.style.setProperty("--tint", t.color);
     if (t === theme) tab.setAttribute("aria-current", "page");
     return tab;
   });
-  page.replaceChildren(el("nav", { className: "tabs", ariaLabel: L("Percorsi", "Paths") }, el("a", { href: "#/", className: "home", ariaLabel: L("Tutti i percorsi", "All paths") }, icon(BACK, 21)), ...tabs), el("aside", {},
-    el("a", { className: "back", href: "#/" }, icon(BACK, 18), L("Tutti i percorsi", "All paths")),
+  page.replaceChildren(el("nav", { className: "tabs", ariaLabel: L("Percorsi", "Paths") }, el("a", { href: link(null), className: "home", ariaLabel: L("Tutti i percorsi", "All paths") }, icon(BACK, 21)), ...tabs), el("aside", {},
+    el("div", { className: "top" }, el("a", { className: "back", href: link(null) }, icon(BACK, 18), L("Tutti i percorsi", "All paths")), spot ? el("a", { className: "back", href: `#/${theme.id}/1`, title: L("Torna a casa", "Back home") }, spot.name, icon(CLOSE, 16)) : ""),
     el("div", { className: "head" }, el("h1", { id: "headline", textContent: theme.name }), el("p", { textContent: theme.about })),
     el("div", { className: "stages", id: "stages" }), el("button", { className: "next", id: "next" })),
   credit());
@@ -249,7 +268,7 @@ function stages() {
     button.onclick = () => go(theme, i);
     const part = el("section", { className: on ? "on" : "" }, button);
     if (on && doc) {
-      const body = el("div", { className: "items" }, doc.down ? el("p", { className: "down", textContent: doc.down }) : "");
+      const body = el("div", { className: "items" }, past != null ? el("p", { className: "down", textContent: `${L("Com’era ", "As it was ")}${when(past)}` }) : "", doc.down ? el("p", { className: "down", textContent: doc.down }) : "");
       for (const item of doc.items) {
         const row = el(item.at ? "button" : "div", { className: "item" }, el("i"), el("span", {}, el("b", { textContent: item.title }), el("small", { textContent: item.detail || "" })));
         row.firstChild.style.background = colour(item.tone, theme);
@@ -274,35 +293,101 @@ function frame() {
 async function showStage(move) {
   const { theme, stage } = view, run = ++turn;
   stages();
-  player(null);
-  if (move) pick(null);
+  leavePast();
+  if (move) { player(null); pick(null); }
   const [data] = await Promise.all([gather(theme.stages.flatMap((s) => s.needs)), checkup()]);
   if (run !== turn) return;
   view.data = data;
   view.docs = theme.stages.map((s) => build(s, data));
   stages();
   paint(map, view.docs[stage], theme);
-  player(view.docs[stage].picture);
+  if (move || $("player").hidden) player(theme.stages[stage]);
   if (move) frame();
 }
 
-// ---- playing the pictures of the last hours ----
-function player(picture) {
+// ---- the day, played back in steps of ten minutes ----
+const STEPS = 144, STEP = 600;
+let past = null; // the moment shown, null for now
+function leavePast() {
   clearInterval(playing); playing = null;
-  const box = $("player"), frames = picture?.frames || [];
-  box.hidden = frames.length < 2;
-  if (box.hidden) return;
-  const label = el("output", { textContent: clock(frames.at(-1).ts) }), bar = el("input", { type: "range", min: 0, max: frames.length - 1, value: frames.length - 1, ariaLabel: L("Ora dell’immagine", "Time of the picture") });
-  const button = el("button", { textContent: L("Rivedi le ultime ore", "Play the last hours") });
-  const set = (i) => { bar.value = i; label.textContent = clock(frames[i].ts); map.getSource("picture").updateImage({ url: frames[i].url, coordinates: picture.corners }); };
-  const stop = () => { clearInterval(playing); playing = null; button.textContent = L("Rivedi le ultime ore", "Play the last hours"); };
-  bar.oninput = () => { stop(); set(Number(bar.value)); };
-  button.onclick = () => {
-    if (playing) { stop(); return; }
-    let i = 0; set(0); button.textContent = L("Ferma", "Stop");
-    playing = setInterval(() => { if (++i >= frames.length) { stop(); return; } set(i); }, 450);
+  if (past == null) return;
+  past = null;
+  if (view.live) view.docs = view.live;
+}
+function player(stage) {
+  clearInterval(playing); playing = null;
+  const box = $("player");
+  box.hidden = !stage?.replay;
+  if (box.hidden) { box.replaceChildren(); return; }
+  const play = L("Rivedi la giornata", "Play back the day"), label = el("output", { textContent: L("adesso", "now") }), bar = el("input", { type: "range", min: 0, max: STEPS, value: STEPS, ariaLabel: L("Ora mostrata", "Time shown") }), button = el("button", { textContent: play });
+  let start = 0, day = null, drawn = "";
+  const stop = () => { clearInterval(playing); playing = null; button.textContent = play; };
+  const ready = async () => {
+    if (day && past != null) return true;
+    button.textContent = L("Preparo la giornata…", "Getting the day ready…");
+    const run = turn, got = await gather(stage.id === "rain" ? ["replay", "radarDay"] : ["replay"]);
+    if (run !== turn) return false;
+    button.textContent = got.replay ? play : L("Non disponibile adesso", "Not available now");
+    if (!got.replay || !view.docs.length) return false;
+    day = got; start = Math.floor(now() / STEP) * STEP - STEPS * STEP; view.live = view.docs; drawn = "";
+    return true;
+  };
+  const show = (i, words) => {
+    bar.value = i;
+    if (i >= STEPS) { // back to the present
+      stop(); leavePast(); label.textContent = L("adesso", "now"); stages(); paint(map, view.docs[view.stage], view.theme);
+      return;
+    }
+    past = start + i * STEP;
+    label.textContent = clock(past);
+    setClock(past);
+    let doc;
+    try { doc = stage.build(dayAt(view.data, day, past, home), home); } catch (error) { console.error(error); doc = { marks: [], items: [], brief: "", empty: "" }; } finally { setClock(null); }
+    // Nothing recorded is not the same as nothing happened: the collection may have been off.
+    if (!doc.marks.length && !doc.items.length && !doc.shade?.length && !doc.picture) doc = { ...doc, brief: L("nulla di registrato", "nothing recorded"), empty: L("Per quest’ora non c’è nulla di registrato. Può darsi che non sia successo niente, o che la raccolta fosse ferma.", "Nothing was recorded for this time. Maybe nothing happened, or the collection was off."), more: "" };
+    view.docs = view.live.map((d, k) => (k === view.stage ? doc : d));
+    const url = doc.picture?.frames.at(-1).url || "";
+    paint(map, doc, view.theme, url === drawn);
+    drawn = url;
+    if (words) stages();
+  };
+  bar.oninput = async () => { const i = Number(bar.value); stop(); if (await ready()) show(i, true); };
+  button.onclick = async () => {
+    if (playing) { stop(); stages(); return; }
+    pick(null);
+    let i = past == null ? 0 : Number(bar.value);
+    if (!await ready() || playing) return;
+    button.textContent = L("Ferma", "Stop");
+    show(i, true);
+    playing = setInterval(() => { i++; show(i, i % 6 === 0); }, stage.id === "rain" ? 260 : 170);
   };
   box.replaceChildren(button, bar, label);
+}
+
+// ---- looking for a place ----
+function finder() {
+  if (!config.geocoder) return "";
+  const input = el("input", { type: "search", placeholder: L("Cerca un luogo", "Find a place"), ariaLabel: L("Cerca un luogo", "Find a place"), autocomplete: "off", maxLength: 100 }), found = el("ul", { className: "found", role: "status" }), form = el("form", { className: "finder", role: "search" }, input, found);
+  const say = (text) => found.replaceChildren(el("li", { textContent: text }));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const words = input.value.trim();
+    if (words.length < 2) return;
+    say(L("Cerco…", "Looking…"));
+    try {
+      const response = await fetch(`/api/search?q=${encodeURIComponent(words)}&lang=${LOCALE.slice(0, 2)}`);
+      if (!response.ok) throw new Error(response.status);
+      const places = await response.json();
+      if (!places.length) { say(L("Nessun luogo con questo nome.", "No place with this name.")); return; }
+      found.replaceChildren(...places.map((p) => {
+        const parts = p.name.split(", "), button = el("button", { type: "button" }, el("b", { textContent: parts[0] }), el("small", { textContent: parts.slice(1).filter((x) => !/^\d+$/.test(x)).join(", ") }));
+        button.onclick = () => { location.hash = `/?${new URLSearchParams({ at: `${p.lon.toFixed(3)},${p.lat.toFixed(3)}`, name: parts[0], it: Number(["Italia", "Italy"].includes(parts.at(-1))) })}`; };
+        return el("li", {}, button);
+      }));
+    } catch (error) { console.warn(error); say(L("La ricerca non risponde. Riprova tra poco.", "The search does not answer. Try again shortly.")); }
+  };
+  input.oninput = () => { if (!input.value) found.replaceChildren(); };
+  return form;
 }
 
 // ---- the card of one thing ----
@@ -372,7 +457,7 @@ function pick(m) {
     if (!d || chosen !== m) return;
     for (const [k, v] of [[L("Tipo", "Type"), d.type_name], [L("Bandiera", "Flag"), d.flag], [L("Diretta a", "Bound for"), d.port?.name || d.destination], [L("Lunghezza", "Length"), d.length ? `${d.length} m` : null]]) if (typeof v === "string" && v) facts.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
   }).catch(() => {});
-  if (m.at) neighbours(m, more);
+  if (m.at && past == null) neighbours(m, more);
 }
 function choose(m, move) {
   pick(m);
@@ -383,12 +468,12 @@ function choose(m, move) {
 
 // ---- moving between cover and paths ----
 async function route() {
-  const { theme, stage } = place(), changed = theme !== view.theme || !$("page").firstChild;
+  const moved = moveTo(readSpot()), { theme, stage } = place(), changed = moved || theme !== view.theme || !$("page").firstChild;
   view = { theme, stage, docs: theme && !changed ? view.docs : [], data: theme && !changed ? view.data : {} };
   $("veil").hidden = Boolean(theme);
   document.title = theme ? `${theme.name}, Chainhome` : "Chainhome";
   if (!theme) {
-    turn++; pick(null); player(null); cover(); dress();
+    turn++; pick(null); leavePast(); player(null); cover(); dress();
     paint(map, { marks: [] }, THEMES[0]);
     map.setPadding({ top: 0, bottom: phone.matches ? innerHeight * 0.35 : 0, left: 0, right: 0 });
     map.setTerrain({ source: "terrain", exaggeration: 2.1 });
@@ -406,7 +491,7 @@ async function route() {
 async function start() {
   document.documentElement.lang = LOCALE.slice(0, 2);
   config = await (await fetch("/api/config")).json();
-  home = config.home;
+  home = base = config.home;
   dress();
   map = makeMap("map", { center: home, zoom: 9 });
   map.getCanvas().setAttribute("aria-label", L("Mappa", "Map"));
@@ -426,13 +511,13 @@ async function start() {
   addEventListener("keydown", (e) => { if (e.key === "Escape") pick(null); });
   setInterval(() => { // trains glide between two readings
     const stage = view.theme?.stages[view.stage];
-    if (document.hidden || !stage?.live || !view.docs.length) return;
+    if (document.hidden || past != null || !stage?.live || !view.docs.length) return;
     const doc = build(stage, view.data);
     view.docs[view.stage] = doc;
     setMarks(map, doc, view.theme);
     const same = chosen && doc.marks.find((m) => m.id === chosen.id);
     if (same) map.getSource("chosen").setData(fc([{ type: "Feature", geometry: { type: "Point", coordinates: same.at }, properties: {} }]));
   }, 2000);
-  setInterval(() => { if (document.hidden) return; dress(); if (playing) return; view.theme ? showStage(false) : fillCover(); }, 60_000);
+  setInterval(() => { if (document.hidden) return; dress(); if (past != null) return; view.theme ? showStage(false) : fillCover(); }, 60_000);
 }
 start().catch((error) => { console.error(error); $("page").replaceChildren(el("p", { className: "broken", role: "alert", textContent: L("Chainhome non risponde. Riprova tra poco.", "Chainhome does not answer. Try again shortly.") })); });

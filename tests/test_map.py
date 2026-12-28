@@ -1,9 +1,13 @@
 """The page and the endpoints that feed it."""
 
 import asyncio
+import json
 import re
+import shutil
+import subprocess
 import time
 
+import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
 from chainhome.collectors import ALL
@@ -108,3 +112,51 @@ def test_stations_show_the_last_value_and_its_change(config, db):
     assert station["properties"]["value"] == 0.8
     assert station["properties"]["change_1h"] == 0.3
     assert station["geometry"]["coordinates"] == [8.9, 44.6]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_the_guided_view_in_words(tmp_path):
+    for name in ("themes", "plain", "past"):
+        text = (STATIC / f"{name}.js").read_text("utf-8")
+        (tmp_path / f"{name}.mjs").write_text(re.sub(r'"\./(\w+)\.js"', r'"./\1.mjs"', text))
+    (tmp_path / "check.mjs").write_text("""
+      Object.defineProperty(globalThis, "navigator", { value: { language: "it-IT" } });
+      const { THEMES } = await import("./themes.mjs"), { dayAt } = await import("./past.mjs");
+      const { plainCamera, plainRoad } = await import("./plain.mjs");
+      const t = Math.floor(Date.now() / 1000), home = [8.87, 44.9];
+      const road = (uid, ts, end) => ({ geometry: { type: "Point", coordinates: home },
+        properties: { kind: "road", uid, ts, end, what: "accident", road: "A7", text: "x" } });
+      const events = { features: [road("old", t - 4 * 3600), road("new", t - 60),
+        road("over", t - 3600, t - 60)] };
+      const stage = THEMES[0].stages[0], ids = (d) => stage.build(d, home).marks.map((m) => m.id);
+      const replay = { movers: [{ kind: "ship", entity: "1", data: {},
+          points: [[t - 7200, 9, 44, 90], [t - 6000, 10, 44, 90]] }],
+        gnss: [], levels: {}, alerts: {}, lightning: { every: 1800, flashes: [] } };
+      const then = dayAt({ events }, { replay }, t - 6600, home);
+      const city = { geometry: { type: "Point", coordinates: [8.87, 44.9] },
+        properties: { name: "Tortona", temp: 2.6, code: 45, wind: 7, ts: t } };
+      const [sky] = THEMES[1].stages[1].build({ cities: { features: [city] } }, home).items;
+      console.log(JSON.stringify({ sky, now: ids({ events }),
+        then: then.events.features.map((f) => f.properties.uid),
+        ship: then.ships.features[0].geometry.coordinates,
+        road: plainRoad("code causa incidente dalle 18:54 del 28 dicembre 2026 tra Svincolo Busalla"
+          + " e Allacciamento A10 in direzione Genova", new Date(2026, 11, 28)),
+        kept: plainRoad("lavori dalle 08:00 del 27 dicembre 2026", new Date(2026, 11, 28)),
+        cameras: ["A07 Km. 068,900 Sud", "A01 km. 687,0 itinere nord",
+          "A04 km. 214,5 Brescia Ovest itinere est", "Porto"].map(plainCamera),
+      }));
+    """)
+    done = subprocess.run([shutil.which("node"), tmp_path / "check.mjs"],  # noqa: S603
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    out = json.loads(done.stdout)
+    assert out["now"] == ["road-new"]  # nobody says when an accident without an end is over
+    assert out["sky"]["title"] == "3°, nebbia"
+    assert out["sky"]["detail"].startswith("Tortona, vento 7 km/h, calcolato")
+    assert out["then"] == ["old"]
+    assert out["ship"] == [9.5, 44]
+    assert out["road"] == ("code per incidente dalle 18:54 tra l’uscita Busalla e l’incrocio con "
+                           "A10 verso Genova")
+    assert out["kept"] == "lavori dalle 08:00 del 27 dicembre"
+    assert out["cameras"] == ["A7, km 68,9, verso sud", "A1, km 687, verso nord",
+                              "A4, Brescia Ovest, km 214,5, verso est", "Porto"]

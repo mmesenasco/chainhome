@@ -25,6 +25,8 @@ def build(db: Database, since: int, until: int, hidden: set[str], gauges: tuple[
         kind = "aircraft" if r["source"].startswith("adsb") else "ship"
         m = movers.setdefault((kind, r["entity"]), {"kind": kind, "entity": r["entity"],
                                                     "points": []})
+        if r["source"] == "adsb_military":
+            m["military"] = True
         m["points"].append([r["ts"], round(r["lon"], 4), round(r["lat"], 4), r["heading"]])
     for r in db.rows("SELECT source, entity, MAX(ts) AS ts, data FROM tracks "
                      "WHERE ts BETWEEN ? AND ? GROUP BY source, entity", (since, until)):
