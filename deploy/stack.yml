@@ -24,7 +24,7 @@ services:
       replicas: 1
       placement:
         constraints:
-          - node.hostname == ${CHAINHOME_NODE:?set the hostname of the x86-64 node}
+          - node.hostname == ${CHAINHOME_NODE:?must be set}
           - node.platform.arch == x86_64
       update_config:
         order: stop-first  # two copies must never share the database
