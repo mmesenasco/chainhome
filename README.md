@@ -14,20 +14,28 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 
 | Name | What it stores | Every | Notes |
 |---|---|---|---|
-| `arpa_radar` | Raw volumes of the Monte Settepani and Bric della Croce weather radars | 5 min | Arpa keeps one hour online; **about 2.5 GB a day** |
+| `arpa_radar` | Raw volumes of the Monte Settepani and Bric della Croce weather radars | 10 min | Arpa keeps one hour online; **about 2.5 GB a day** |
 | `adsb_military` | Military aircraft over Europe, by role | 5 min | adsb.lol, ODbL; includes police, fire brigade and government flights |
-| `adsb_area` | Air traffic and GNSS quality per 0.5° cell, 250 NM around home | 10 min | Counts only, no civil flight is stored |
+| `adsb_area` | Air traffic and GNSS quality per 0.5° cell, 250 NM around home | 15 min | Counts only, no civil flight is stored |
 | `gdelt` | News volume and conflict per country, violent events | 15 min | Media attention, not facts; single events are often misfiled |
-| `ioda` | Internet outages per country | 10 min | Two methods agreeing is a confirmation |
-| `noaa_scales` | Solar and geomagnetic storms | 10 min | Rules out a natural cause for GNSS trouble |
-| `ingv` | Earthquakes: any within 150 km, M 2+ in Italy | 2 min | |
-| `dpc_bulletin` | Civil Protection alert level for each zone, today and tomorrow | 15 min | Tortona is in zone "Scrivia" |
-| `omirl` | River levels and rain in Liguria, upstream of Tortona | 10 min | Undocumented API, may change |
-| `openwaters_ais` | Ship counts in the Ligurian Sea, Sicily Channel and Baltic; military and loitering ships | 10 min | Free for non-commercial use |
+| `ioda` | Internet outages per country | 15 min | Two methods agreeing is a confirmation |
+| `noaa_scales` | Solar and geomagnetic storms | 30 min | Rules out a natural cause for GNSS trouble |
+| `ingv` | Earthquakes: any within 150 km, M 2+ in Italy | 5 min | |
+| `dpc_bulletin` | Civil Protection alert level for each zone, today and tomorrow | 30 min | Tortona is in zone "Scrivia" |
+| `omirl` | River levels and rain in Liguria, upstream of Tortona | 15 min | Undocumented API, may change |
+| `openwaters_ais` | Ship counts in the Ligurian Sea, Sicily Channel and Baltic; military and loitering ships | 15 min | Free for non-commercial use |
 | `meshmonitor` | Mesh nodes from your own MeshMonitor | 5 min | Off until configured, private |
 
-adsb.lol allows **500 requests a day per address**. Chainhome uses 432, so do not run two copies
-behind the same connection.
+### Request limits
+
+| Provider | Published limit | Chainhome uses |
+|---|---|---|
+| adsb.lol | 500 a day per address, all programs together | 384 a day |
+| Open Waters | 20 area queries a minute per address | 3 every 15 min |
+| Others | None found | 50 to 900 a day each |
+
+Do not run two copies behind the same connection. When a source asks to wait, Chainhome waits,
+also across restarts, and a restart does not repeat a request that is not due yet.
 
 ## Install
 

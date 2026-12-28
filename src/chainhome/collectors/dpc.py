@@ -89,7 +89,7 @@ def parse_zones(topo: dict[str, Any], stamp: str, day: str) -> tuple[list[Event]
 
 class DpcBulletin(Collector):
     name = "dpc_bulletin"
-    interval = 900
+    interval = 1800  # normally one bulletin a day
     max_data_age = 30 * 3600  # one bulletin a day, normally by 16:00
     attribution = "Dipartimento della Protezione Civile, CC BY 4.0"
 

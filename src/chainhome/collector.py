@@ -69,10 +69,25 @@ def parse_utc(text: str) -> int:
     return int((value if value.tzinfo else value.replace(tzinfo=UTC)).timestamp())
 
 
+def first_delay(collector: Collector, now: int | None = None) -> float:
+    """Seconds to wait after a start, so that restarts never add requests.
+
+    Without this a container that keeps restarting would use up a daily quota in minutes.
+    """
+    now = now or int(time.time())
+    rows = collector.db.rows(
+        "SELECT last_attempt FROM source_status WHERE source=?", (collector.name,)
+    )
+    last = rows[0]["last_attempt"] if rows else None
+    due = min(last + collector.interval - now, collector.interval) if last else 0
+    asked = int(collector.db.get_state(f"{collector.name}.wait_until") or 0) - now
+    return max(due, min(asked, 86400), 0)
+
+
 async def run_forever(collector: Collector) -> None:
     failures = 0
     # Spread the first requests so a restart does not hit every source at once.
-    await asyncio.sleep(random.uniform(0, 5))  # noqa: S311
+    await asyncio.sleep(first_delay(collector) + random.uniform(0, 5))  # noqa: S311
     while True:
         started = time.monotonic()
         try:
@@ -86,6 +101,8 @@ async def run_forever(collector: Collector) -> None:
         except RateLimited as exc:
             collector.db.fail(collector.name, str(exc))
             delay = max(exc.seconds, collector.interval)
+            wait_until = int(time.time() + delay)
+            collector.db.set_state(f"{collector.name}.wait_until", str(wait_until))
             log.warning("%s: %s", collector.name, exc)
         except Exception as exc:  # one broken source must never stop the others
             failures += 1

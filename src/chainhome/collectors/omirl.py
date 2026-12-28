@@ -19,7 +19,7 @@ MAX_AGE = 3 * 3600  # some stations keep showing a value from months ago
 
 class Omirl(Collector):
     name = "omirl"
-    interval = 600
+    interval = 900  # most level gauges report every 15 minutes
     max_data_age = 5400
     attribution = "OMIRL, Regione Liguria and ARPAL"
 

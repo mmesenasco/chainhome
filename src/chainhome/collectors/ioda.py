@@ -19,7 +19,7 @@ TINY = {"AD", "LI", "MC", "SM", "VA"}
 
 class Ioda(Collector):
     name = "ioda"
-    interval = 600
+    interval = 900
     max_data_age = 3600
     attribution = "IODA, Georgia Institute of Technology"
 
