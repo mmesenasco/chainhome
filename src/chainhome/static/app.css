@@ -78,6 +78,12 @@ button[aria-pressed="true"] { background: var(--text); color: var(--bg); border-
 .chip[aria-pressed="true"] { background: var(--raised); color: var(--text); border-color: var(--line); }
 .chip[aria-pressed="false"] { background: none; color: var(--muted); border-style: dashed; text-decoration: line-through; }
 .chip[aria-pressed="false"] i { opacity: .3; }
+#layers .age { display: block; font-size: 12px; line-height: 1.25; color: var(--muted); }
+#layers .age.old { color: var(--s1); }
+#layers .off .age, body.past #layers .age { display: none; }
+#layers .sources { padding: 0; margin: 0 0 8px; font-size: 12px; color: var(--muted); }
+#layers .sources li { margin-bottom: 3px; }
+#layers .sources b { display: block; font-weight: 500; color: var(--text-2); }
 #layers .filtered .count::before { content: "filtered"; color: var(--link); margin-right: 9px; }
 #layers .off .count { display: none; }
 #layers .count.silent { color: var(--s1); }

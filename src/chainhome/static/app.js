@@ -118,6 +118,7 @@ const state = {
   view: VIEWS[saved.view] ? saved.view : "home",
   edits: Object.fromEntries(Object.keys(VIEWS).map((v) => [v, new Set(saved.edits?.[v] || [])])), // layers switched by hand in each preset
   muted: new Set(Array.isArray(saved.muted) ? saved.muted : []), // lines of a legend switched off, as "layer/name"
+  near: { home: 150, ...(typeof saved.near === "object" ? saved.near : {}) }, // how far the list of events reaches in each preset, km; 0 is everywhere
   open: new Set(), // layers whose details are unfolded
   off: new Set(),
   folded: new Set(saved.edits && Array.isArray(saved.folded) ? saved.folded : GROUPS.map((g) => g.id)),
@@ -145,7 +146,7 @@ settle();
 const save = () => {
   try {
     localStorage.setItem("chainhome", JSON.stringify({
-      hours: state.hours, edits: Object.fromEntries(Object.entries(state.edits).map(([v, ids]) => [v, [...ids]])), muted: [...state.muted], ground: state.ground, view: state.view, folded: [...state.folded], here: state.here, serious: state.serious, closed: state.closed, tab: state.tab, air: state.air }));
+      hours: state.hours, edits: Object.fromEntries(Object.entries(state.edits).map(([v, ids]) => [v, [...ids]])), muted: [...state.muted], near: state.near, ground: state.ground, view: state.view, folded: [...state.folded], here: state.here, serious: state.serious, closed: state.closed, tab: state.tab, air: state.air }));
   } catch { /* private window: choices last until the page closes */ }
 };
 
@@ -769,13 +770,20 @@ function applyLayers() {
   drawPanel();
 }
 
+// Too far for the list. A grave event is listed from anywhere; a closed road, however serious, only matters nearby.
+function isAway({ geometry, properties: p }, reach) {
+  if (p.severity >= (p.kind === "road" ? 3 : 2)) return false;
+  if (p.kind === "internet_outage") return p.country !== "IT"; // its point is only the middle of a country
+  return Boolean(geometry) && km(home, geometry.coordinates) > reach;
+}
 function drawFeed(events) {
   // The same outage comes back many times a day: one row, with how often.
-  const groups = new Map();
+  const groups = new Map(), away = new Set(), reach = state.near[state.view] || 0;
   for (const f of events) {
     const p = f.properties, key = p.kind === "internet_outage" ? p.title : `${p.source} ${p.uid}`;
     if (state.serious && p.severity < 2) continue;
     if (p.kind === "road" && !p.severity) continue; // queues and works stay on the map only
+    if (reach && isAway(f, reach)) { away.add(key); continue; }
     if (groups.has(key)) groups.get(key).times++; else groups.set(key, { f, times: 1 });
   }
   const list = [...groups.values()].slice(0, 200);
@@ -797,7 +805,9 @@ function drawFeed(events) {
   });
   $("event-count").textContent = groups.size || "";
   $("feed").replaceChildren(...(items.length ? items
-    : [el("li", { className: "empty", textContent: "No events in this time window." })]));
+    : [el("li", { className: "empty", textContent: "No events in this time window." })]),
+  el("li", { className: "empty", textContent: `${away.size ? `${away.size} farther away not listed. ` : ""}Events come from the layers that are on.` }));
+  $("near").value = String(reach);
 }
 
 function drawCounts() {
@@ -806,6 +816,16 @@ function drawCounts() {
 // "0" must mean "looked and found nothing", never "has not looked yet".
 const SOURCES = { radar: "arpa_radar", aircraft: ["adsb_area", "adsb_military"], circling: "adsb_area", fires: "fires", sirens: "sirens", airspace: "easa_airspace", lightning: "lightning", clouds: "clouds", roads: "roads", flow: "road_flow", cameras: "cameras", webcams: "webcams", ships: "openwaters_ais", traffic: "openwaters_ais", gnss: "adsb_area",
   quake: "ingv", alert: "dpc_bulletin", outage: "ioda", space: "noaa_scales", news: "gdelt", rivers: ["arpa_rivers", "omirl", "emilia_rivers", "lombardy_rivers"], weather: "weather", air: "air", cables: "infrastructure", energy: "infrastructure", ranges: "infrastructure", nuclear: "infrastructure", mesh: "meshmonitor", emergency: "adsb_area" };
+const every = (s) => (s < 5400 ? `${Math.round(s / 60)} min` : s < 2 * 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`);
+// How old the data are. For earthquakes the date of the last one says nothing, so there it is when INGV was asked.
+function drawAge(layer, list) {
+  const age = $(`age-${layer.id}`), asked = layer.id === "quake", moment = (s) => (asked ? s.last_ok : Math.min(s.data_ts ?? s.last_ok, now()));
+  const times = list.filter((s) => s.last_ok).map(moment);
+  age.textContent = times.length ? `${asked ? "checked" : "data"} ${ago(Math.max(...times)).replace(/^now$/, "just now")}` : "no data yet";
+  age.classList.toggle("old", list.every((s) => s.state !== "ok"));
+  $(`sources-${layer.id}`).replaceChildren(...list.map((s) => el("li", {}, el("b", { textContent: s.attribution }),
+    el("span", { textContent: s.last_ok ? `${s.data_ts && !asked ? `Data of ${time(s.data_ts)}. ` : ""}Read ${time(s.last_ok)}, every ${every(s.interval)}.` : `Never read. Asked every ${every(s.interval)}.` }))));
+}
 function drawStates(sources) {
   const by = Object.fromEntries(sources.map((s) => [s.source, s]));
   for (const layer of LAYERS) {
@@ -813,6 +833,7 @@ function drawStates(sources) {
     // Several sources behind one layer: it answers as long as one of them does.
     const s = list.find((x) => x.state === "ok") || list[0], count = $(`count-${layer.id}`);
     $(`layer-${layer.id}`).hidden = !s; // the source is switched off
+    drawAge(layer, list);
     count.classList.toggle("silent", s?.state === "blind");
     if (s?.state === "starting") { count.textContent = "waiting"; count.title = "Not asked yet"; }
     else if (s?.state === "blind") { count.textContent = "no answer"; count.title = s.error || ""; }
@@ -915,7 +936,6 @@ function drawAir() {
   const level = s.home == null ? -1 : s.limits.findLastIndex((l) => s.home >= l);
   box.replaceChildren(el("div", { className: "row" }, choice, el("span", { textContent: level < 0 ? "" : `Home: ${s.home} ${s.unit}, ${doc.words[level]}` })), scale);
   map.getSource("air").updateImage({ url: s.url, coordinates: doc.corners });
-  $("count-air").textContent = ago(doc.ts);
 }
 
 // ---- alerts in Ukraine: which regions, and how much of each ----
@@ -1001,6 +1021,7 @@ function drawBar() {
   slider.max = lengthOf();
   if (!state.at && !past.loading) slider.value = slider.max;
   bar.classList.toggle("past", Boolean(state.at));
+  document.body.classList.toggle("past", Boolean(state.at)); // the age of the present data would mislead
   $("time-now").hidden = !state.at;
   $("time-label").textContent = past.loading ? "Loading the past…" : state.at ? time(state.at) : "Now";
 }
@@ -1252,8 +1273,8 @@ for (const group of GROUPS) {
       return chip;
     });
     list.append(el("li", { id: `layer-${layer.id}` },
-      el("div", { className: "line", title: layer.about }, el("label", {}, box, swatch.firstChild, el("span", { className: "name", textContent: layer.label }), el("span", { className: "count", id: `count-${layer.id}` })), more),
-      el("div", { className: "about", id: `about-${layer.id}`, hidden: true }, el("p", { textContent: layer.about }),
+      el("div", { className: "line", title: layer.about }, el("label", {}, box, swatch.firstChild, el("span", { className: "name" }, layer.label, el("small", { className: "age", id: `age-${layer.id}` })), el("span", { className: "count", id: `count-${layer.id}` })), more),
+      el("div", { className: "about", id: `about-${layer.id}`, hidden: true }, el("p", { textContent: layer.about }), el("ul", { className: "sources", id: `sources-${layer.id}` }),
         ...(lines.length ? [el("div", { className: "chips", role: "group", ariaLabel: `Filter ${layer.label}` }, ...lines)] : []),
         ...(layer.id === "air" ? [el("div", { id: "air-box" })] : []),
         ...(layer.id === "radar" ? [el("div", { className: "scale", id: "scale", title: "Reflectivity in dBZ: above 40 heavy rain, above 55 probably hail" })] : []))));
@@ -1313,6 +1334,8 @@ const goEurope = () => map.fitBounds([[Math.max(west, -12), Math.max(south, 35)]
 control_europe.onclick = goEurope;
 $("serious").checked = state.serious;
 $("serious").onchange = (e) => { state.serious = e.target.checked; save(); applyLayers(); };
+for (const reach of [50, 150, 300, 0]) $("near").append(el("option", { value: reach, textContent: reach ? `Within ${reach} km` : "Everywhere" }));
+$("near").onchange = (e) => { state.near[state.view] = Number(e.target.value); save(); applyLayers(); };
 $("toggle").onclick = () => setPanel(!state.closed);
 
 const tick = () => {
