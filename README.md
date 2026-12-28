@@ -36,14 +36,17 @@ The image is `ghcr.io/mmesenasco/chainhome`, for x86-64 (`linux/amd64`).
 **Swarm or Portainer:** use [`deploy/stack.yml`](deploy/stack.yml).
 **Plain Docker:** use [`deploy/compose.yml`](deploy/compose.yml).
 
-The container runs as user 10001, so the data folder must belong to it:
+In Portainer, paste the stack file and set `CHAINHOME_NODE` to the hostname of the x86-64 node.
+Data go to the Docker volume `chainhome_data`, so there is nothing to prepare on the host.
+
+To keep the data in a folder instead, for example on a larger disk, create it first and set
+`CHAINHOME_DATA` to its path. The container runs as user 10001, which must own the folder:
 
 ```bash
-sudo mkdir -p /srv/data/chainhome
-sudo chown 10001:10001 /srv/data/chainhome
+sudo install -d -o 10001 -g 10001 /srv/data/chainhome
 ```
 
-Use a local disk: SQLite is not safe on a network share.
+Use a local disk either way: SQLite is not safe on a network share.
 
 Then open `http://HOST:8095`. Every source should turn "ok" within a few minutes.
 
