@@ -30,6 +30,8 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `lombardy_rivers` | River levels in Lombardy | 30 min | Regional open data, 2 to 3 hours late; publishes no thresholds |
 | `weather` | Temperature, rain, pressure and wind in the 60 nearest cities within 500 km | 30 min | Measured at an airport within 25 km when there is one, otherwise Open-Meteo |
 | `air` | PM2.5, PM10, NO₂ and ozone around home | 3 h | **Calculated** by the CAMS European model, not measured |
+| `roads` | Accidents, closures, queues and works on Italian roads | 10 min | CCISS; only the latest hundred bulletins of the country, placed through the national table of junctions |
+| `road_flow` | Speed and flow at about 110 points in Piemonte | 10 min | 5T; learns the usual speed of each point in a day |
 | `lightning` | Lightning over Europe, from Meteosat | 7 min | 5 to 10 minutes late; places within several kilometres, flashes inside clouds included |
 | `clouds` | Infrared picture of the clouds over Europe | 15 min | One every half hour, kept for a day; low clouds and fog do not show |
 | `fires` | Fires and other heat sources over Europe, from two satellites | 90 min | NASA FIRMS; about 3 hours late, blind under clouds; tells a familiar source from a new one |
@@ -82,6 +84,10 @@ weather, fires, air alerts, air pollution and mesh nodes, with rings at 50, 150 
 - Named submarine cables follow **schematic** routes, sometimes tens of kilometres from the real
   ones, so no distance is given. Surveyed routes come from sea charts, mostly French, and often have no name.
   The card of a ship says when it is within 3 km of a surveyed cable, a pipeline or a military area.
+- Road bulletins come in words. Junctions are placed exactly; a street is shown in the middle of its
+  town, and a bulletin whose place is not found is left out. Within 250 km of home everything is kept,
+  farther away only sudden closures. Nobody publishes the end of a queue or an accident, so a
+  bulletin leaves the map after three hours, or at the end it states.
 - A thunderstorm becomes an event when lightning is seen within 50 km of home, more serious within
   15 km. It is one event until 45 minutes pass without a flash. Do not use it to decide whether it is safe outdoors.
 - A heat source is "familiar" when it was seen in the same place at least four days apart, as a
@@ -138,7 +144,7 @@ Set `CHAINHOME_PROFILE` to `europe`, and `CHAINHOME_LAT` and `CHAINHOME_LON` to 
 | Profile | Sources |
 |---|---|
 | `tortona` (default) | All of them |
-| `europe` | All except `arpa_radar`, `omirl`, `arpa_rivers`, `emilia_rivers`, `lombardy_rivers`, `dpc_bulletin` and `ingv`, which only make sense in Italy |
+| `europe` | All except `arpa_radar`, `omirl`, `arpa_rivers`, `emilia_rivers`, `lombardy_rivers`, `roads`, `road_flow`, `dpc_bulletin` and `ingv`, which only make sense in Italy |
 
 `CHAINHOME_ENABLED` turns single sources back on. From Rome, for example:
 `CHAINHOME_ENABLED=ingv,dpc_bulletin`.
@@ -196,7 +202,7 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 | `/api/radar?hours=` | Radar pictures of the last hours (24 at most) and where to lay them |
 | `/api/stations` | Latest value of each river and rain station, its thresholds and its change in an hour, GeoJSON |
 | `/api/here?lat=&lon=&km=&hours=` | What happened around a point, newest first, and what stands there |
-| `/api/now/NAME` | Present state of `fires`, `sirens` or `easa_airspace`, GeoJSON |
+| `/api/now/NAME` | Present state of `fires`, `sirens`, `easa_airspace` or `road_flow`, GeoJSON |
 | `/api/replay?hours=` | Paths, GNSS quality, river levels and air alerts of the last hours, to play back |
 | `/api/lightning?hours=` | Places with lightning: time, latitude, longitude, flashes in five minutes |
 | `/api/clouds` | Satellite pictures of the clouds and where to lay them |
