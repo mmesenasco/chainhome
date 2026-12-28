@@ -33,6 +33,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `roads` | Accidents, closures, queues and works on Italian roads | 10 min | CCISS; only the latest hundred bulletins of the country, placed through the national table of junctions |
 | `road_flow` | Speed and flow at about 110 points in Piemonte | 10 min | 5T; learns the usual speed of each point in a day |
 | `cameras` | About 1,800 public road cameras: motorways of Autostrade per l'Italia, roads of Finland | 30 min | Only the list. A clip or picture opens from the operator when you ask, and is never stored |
+| `webcams` | Webcams of weather, rivers, ports, mountains and towns within 250 km | 1 day | Off until you set a Windy key; at most about 1,000, all of those within 60 km first |
 | `lightning` | Lightning over Europe, from Meteosat | 7 min | 5 to 10 minutes late; places within several kilometres, flashes inside clouds included |
 | `clouds` | Infrared picture of the clouds over Europe | 15 min | One every half hour, kept for a day; low clouds and fog do not show |
 | `fires` | Fires and other heat sources over Europe, from two satellites | 90 min | NASA FIRMS; about 3 hours late, blind under clouds; tells a familiar source from a new one |
@@ -92,6 +93,9 @@ weather, fires, air alerts, air pollution and mesh nodes, with rings at 50, 150 
 - Cameras are only those that an operator publishes on purpose. Opening one makes your browser load the clip
   from the operator. No terms of use were found for the clips of Autostrade per l'Italia: they are
   linked, not copied. Any card within 15 km of a camera offers the nearest one.
+- Windy webcams need your own free key, which stays on the server and is never sent to the page. The
+  picture opens from Windy when you ask, is never stored, and links back to Windy as its terms ask.
+  Without a key the layer is hidden.
 - A thunderstorm becomes an event when lightning is seen within 50 km of home, more serious within
   15 km. It is one event until 45 minutes pass without a flash. Do not use it to decide whether it is safe outdoors.
 - A heat source is "familiar" when it was seen in the same place at least four days apart, as a
@@ -193,6 +197,7 @@ All optional, as environment variables.
 | `CHAINHOME_MESHMONITOR_URL` | | For example `http://192.168.1.10:8080` |
 | `CHAINHOME_MESHMONITOR_TOKEN` or `..._TOKEN_FILE` | | Token of a read-only MeshMonitor user (4.13 or later) |
 | `CHAINHOME_MESHMONITOR_SOURCE` | `default` | MeshMonitor source id |
+| `CHAINHOME_WINDY_KEY` or `..._KEY_FILE` | | Free key for the Webcams API, from [api.windy.com](https://api.windy.com/keys) |
 | `CHAINHOME_EXPOSE_PRIVATE` | `false` | Serve mesh positions through the API |
 | `CHAINHOME_GEOCODER` | `true` | Names of places and search, from OpenStreetMap Nominatim. `false` sends it nothing |
 | `CHAINHOME_LOG_LEVEL` | `INFO` | |
@@ -213,10 +218,11 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 | `/api/radar?hours=` | Radar pictures of the last hours (24 at most) and where to lay them |
 | `/api/stations` | Latest value of each river and rain station, its thresholds and its change in an hour, GeoJSON |
 | `/api/here?lat=&lon=&km=&hours=` | What happened around a point, newest first, and what stands there |
-| `/api/now/NAME` | Present state of `fires`, `sirens`, `easa_airspace`, `road_flow` or `cameras`, GeoJSON |
+| `/api/now/NAME` | Present state of `fires`, `sirens`, `easa_airspace`, `road_flow`, `cameras` or `webcams`, GeoJSON |
 | `/api/replay?hours=` | Paths, GNSS quality, river levels and air alerts of the last hours, to play back |
 | `/api/lightning?hours=` | Places with lightning: time, latitude, longitude, flashes in five minutes |
 | `/api/clouds` | Satellite pictures of the clouds and where to lay them |
+| `/api/webcams/ID` | Present picture of a Windy webcam |
 | `/api/place?lat=&lon=` | Name of the place at a point |
 | `/api/search?q=` | Places with a name |
 | `/api/infrastructure` | Cables, pipelines, platforms, wind farms, military areas and nuclear plants, GeoJSON |

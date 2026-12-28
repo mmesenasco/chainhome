@@ -6,11 +6,13 @@ or a picture from the operator when somebody asks, and this program never downlo
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
 from datetime import datetime
 from typing import Any
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from ..collector import Collector, parse_utc
@@ -89,3 +91,79 @@ class Cameras(Collector):
         batch.note = ", ".join(notes) + (
             f"; PARTIAL, missing {', '.join(missing)}" if missing else "")
         return batch
+
+
+WINDY = "https://api.windy.com/webcams/api/v3/webcams"
+SOURCE = "https://www.windy.com/"
+
+
+class Webcams(Collector):
+    """Webcams of weather, rivers, ports, mountains and towns, from Windy. It needs a free key.
+
+    The list is read once a day. The picture is asked for when a card opens, because its address
+    is valid for ten minutes only.
+    """
+
+    name = "webcams"
+    interval = 86400
+    max_data_age = 3 * 86400
+    attribution = "Webcams provided by windy.com"
+    CIRCLES = (60, 250)  # km: everything close to home, then the most popular farther away
+    PAGE, MOST = 50, 1000  # limits of the free key
+
+    def enabled(self) -> bool:
+        return super().enabled() and bool(self.config.windy_key)
+
+    async def collect(self) -> Batch:
+        c, found = self.config, {}
+        for radius in self.CIRCLES:
+            offset = total = 0
+            while offset <= min(total, self.MOST):
+                params = {
+                    "nearby": f"{c.lat:.3f},{c.lon:.3f},{radius}", "limit": str(self.PAGE),
+                    "offset": str(offset), "include": "location,categories",
+                    "sortKey": "popularity", "sortDirection": "desc"}
+                _, body, _ = await self.get(
+                    WINDY, headers={"x-windy-api-key": c.windy_key}, params=params)
+                doc = json.loads(body)
+                total = doc["total"]
+                page = doc.get("webcams") or []
+                found |= {w["webcamId"]: w for w in page}
+                offset += self.PAGE
+                if not page or offset >= total:
+                    break
+                await asyncio.sleep(0.5)
+        return self.build(list(found.values()), int(time.time()))
+
+    def build(self, webcams: list[dict[str, Any]], now: int) -> Batch:
+        batch = Batch(snapshot=[], data_ts=now)
+        for w in webcams:
+            place = w.get("location") or {}
+            if w.get("status") != "active" or not w.get("lastUpdatedOn") \
+                    or place.get("latitude") is None or place.get("longitude") is None:
+                continue
+            ts = parse_utc(w["lastUpdatedOn"])
+            if now - ts > 2 * 86400:
+                continue
+            batch.snapshot.append(Track(str(int(w["webcamId"])), ts, place["latitude"],
+                                        place["longitude"], {
+                "name": w["title"], "town": place.get("city"),
+                "about": [k["id"] for k in w.get("categories") or []]}))
+        if not batch.snapshot:
+            raise ValueError("no working webcam")
+        batch.note = f"{len(batch.snapshot)} working of {len(webcams)} listed"
+        return batch
+
+
+def windy_view(doc: dict[str, Any]) -> dict[str, Any]:
+    """The addresses that the page may open, if they really belong to Windy."""
+    def safe(url: Any) -> str | None:
+        host = urlsplit(url).hostname if isinstance(url, str) else None
+        good = host and url.startswith("https://") and (host + "/").endswith(".windy.com/")
+        return url if good else None
+
+    images = (doc.get("images") or {}).get("current") or {}
+    return {"picture": safe(images.get("preview") or images.get("thumbnail")),
+            "day": safe((doc.get("player") or {}).get("day")),
+            "page": safe((doc.get("urls") or {}).get("detail")) or SOURCE,
+            "ts": parse_utc(doc["lastUpdatedOn"]) if doc.get("lastUpdatedOn") else None}

@@ -18,7 +18,7 @@ from aiohttp import web
 
 from . import __version__, here, infrastructure, radar, replay, ships
 from .collector import Collector, source_state
-from .collectors import arpa_radar, satellite, weather
+from .collectors import arpa_radar, cameras, satellite, weather
 from .config import Config
 from .db import Database
 
@@ -39,7 +39,8 @@ TILES = "https://tiles.openfreemap.org"
 MAP_CSP = (
     f"default-src 'none'; script-src 'self'; worker-src 'self' blob:; style-src 'self'; "
     f"img-src 'self' data: blob: https://t.plnspttrs.net "
-    "https://weathercam.digitraffic.fi; media-src https://video.autostrade.it; "
+    "https://weathercam.digitraffic.fi https://*.windy.com; "
+    "frame-src https://webcams.windy.com; media-src https://video.autostrade.it; "
     f"connect-src 'self' {TILES} https://tiles.maps.eox.at https://gibs.earthdata.nasa.gov; "
     "frame-ancestors 'self'"
 )
@@ -285,7 +286,7 @@ async def api_air(request: web.Request) -> web.Response:
     })
 
 
-NOW = ("fires", "sirens", "easa_airspace", "road_flow", "cameras")
+NOW = ("fires", "sirens", "easa_airspace", "road_flow", "cameras", "webcams")
 
 
 async def api_now(request: web.Request) -> web.Response:
@@ -382,6 +383,27 @@ async def api_clouds_frame(request: web.Request) -> web.StreamResponse:
         raise web.HTTPNotFound(text="no such picture")
     return web.FileResponse(path, headers={
         "Content-Type": "image/png", "Cache-Control": "public, max-age=86400, immutable"})
+
+
+async def api_webcam(request: web.Request) -> web.Response:
+    """The present picture of a Windy webcam. Its address expires, so it is asked for each time."""
+    app, number = request.app, request.match_info["id"]
+    known = app[DB].rows("SELECT 1 FROM snapshot WHERE source='webcams' AND entity=?", (number,))
+    if not known or not app[CONFIG].windy_key or app[SESSION] is None:
+        raise web.HTTPNotFound(text="unknown webcam")
+    memory, now, key = app[ASKED], time.monotonic(), f"windy {number}"
+    if key not in memory or memory[key][0] <= now:
+        try:
+            async with app[SESSION].get(
+                f"{cameras.WINDY}/{number}", params={"include": "images,player,urls"},
+                headers={"x-windy-api-key": app[CONFIG].windy_key},
+                timeout=aiohttp.ClientTimeout(total=10)) as response:
+                response.raise_for_status()
+                memory[key] = (now + 300, cameras.windy_view(await response.json()))
+        except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
+            log.info("no webcam %s: %s", number, type(exc).__name__)
+            raise web.HTTPBadGateway(text="Windy does not answer") from None
+    return web.json_response(memory[key][1], headers={"Cache-Control": "no-store"})
 
 
 async def api_air_picture(request: web.Request) -> web.StreamResponse:
@@ -588,6 +610,7 @@ def build_app(
         web.get("/api/trails", api_trails), web.get("/api/cells", api_cells),
         web.get("/api/stations", api_stations),
         web.get("/api/infrastructure", api_infrastructure), web.get("/api/here", api_here),
+        web.get(r"/api/webcams/{id:\d{1,12}}", api_webcam),
         web.get("/api/place", api_place), web.get("/api/search", api_search),
         web.get("/api/now/{source}", api_now), web.get("/api/replay", api_replay),
         web.get("/api/lightning", api_lightning), web.get("/api/clouds", api_clouds),
