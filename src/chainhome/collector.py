@@ -109,7 +109,9 @@ async def run_forever(collector: Collector, *, updated: bool = False) -> None:
             collector.db.store(collector.name, batch, private=collector.private)
             failures = 0
             delay = collector.interval
-            log.info("%s: ok %s", collector.name, batch.note)
+            # A source read every minute would fill the log.
+            level = logging.DEBUG if collector.interval <= 60 else logging.INFO
+            log.log(level, "%s: ok %s", collector.name, batch.note)
         except asyncio.CancelledError:
             raise
         except RateLimited as exc:

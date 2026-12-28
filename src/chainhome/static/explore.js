@@ -30,7 +30,7 @@ const SPAN = 48 * 3600, URLS = {
   events: () => `/api/events?since=${Math.floor(now() - SPAN)}&limit=8000`, running: () => "/api/trains", boards: () => "/api/now/trains", cameras: () => "/api/now/cameras", webcams: () => "/api/now/webcams",
   stations: () => "/api/stations", cities: () => "/api/cities", replay: () => "/api/replay?hours=24", radarDay: () => "/api/radar?hours=24", radar: () => "/api/radar?hours=3", clouds: () => "/api/clouds", lightning: () => "/api/lightning", planes: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_area`,
   military: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_military`, cells: () => `/api/cells?since=${Math.floor(now() - 86400)}`, fires: () => "/api/now/fires", air: () => "/api/air", ships: () => "/api/ships",
-  infrastructure: () => "/api/infrastructure", sirens: () => "/api/now/sirens", ukraine: () => "/static/ukraine.json", airspace: () => "/api/now/easa_airspace", grid: () => `/api/samples?source=grid&series=mean&since=${Math.floor(now() - 3600)}`, news: () => "/api/now/local_news", status: () => "/api/status",
+  infrastructure: () => "/api/infrastructure", sirens: () => "/api/now/sirens", ukraine: () => "/static/ukraine.json", airspace: () => "/api/now/easa_airspace", grid: () => `/api/samples?source=grid&series=mean&since=${Math.floor(now() - 3600)}`, news: () => "/api/now/local_news", line: () => "/api/now/home_line", atlas: () => "/api/now/atlas", networks: () => "/api/now/networks", exchanges: () => "/api/now/exchanges", online: () => "/api/now/services", blocked: () => "/api/now/blocked", cyber: () => `/api/events?source=cyber&since=${Math.floor(now() - 14 * 86400)}`, status: () => "/api/status",
 };
 const FIXED = new Set(["infrastructure", "ukraine"]), memory = new Map();
 let home, base, config, spot = null; // home: the centre of everything shown; spot: another place, if one was searched
@@ -110,6 +110,7 @@ const SHAPES = {
   camera: (c) => { c.roundRect(6, 12, 20, 17, 5); c.moveTo(27, 19); c.lineTo(35, 14); c.lineTo(35, 27); c.lineTo(27, 22); c.closePath(); },
   plane: (c) => { c.moveTo(20, 3); c.lineTo(23, 15); c.lineTo(36, 23); c.lineTo(36, 27); c.lineTo(23, 23); c.lineTo(22, 31); c.lineTo(26, 35); c.lineTo(20, 34); c.lineTo(14, 35); c.lineTo(18, 31); c.lineTo(17, 23); c.lineTo(4, 27); c.lineTo(4, 23); c.lineTo(17, 15); c.closePath(); },
   ship: (c) => { c.moveTo(20, 4); c.bezierCurveTo(27, 12, 28, 18, 28, 34); c.lineTo(12, 34); c.bezierCurveTo(12, 18, 13, 12, 20, 4); c.closePath(); },
+  house: (c) => { c.moveTo(20, 6); c.lineTo(34, 18); c.lineTo(30, 18); c.lineTo(30, 33); c.lineTo(10, 33); c.lineTo(10, 18); c.lineTo(6, 18); c.closePath(); },
   page: (c) => { c.roundRect(10, 8, 20, 24, 4); },
   bolt: (c) => { c.moveTo(23, 4); c.lineTo(9, 23); c.lineTo(18, 23); c.lineTo(15, 36); c.lineTo(31, 16); c.lineTo(21, 16); c.closePath(); },
 };
