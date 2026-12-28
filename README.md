@@ -21,6 +21,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `adsb_area` | Within 250 NM of home: GNSS quality and traffic per 0.5° cell; military, state and rescue aircraft; aircraft that circle within 100 km | 5.5 min | A civil flight is stored only if it circles away from airfields, or is a helicopter of a model used as air ambulance within 100 km |
 | `gdelt` | News volume and conflict per country, violent events | 15 min | Media attention, not facts; single events are often misfiled |
 | `ioda` | Internet outages per country | 15 min | Two methods agreeing is a confirmation |
+| `grid` | Frequency of the European power grid, second by second | 3 min | energy-charts.info, CC BY 4.0; at most two requests a minute allowed, about two minutes late |
 | `noaa_scales` | Solar and geomagnetic storms | 30 min | Rules out a natural cause for GNSS trouble |
 | `ingv` | Earthquakes: any within 150 km, M 2+ in Italy | 5 min | |
 | `dpc_bulletin` | Civil Protection alert level for each zone, today and tomorrow | 30 min | Tortona is in zone "Scrivia" |
@@ -104,6 +105,8 @@ weather, fires, air alerts, air pollution and mesh nodes, with rings at 50, 150 
   town, and a bulletin whose place is not found is left out. Within 250 km of home everything is kept,
   farther away only sudden closures. Nobody publishes the end of a queue or an accident, so a
   bulletin leaves the map after three hours, or at the end it states.
+- The grid frequency makes an event when it leaves 50 Hz by 0.2 Hz, or stays 0.05 Hz away for 15 minutes or 0.1 Hz
+  for 5, the "alert state" of the European rules. It does not say where the cause is.
 - Railway notices give no coordinates. The stations they name are looked up in an open list; if only the line is
   named, the mark is halfway between its ends and the card says so. The boards of the stations
   come from RFI, not from ViaggiaTreno, which turns away programs that say who they are.

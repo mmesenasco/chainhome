@@ -84,6 +84,7 @@ button[aria-pressed="true"] { background: var(--text); color: var(--bg); border-
 #layers .sources { padding: 0; margin: 0 0 8px; font-size: 12px; color: var(--muted); }
 #layers .sources li { margin-bottom: 3px; }
 #layers .sources b { display: block; font-weight: 500; color: var(--text-2); }
+#layers #grid-box svg { width: 100%; height: auto; display: block; }
 #layers .filtered .count::before { content: "filtered"; color: var(--link); margin-right: 9px; }
 #layers .off .count { display: none; }
 #layers .count.silent { color: var(--s1); }
