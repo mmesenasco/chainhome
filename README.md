@@ -67,7 +67,7 @@ All optional, as environment variables.
 |---|---|---|
 | `CHAINHOME_LAT`, `CHAINHOME_LON` | Tortona town centre | Centre of the rings |
 | `CHAINHOME_DISABLED` | | Sources to turn off, comma separated |
-| `CHAINHOME_RADAR_RETENTION_DAYS` | `14` | Days of radar volumes to keep |
+| `CHAINHOME_RADAR_RETENTION_DAYS` | `5` | Days of radar volumes to keep, about 2.5 GB each |
 | `CHAINHOME_RADAR_MAX_GB` | `50` | Size limit of the radar archive, oldest deleted first |
 | `CHAINHOME_MIN_FREE_GB` | `5` | Pause the radar archive below this free space |
 | `CHAINHOME_RETENTION_DAYS` | `730` | Events and series |

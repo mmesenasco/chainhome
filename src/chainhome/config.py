@@ -76,7 +76,7 @@ class Config:
             expose_private=_bool("EXPOSE_PRIVATE", "false"),
             retention_days=int(_env("RETENTION_DAYS", "730")),
             track_retention_days=int(_env("TRACK_RETENTION_DAYS", "180")),
-            radar_retention_days=int(_env("RADAR_RETENTION_DAYS", "14")),
+            radar_retention_days=int(_env("RADAR_RETENTION_DAYS", "5")),
             radar_max_gb=float(_env("RADAR_MAX_GB", "50")),
             min_free_gb=float(_env("MIN_FREE_GB", "5")),
             meshmonitor_url=_env("MESHMONITOR_URL", "").rstrip("/"),
