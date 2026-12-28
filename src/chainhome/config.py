@@ -102,6 +102,7 @@ class Config:
     meshmonitor_token: str
     meshmonitor_source: str
     windy_key: str
+    cloudflare_token: str
     stations: tuple[str, ...]
     operators: tuple[tuple[str, int], ...]  # name and number of the network
     news_feeds: tuple[tuple[str, str], ...]  # name of the paper, address of its feed
@@ -143,6 +144,7 @@ class Config:
             meshmonitor_token=_secret("MESHMONITOR_TOKEN"),
             meshmonitor_source=_env("MESHMONITOR_SOURCE", "default"),
             windy_key=_secret("WINDY_KEY"),
+            cloudflare_token=_secret("CLOUDFLARE_TOKEN"),
             stations=tuple(n for x in _env(
                 "STATIONS", STATIONS).split(",")
                 if (n := x.strip()))[:16],
