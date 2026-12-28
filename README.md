@@ -30,6 +30,9 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `lombardy_rivers` | River levels in Lombardy | 30 min | Regional open data, 2 to 3 hours late; publishes no thresholds |
 | `weather` | Temperature, rain, pressure and wind in the 60 nearest cities within 500 km | 30 min | Measured at an airport within 25 km when there is one, otherwise Open-Meteo |
 | `air` | PM2.5, PM10, NO₂ and ozone around home | 3 h | **Calculated** by the CAMS European model, not measured |
+| `fires` | Fires and other heat sources over Europe, from two satellites | 90 min | NASA FIRMS; about 3 hours late, blind under clouds; tells a familiar source from a new one |
+| `sirens` | Air alerts in Ukraine, by region | 3 min | Two **unofficial** services, one in reserve; never use it for safety |
+| `easa_airspace` | EASA bulletins on airspace over conflict zones | 6 h | |
 | `infrastructure` | Submarine cables and landing points, pipelines, platforms, wind farms, military areas at sea, nuclear plants | 7 days | TeleGeography, **non-commercial use only** (CC BY-NC-SA), and EMODnet; no military areas for Italy |
 | `openwaters_ais` | Every ship in seven European seas (no pleasure craft); a history of listed, military, rescue, works and drifting ones | 15 min | Free for non-commercial use |
 | `ship_lists` | Sanctioned ships, "shadow fleet" and port detentions, by IMO number | 1 day | OpenSanctions, **non-commercial use only** (CC BY-NC); turn it off otherwise |
@@ -68,6 +71,10 @@ weather, air pollution and mesh nodes, with rings at 50, 150 and 300 km from hom
 - Named submarine cables follow **schematic** routes, sometimes tens of kilometres from the real
   ones, so no distance is given. Surveyed routes come from sea charts, mostly French, and often have no name.
   The card of a ship says when it is within 3 km of a surveyed cable, a pipeline or a military area.
+- A heat source is "familiar" when it was seen in the same place at least four days apart, as a
+  steelworks is. A new one becomes an event within 150 km of home, or anywhere above 300 MW.
+- Air alerts become events only for the regions of Ukraine next to NATO countries, or when at least
+  15 regions are on alert at once. Regions on alert for over a month are drawn faintly and not counted.
 - "Circling" means at least 15 minutes inside a circle of 10 km, judged from positions about 5 minutes
   apart. Lessons around an airfield, gliders and ultralights are left out. An owner who asked not to
   be followed is shown without a name.
@@ -176,6 +183,7 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 | `/api/radar?hours=` | Radar pictures of the last hours (24 at most) and where to lay them |
 | `/api/stations` | Latest value of each river and rain station, its thresholds and its change in an hour, GeoJSON |
 | `/api/here?lat=&lon=&km=&hours=` | What happened around a point, newest first, and what stands there |
+| `/api/now/NAME` | Present state of `fires`, `sirens` or `easa_airspace`, GeoJSON |
 | `/api/infrastructure` | Cables, pipelines, platforms, wind farms, military areas and nuclear plants, GeoJSON |
 | `/api/cables/ID` | Owners, length and landing points of a submarine cable |
 | `/api/cities` | Weather now in the cities around home, GeoJSON |

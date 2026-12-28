@@ -26,6 +26,7 @@ const dot = (c, r = 5) => shape(`<circle cx="8" cy="8" r="${r}" fill="${c}"/>`);
 const ring = (c) => shape(`<circle cx="8" cy="8" r="5" fill="none" stroke="${c}" stroke-width="2"/>`);
 const ship = (c) => shape(`<path fill="${c}" d="M8 1.5c2 2 2.7 4 2.7 6.5v5.5H5.3V8c0-2.5.7-4.5 2.7-6.5z"/>`);
 const square = (c) => shape(`<rect x="3" y="3" width="10" height="10" fill="${c}"/>`);
+const HEAT = { fresh: "#ff8a3c", familiar: "#8a6a55" }, ALERT = "#ff5c5c", AIRSPACE = "#d58cff";
 const MARINE = { cable: "#5f7fa8", surveyed: "#8fd0ff", landing: "#8fd0ff", pipeline: "#c98f5a", platform: "#e0b080", wind: "#7fc7a0", military: "#d06a7c", nuclear: "#d8e06a" };
 const LAYERS = [
   { id: "radar", label: "Weather radar", on: true, icon: square("#348ecf"), map: ["radar", "radar-reach", "blind"] },
@@ -39,6 +40,10 @@ const LAYERS = [
   { id: "gnss", label: "Poor GNSS quality", on: true, icon: square("#b0444a"), map: ["gnss"] },
   { id: "quake", label: "Earthquakes", on: true, icon: dot("#98a1ab"), kind: (k) => !OTHER_KINDS.has(k) },
   { id: "alert", label: "Civil Protection alerts", on: true, icon: dot(SEVERITY[1]), kind: (k) => k === "weather_alert" },
+  { id: "fires", label: "Fires and heat sources, 24 h", on: true, icon: dot(HEAT.fresh), map: ["fires"], kind: (k) => k === "heat",
+    legend: [["new", HEAT.fresh], ["familiar, such as a steelworks", HEAT.familiar]] },
+  { id: "sirens", label: "Air alerts in Ukraine", on: true, icon: square(ALERT), map: ["sirens", "sirens-edge"], kind: (k) => k === "air_alert" },
+  { id: "airspace", label: "EASA airspace warnings", on: true, icon: ring(AIRSPACE), map: ["airspace"], kind: (k) => k === "airspace_warning" },
   { id: "outage", label: "Internet outages, by country", on: true, icon: square("#98a1ab"), map: ["outages"], kind: (k) => k === "internet_outage" },
   { id: "circling", label: "Aircraft circling or on duty near home", on: true, icon: ring(SEVERITY[1]), kind: (k) => k === "aircraft_circling" || k === "aircraft_nearby" },
   { id: "emergency", label: "Aircraft emergencies", on: true, icon: ring(SEVERITY[2]), kind: (k) => k === "aircraft_emergency" },
@@ -56,7 +61,10 @@ const LAYERS = [
   { id: "nuclear", label: "Nuclear power plants", on: false, icon: dot(MARINE.nuclear), map: ["nuclear"] },
   { id: "mesh", label: "Mesh nodes", on: true, icon: dot(MESH, 3), map: ["mesh"] },
 ];
-const OTHER_KINDS = new Set(["weather_alert", "internet_outage", "aircraft_emergency", "aircraft_circling", "aircraft_nearby", "space_weather", "news_violence"]);
+const OTHER_KINDS = new Set(["weather_alert", "internet_outage", "aircraft_emergency", "aircraft_circling", "aircraft_nearby", "space_weather", "news_violence",
+  "heat", "air_alert", "airspace_warning"]);
+// These have a layer of their own: no second mark on the map.
+const DRAWN_ELSEWHERE = new Set(["internet_outage", "aircraft_nearby", "heat", "air_alert", "airspace_warning"]);
 const layerOf = (kind) => LAYERS.find((l) => l.kind?.(kind)).id;
 
 // ---- remembered choices ----
@@ -237,7 +245,7 @@ const marineCard = (p, more) => ({ title: p.name, tag: [MARINE[p.kind], thing(p)
 // ---- what happened around one point ----
 const RADII = [10, 25, 50, 100, 200];
 const KIND_NAMES = { aircraft: "aircraft", ship: "ship", gnss: "satellite navigation", weather_alert: "weather alert", internet_outage: "internet",
-  space_weather: "space weather", news_violence: "news, unverified", aircraft_emergency: "aircraft emergency", aircraft_circling: "circling", river: "river" };
+  space_weather: "space weather", news_violence: "news, unverified", aircraft_emergency: "aircraft emergency", aircraft_circling: "circling", heat: "seen by satellite", air_alert: "air alert", airspace_warning: "airspace", river: "river" };
 function openHere(at, keep) {
   const point = Array.isArray(at) ? at : [at.lng, at.lat], radius = state.here;
   const list = el("div", { className: "here" }, el("p", { textContent: "Looking…" }));
@@ -285,7 +293,16 @@ function drawHere(list, doc, point, radius) {
   }
   list.replaceChildren(...parts);
 }
+const MW = (v) => (v >= 10 ? `${Math.round(v)} MW` : `${v} MW`);
 const describe = {
+  fires: (p) => ({ title: p.familiar ? "Familiar heat source" : "New heat source", tag: [p.familiar ? HEAT.familiar : HEAT.fresh, MW(p.mw)],
+    rows: [["Last seen", time(p.ts)], ["First, in these 24 h", p.first !== p.ts ? time(p.first) : null], ["Points", p.pixels], ["Days seen", p.days > 1 ? p.days : null]],
+    notes: [p.familiar ? "Seen here before, days apart: often a steelworks, a refinery or a landfill." : "A fire, an explosion or a plant that was quiet until now. The place is accurate to about 400 m.",
+      "Satellites pass a few times a day and do not see through clouds."] }),
+  sirens: (p) => ({ title: `${p.name}, Ukraine`, tag: [ALERT, p.always ? "Permanent alert" : p.whole ? "Air alert" : `Air alert in ${p.districts} of ${p.of} districts`],
+    rows: [["Since", p.since ? time(p.since) : null], ["Level", p.level], ["Checked", ago(p.ts)]], notes: ["From an unofficial copy of the alerts."] }),
+  airspace: (p) => ({ title: p.name, tag: [AIRSPACE, "EASA conflict zone bulletin"],
+    rows: [["Issued", p.issued], ["Updated", time(p.ts)], ["Valid until", p.until]], links: [["Read the bulletin", p.url]] }),
   gnss: (p) => ({ title: "Poor GNSS quality", rows: [["Aircraft affected", `${p.degraded} of ${p.rated} readings`]],
     notes: ["Can be jamming, but also a faulty transponder."] }),
   weather: (p) => ({ title: p.name, tag: ["#ffd27a", p.temp != null ? `${Math.round(p.temp)} °C` : "Weather"],
@@ -298,6 +315,10 @@ const describe = {
     ["SNR", p.snr], ["Hops", p.hops]] }),
   events: (p) => {
     const rows = [["When", time(p.ts)], ["Severity", p.severity]], notes = [], links = [];
+    if (p.kind === "heat") return describe.fires(p);
+    if (p.kind === "airspace_warning") return { ...describe.airspace(p), title: p.title };
+    if (p.kind === "air_alert") return { title: p.title, tag: [ALERT, "Air alert"],
+      rows: [["Started", time(p.ts)], ["Last checked on", time(p.until)], ["Regions", p.regions]], notes: ["From an unofficial copy of the alerts."] };
     if (p.kind === "aircraft_circling" || p.kind === "aircraft_nearby") {
       rows.pop();
       rows.push(["Role", upper(ROLE_NAMES[p.role])], ["Aircraft", p.model || p.type], ["Registration", p.reg],
@@ -404,7 +425,7 @@ function addLayers() {
   for (const [role, color] of Object.entries(ROLES)) map.addImage(`plane-${role}`, icon(color, PLANE), { pixelRatio: 2 });
   for (const [role, color] of Object.entries(ROLES)) map.addImage(`heli-${role}`, icon(color, ROTOR), { pixelRatio: 2 });
   for (const [why, [color]] of Object.entries(SHIPS)) map.addImage(`ship-${why}`, icon(color, HULL), { pixelRatio: 2 });
-  for (const id of ["gnss", "trails", "path", "events", "rivers", "mesh", "traffic", "ships", "aircraft", "blind", "cities", "infrastructure", "here"]) {
+  for (const id of ["gnss", "trails", "path", "events", "rivers", "mesh", "traffic", "ships", "aircraft", "blind", "cities", "infrastructure", "here", "fires", "airspace"]) {
     map.addSource(id, { type: "geojson", data: EMPTY });
   }
   map.addSource("rings", { type: "geojson", data: fc([
@@ -449,6 +470,14 @@ function addLayers() {
     paint: { "circle-radius": size, "circle-color": bySeverity,
       "circle-opacity": ["match", ["get", "kind"], "news_violence", 0.35, ["aircraft_emergency", "aircraft_circling"], 0.15, 0.6],
       "circle-stroke-color": bySeverity, "circle-stroke-width": 1.2 } });
+  map.addSource("ukraine", { type: "geojson", data: "/static/ukraine.json" });
+  add({ id: "sirens", type: "fill", source: "ukraine", filter: ["in", ["get", "code"], ["literal", []]], paint: { "fill-color": ALERT, "fill-opacity": 0.3 } }, "water");
+  add({ id: "sirens-edge", type: "line", source: "ukraine", filter: ["in", ["get", "code"], ["literal", []]], paint: { "line-color": ALERT, "line-width": 0.7, "line-opacity": 0.6 } }, "borders");
+  add({ id: "airspace", type: "symbol", source: "airspace", layout: { ...text(11), "text-font": ["Noto Sans Bold"], "text-field": "⚠ EASA", "text-padding": 4 },
+    paint: { "text-color": AIRSPACE, ...halo } });
+  add({ id: "fires", type: "circle", source: "fires", layout: { "circle-sort-key": ["get", "mw"] },
+    paint: { "circle-radius": ["interpolate", ["linear"], ["sqrt", ["get", "mw"]], 0, 3, 5, 5, 20, 11], "circle-color": ["case", ["get", "familiar"], HEAT.familiar, HEAT.fresh],
+      "circle-opacity": 0.85, "circle-stroke-color": "#101316", "circle-stroke-width": 1 } });
   add({ id: "outages", type: "fill", source: "borders", filter: ["in", ["get", "code"], ["literal", []]],
     paint: { "fill-color": SEVERITY[1], "fill-opacity": 0.1 } }, "water");
   add({ id: "blind", type: "fill", source: "blind", minzoom: 5.5,
@@ -486,7 +515,7 @@ function addLayers() {
     "symbol-sort-key": ["get", "order"] },
     paint: { "text-color": ["interpolate", ["linear"], ["get", "temp"], -10, "#8ab4ff", 5, "#cfe3ee", 18, "#ffe08a", 30, "#ff9a5c", 40, "#ff5c5c"], ...halo } });
 
-  const clickable = ["aircraft", "ships", "events", "mesh", "rivers", "weather", "traffic", "nuclear", "platform", "landing", "pipeline", "surveyed", "cable", "wind", "military", "gnss", "outages"]; // first found wins
+  const clickable = ["aircraft", "ships", "events", "fires", "airspace", "mesh", "rivers", "weather", "traffic", "nuclear", "platform", "landing", "pipeline", "surveyed", "cable", "wind", "military", "gnss", "sirens", "outages"]; // first found wins
   // The library closes the open card before the click arrives here, so remember if there was one.
   let waiting, openBefore = false;
   map.getCanvas().addEventListener("pointerdown", () => { openBefore = Boolean(popup?.isOpen()); }, true);
@@ -502,7 +531,8 @@ function addLayers() {
       return;
     }
     const at = f.geometry.type === "Point" ? f.geometry.coordinates : e.lngLat;
-    openFeature(f.layer.id === "outages" ? "countries" : f.source, f.properties, at);
+    if (f.layer.id === "sirens") openFeature("sirens", alerts.get(f.properties.code), at);
+    else openFeature(f.layer.id === "outages" ? "countries" : f.source, f.properties, at);
   });
   map.on("mousemove", (e) => {
     map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: clickable }).length ? "pointer" : "";
@@ -518,7 +548,7 @@ function applyLayers() {
     }
   }
   const visible = state.events.filter((f) => !state.off.has(layerOf(f.properties.kind)));
-  map.getSource("events").setData(fc(visible.filter((f) => f.geometry && !["internet_outage", "aircraft_nearby"].includes(f.properties.kind))));
+  map.getSource("events").setData(fc(visible.filter((f) => f.geometry && !DRAWN_ELSEWHERE.has(f.properties.kind))));
   const ongoing = new Set(), past = new Set(); // countries with an outage: strong while it lasts, faint afterwards
   for (const { properties: p } of state.events) if (p.kind === "internet_outage" && p.severity) (p.ongoing ? ongoing : past).add(p.country);
   map.setFilter("outages", ["in", ["get", "code"], ["literal", [...ongoing, ...past]]]);
@@ -560,7 +590,7 @@ function drawCounts() {
   for (const layer of LAYERS) $(`count-${layer.id}`).textContent = counts[layer.id] ?? "";
 }
 // "0" must mean "looked and found nothing", never "has not looked yet".
-const SOURCES = { radar: "arpa_radar", aircraft: ["adsb_area", "adsb_military"], circling: "adsb_area", ships: "openwaters_ais", traffic: "openwaters_ais", gnss: "adsb_area",
+const SOURCES = { radar: "arpa_radar", aircraft: ["adsb_area", "adsb_military"], circling: "adsb_area", fires: "fires", sirens: "sirens", airspace: "easa_airspace", ships: "openwaters_ais", traffic: "openwaters_ais", gnss: "adsb_area",
   quake: "ingv", alert: "dpc_bulletin", outage: "ioda", space: "noaa_scales", news: "gdelt", rivers: ["arpa_rivers", "omirl", "emilia_rivers", "lombardy_rivers"], weather: "weather", air: "air", cables: "infrastructure", energy: "infrastructure", ranges: "infrastructure", nuclear: "infrastructure", mesh: "meshmonitor", emergency: "adsb_area" };
 function drawStates(sources) {
   const by = Object.fromEntries(sources.map((s) => [s.source, s]));
@@ -588,10 +618,11 @@ let lastGood = null, loading = 0;
 async function refresh() {
   const run = ++loading, t = Math.floor(now()), since = t - state.hours * 3600;
   try {
-    const [status, events, tracks, trails, cells, stations, fleet, nodes, cities, close, closeTrails] = await Promise.all([
+    const [status, events, tracks, trails, cells, stations, fleet, nodes, cities, close, closeTrails, fires, sirens, airspace] = await Promise.all([
       get("/api/status"), get(`/api/events?since=${since}&limit=5000`), get(`/api/tracks?since=${t - LIVE}&source=adsb_military`),
       get(`/api/trails?since=${since}&source=adsb_military`), get(`/api/cells?since=${since}`), get("/api/stations"), get("/api/ships"), get(`/api/tracks?since=${t - 6 * 3600}&source=meshmonitor`), get("/api/cities"),
-      get(`/api/tracks?since=${t - LIVE}&source=adsb_area`), get(`/api/trails?since=${since}&source=adsb_area`)]);
+      get(`/api/tracks?since=${t - LIVE}&source=adsb_area`), get(`/api/trails?since=${since}&source=adsb_area`),
+      get("/api/now/fires"), get("/api/now/sirens"), get("/api/now/easa_airspace")]);
     cities.features.forEach((f, i) => { f.properties.order = km(home, f.geometry.coordinates); });
     if (run !== loading) return; // a newer request has started
     const from = (source, max) => tracks.features.filter((f) => f.properties.source === source && t - f.properties.ts <= max);
@@ -607,14 +638,16 @@ async function refresh() {
     // One bad reading is noise: ask for at least two, and one aircraft in twenty.
     const over = rivers.filter((f) => f.properties.over > 0).length;
     const gnss = cells.features.filter(({ properties: p }) => p.degraded >= 2 && p.degraded / p.rated >= 0.05);
-    for (const [id, data] of Object.entries({ aircraft, ships, traffic, cities: cities.features, mesh, rivers, gnss, trails: [...trails.features, ...closeTrails.features] })) {
+    for (const [id, data] of Object.entries({ aircraft, ships, traffic, cities: cities.features, mesh, rivers, gnss, fires: fires.features.filter((f) => t - f.properties.ts <= 86400 + 5400), airspace: airspace.features, trails: [...trails.features, ...closeTrails.features] })) {
       map.getSource(id).setData(fc(data));
     }
     state.events = events.features;
+    drawSirens(sirens.features.map((f) => f.properties).filter((p) => t - p.ts <= 1800));
     state.rivers = rivers;
     Object.assign(counts, { aircraft: aircraft.length, ships: ships.length, traffic: traffic.length, mesh: mesh.length, rivers: over ? `${over} high of ${rivers.length}` : rivers.length, weather: cities.features.length, gnss: gnss.length });
     for (const layer of LAYERS) if (layer.kind) counts[layer.id] = 0;
     for (const f of state.events) counts[layerOf(f.properties.kind)]++;
+    Object.assign(counts, { fires: fires.features.length, sirens: [...alerts.values()].filter((p) => p.whole && !p.always && p.level !== "yellow").length, airspace: airspace.features.length });
     if (!marineLoaded) await loadMarine().catch((error) => console.warn(error));
     applyLayers(); drawCounts(); drawStates(status.sources); drawHealth(status.sources);
     await Promise.all([refreshRadar(), refreshAir()]);
@@ -658,6 +691,16 @@ function drawAir() {
   box.replaceChildren(el("div", { className: "row" }, choice, el("span", { textContent: level < 0 ? "" : `Home: ${s.home} ${s.unit}, ${doc.words[level]}` })), scale);
   map.getSource("air").updateImage({ url: s.url, coordinates: doc.corners });
   $("count-air").textContent = ago(doc.ts);
+}
+
+// ---- alerts in Ukraine: which regions, and how much of each ----
+const alerts = new Map();
+function drawSirens(list) {
+  alerts.clear();
+  for (const p of list) alerts.set(p.code = p.entity, p);
+  const all = ["in", ["get", "code"], ["literal", [...alerts.keys()]]], some = (test) => ["in", ["get", "code"], ["literal", list.filter(test).map((p) => p.code)]];
+  map.setFilter("sirens", all); map.setFilter("sirens-edge", all);
+  map.setPaintProperty("sirens", "fill-opacity", ["case", some((p) => p.always), 0.1, some((p) => !p.whole || p.level === "yellow"), 0.16, 0.4]);
 }
 
 // ---- cables and the like: they change once a week, so they load once ----
