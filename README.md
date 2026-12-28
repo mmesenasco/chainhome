@@ -94,6 +94,9 @@ asks `s3.amazonaws.com` for it.
 there. Road notices and camera names of the Italian sources are put in plainer words, and the card of a
 notice keeps the original.
 
+On a phone, open `/explore` and choose "Add to Home Screen" from the browser menu. On an iPhone it then opens
+like an app; Android does the same only over HTTPS, and over plain HTTP keeps a simple shortcut.
+
 "Is it normal?" compares what is measured now with the same hour of the days before, up to eight weeks
 back: working days with working days where that matters, and against the median, so one wild day changes
 nothing. It judges only after 10 days (8 working days, or 6 weekend days, for what follows the week) and
@@ -228,7 +231,7 @@ Set `CHAINHOME_PROFILE` to `europe`, and `CHAINHOME_LAT` and `CHAINHOME_LON` to 
 | Profile | Sources |
 |---|---|
 | `tortona` (default) | All of them |
-| `europe` | All except `arpa_radar`, `omirl`, `arpa_rivers`, `emilia_rivers`, `lombardy_rivers`, `roads`, `road_flow`, `dpc_bulletin` and `ingv`, which only make sense in Italy |
+| `europe` | All except `arpa_radar`, `omirl`, `arpa_rivers`, `emilia_rivers`, `lombardy_rivers`, `roads`, `road_flow`, `rail`, `trains`, `strikes`, `local_news`, `networks`, `exchanges`, `cyber`, `dpc_bulletin` and `ingv`, which only make sense in Italy |
 
 `CHAINHOME_ENABLED` turns single sources back on. From Rome, for example:
 `CHAINHOME_ENABLED=ingv,dpc_bulletin`.
@@ -244,6 +247,8 @@ other areas are welcome when they:
 - are one collector with `local = True`, tested against a saved response
 - use a source whose terms allow it, with its attribution
 - come from somebody who will fix it when the source changes
+
+[Bring Chainhome to your area](docs/your-area.md) goes from the settings to a whole collector, step by step.
 
 A local source that breaks and that nobody fixes will be removed.
 

@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import time
+from pathlib import Path
 
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
@@ -121,9 +122,11 @@ def test_the_guided_view_in_words(tmp_path):
         text = (STATIC / f"{name}.js").read_text("utf-8")
         (tmp_path / f"{name}.mjs").write_text(re.sub(r'"\./(\w+)\.js"', r'"./\1.mjs"', text))
     (tmp_path / "check.mjs").write_text("""
-      Object.defineProperty(globalThis, "navigator", { value: { language: "it-IT" } });
+      Object.defineProperty(globalThis, "navigator",
+        { value: { language: "it-IT" } });
       const { THEMES } = await import("./themes.mjs"), { dayAt } = await import("./past.mjs");
-      const { plainCamera, plainRoad } = await import("./plain.mjs");
+      const { plainCamera, plainRoad, strikeDays, strikeHours, strikeWho }
+        = await import("./plain.mjs");
       const t = Math.floor(Date.now() / 1000), home = [8.87, 44.9];
       const road = (uid, ts, end) => ({ geometry: { type: "Point", coordinates: home },
         properties: { kind: "road", uid, ts, end, what: "accident", road: "A7", text: "x" } });
@@ -137,7 +140,18 @@ def test_the_guided_view_in_words(tmp_path):
       const city = { geometry: { type: "Point", coordinates: [8.87, 44.9] },
         properties: { name: "Tortona", temp: 2.6, code: 45, wind: 7, ts: t } };
       const [sky] = THEMES[2].stages[1].build({ cities: { features: [city] } }, home).items;
-      console.log(JSON.stringify({ sky, now: ids({ events }),
+      const strike = (start, end, more) => ({ start: Date.parse(start) / 1000,
+        end: Date.parse(end) / 1000, exact: true, how: "", sector: "Air", ...more });
+      const strikes = [strike("2027-01-16T13:00+01:00", "2027-01-16T17:00+01:00"),
+        strike("2027-01-16T00:00+01:00", "2027-01-17T00:00+01:00"),
+        strike("2027-01-16T09:01+01:00", "2027-01-16T16:59+01:00", { sector: "Railways" }),
+        strike("2027-01-12T21:00+01:00", "2027-01-13T20:59+01:00", { sector: "Railways" }),
+        strike("2027-01-14T00:00+01:00", "2027-01-15T00:00+01:00",
+          { exact: undefined, how: "4 ore con modalita' territoriali" })];
+      console.log(JSON.stringify({
+        strikes: strikeDays(strikes).map((g) => [g.length, g[0].sector, strikeHours(g[0])]),
+        who: ["Personale ENAV ACC padova", "Personale AMT di genova"].map(strikeWho),
+        sky, now: ids({ events }),
         then: then.events.features.map((f) => f.properties.uid),
         ship: then.ships.features[0].geometry.coordinates,
         road: plainRoad("code causa incidente dalle 18:54 del 28 dicembre 2026 tra Svincolo Busalla"
@@ -148,16 +162,33 @@ def test_the_guided_view_in_words(tmp_path):
       }));
     """)
     done = subprocess.run([shutil.which("node"), tmp_path / "check.mjs"],  # noqa: S603
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, env={"TZ": "Europe/Rome"})
     assert done.returncode == 0, done.stderr
     out = json.loads(done.stdout)
     assert out["now"] == ["road-new"]  # nobody says when an accident without an end is over
     assert out["sky"]["title"] == "3°, nebbia"
     assert out["sky"]["detail"].startswith("Tortona, vento 7 km/h, calcolato")
     assert out["then"] == ["old"]
+    assert out["strikes"] == [
+        [1, "Railways", "dalle 21 alle 21 del giorno dopo"],
+        [1, "Air", "orari diversi, leggi il dettaglio"],
+        [1, "Railways", "dalle 9 alle 17"], [2, "Air", "tutto il giorno"]]
+    assert out["who"] == ["controllori di volo di Padova", "AMT di Genova"]
     assert out["ship"] == [9.5, 44]
     assert out["road"] == ("code per incidente dalle 18:54 tra l’uscita Busalla e l’incrocio con "
                            "A10 verso Genova")
     assert out["kept"] == "lavori dalle 08:00 del 27 dicembre"
     assert out["cameras"] == ["A7, km 68,9, verso sud", "A1, km 687, verso nord",
                               "A4, Brescia Ovest, km 214,5, verso est", "Porto"]
+
+
+def test_the_phone_icon_is_all_there(config, db):
+    page = (STATIC / "explore.html").read_text("utf-8")
+    assert "/static/app.webmanifest" in page
+    [(answer, _)] = ask(config, db, "/static/app.webmanifest")
+    assert answer.headers["Content-Type"] == "application/manifest+json"
+    manifest = json.loads((STATIC / "app.webmanifest").read_text("utf-8"))
+    for icon in manifest["icons"]:
+        blob = (STATIC / Path(icon["src"]).name).read_bytes()
+        side = int.from_bytes(blob[16:20], "big")
+        assert icon["sizes"] == f"{side}x{side}"
