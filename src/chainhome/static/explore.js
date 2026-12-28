@@ -3,7 +3,7 @@
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
 import { style, look } from "./relief.js";
 import { dayAt } from "./past.js";
-import { L, LOCALE, THEMES, around, clock, km, setCentre, setClock, when } from "./themes.js";
+import { L, LOCALE, THEMES, around, clock, compared, km, setCentre, setClock, when } from "./themes.js";
 
 const now = () => Date.now() / 1000;
 
@@ -30,7 +30,7 @@ const SPAN = 48 * 3600, URLS = {
   events: () => `/api/events?since=${Math.floor(now() - SPAN)}&limit=8000`, running: () => "/api/trains", boards: () => "/api/now/trains", cameras: () => "/api/now/cameras", webcams: () => "/api/now/webcams",
   stations: () => "/api/stations", cities: () => "/api/cities", replay: () => "/api/replay?hours=24", radarDay: () => "/api/radar?hours=24", radar: () => "/api/radar?hours=3", clouds: () => "/api/clouds", lightning: () => "/api/lightning", planes: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_area`,
   military: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_military`, cells: () => `/api/cells?since=${Math.floor(now() - 86400)}`, fires: () => "/api/now/fires", air: () => "/api/air", ships: () => "/api/ships",
-  infrastructure: () => "/api/infrastructure", sirens: () => "/api/now/sirens", ukraine: () => "/static/ukraine.json", airspace: () => "/api/now/easa_airspace", grid: () => `/api/samples?source=grid&series=mean&since=${Math.floor(now() - 3600)}`, news: () => "/api/now/local_news", line: () => "/api/now/home_line", atlas: () => "/api/now/atlas", networks: () => "/api/now/networks", exchanges: () => "/api/now/exchanges", online: () => "/api/now/services", blocked: () => "/api/now/blocked", cloudflare: () => "/api/now/cf_radar", sigmet: () => "/api/now/sigmet", navarea: () => "/api/now/navarea", travel: () => "/api/now/travel_advice", telecom: () => "/api/now/telecom", countries: () => "/static/countries.json", cyber: () => `/api/events?source=cyber&since=${Math.floor(now() - 14 * 86400)}`, status: () => "/api/status",
+  infrastructure: () => "/api/infrastructure", sirens: () => "/api/now/sirens", ukraine: () => "/static/ukraine.json", airspace: () => "/api/now/easa_airspace", grid: () => `/api/samples?source=grid&series=mean&since=${Math.floor(now() - 3600)}`, news: () => "/api/now/local_news", line: () => "/api/now/home_line", atlas: () => "/api/now/atlas", networks: () => "/api/now/networks", exchanges: () => "/api/now/exchanges", online: () => "/api/now/services", blocked: () => "/api/now/blocked", cloudflare: () => "/api/now/cf_radar", sigmet: () => "/api/now/sigmet", navarea: () => "/api/now/navarea", travel: () => "/api/now/travel_advice", normal: () => "/api/normal", telecom: () => "/api/now/telecom", countries: () => "/static/countries.json", cyber: () => `/api/events?source=cyber&since=${Math.floor(now() - 14 * 86400)}`, status: () => "/api/status",
 };
 const FIXED = new Set(["infrastructure", "ukraine", "countries"]), memory = new Map();
 let home, base, config, spot = null; // home: the centre of everything shown; spot: another place, if one was searched
@@ -79,10 +79,11 @@ function build(stage, data) {
   if (spot && ((stage.italian && !spot.italian) || (stage.reach && km(base, home) > stage.reach))) {
     return { marks: [], items: [], brief: L("fuori zona", "not covered"), empty: L("Qui questi dati non arrivano: coprono solo la zona intorno a casa.", "No data here: it covers only the area around home.") };
   }
-  const down = health(stage), missing = stage.needs.every((k) => !data[k]);
+  const down = health(stage), missing = stage.needs.filter((k) => k !== "normal" || stage.needs.length === 1).every((k) => !data[k]);
   if (missing) return { marks: [], items: [], brief: L("senza dati", "no data"), empty: L("I dati non arrivano in questo momento.", "The data is not arriving right now."), down };
   try {
-    const doc = stage.build(data, home);
+    const doc = stage.build(data, home), said = stage.usual && !down && compared(data.normal, stage.usual, !spot);
+    if (said) doc.more = [said, doc.more].filter(Boolean).join(" ");
     return down ? { ...doc, brief: L("dati fermi", "not fresh"), news: null, empty: doc.items.length ? doc.empty : "", down } : doc;
   } catch (error) { console.error(stage.id, error); return { marks: [], items: [], brief: L("senza dati", "no data"), empty: L("Questi dati non si leggono.", "This data cannot be read."), down }; }
 }

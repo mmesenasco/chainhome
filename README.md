@@ -78,7 +78,7 @@ also across restarts, and a restart does not repeat a request that is not due ye
 ## The guided view
 
 `/explore` shows the same data to people who do not want to choose layers. Eight paths (local news, the Internet, travel, rain and
-rivers, above us, the land, the sea, Europe today) have three or four steps each. A step shows one thing
+rivers, above us, the land, the sea, Europe today) have a few steps each. A step shows one thing
 on a dark relief map, with the few events that matter and one button to go on. The page is in Italian or
 English, after the language of the browser, and gets lighter by day and darker by night.
 
@@ -93,6 +93,11 @@ asks `s3.amazonaws.com` for it.
 "Find a place" tells everything again around another place; sources that cover only the area of home say so
 there. Road notices and camera names of the Italian sources are put in plainer words, and the card of a
 notice keeps the original.
+
+"Is it normal?" compares what is measured now with the same hour of the days before, up to eight weeks
+back: working days with working days where that matters, and against the median, so one wild day changes
+nothing. It judges only after 10 days (8 working days, or 6 weekend days, for what follows the week) and
+says how far it has got until then.
 
 ## The map
 
@@ -287,6 +292,7 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 | `/api/radar?hours=` | Radar pictures of the last hours (24 at most) and where to lay them |
 | `/api/stations` | Latest value of each river and rain station, its thresholds and its change in an hour, GeoJSON |
 | `/api/here?lat=&lon=&km=&hours=` | What happened around a point, newest first, and what stands there |
+| `/api/normal` | What is measured now against the same hour of the days before |
 | `/api/now/NAME` | Present state of `fires`, `sirens`, `easa_airspace`, `road_flow`, `cameras` or `webcams`, GeoJSON |
 | `/api/replay?hours=` | Paths, GNSS quality, river levels and air alerts of the last hours, to play back |
 | `/api/lightning?hours=` | Places with lightning: time, latitude, longitude, flashes in five minutes |

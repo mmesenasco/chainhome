@@ -16,7 +16,7 @@ from urllib.parse import urlencode
 import aiohttp
 from aiohttp import web
 
-from . import __version__, here, infrastructure, radar, replay, ships
+from . import __version__, here, infrastructure, normal, radar, replay, ships
 from .collector import Collector, source_state
 from .collectors import arpa_radar, cameras, satellite, weather
 from .config import Config
@@ -182,6 +182,7 @@ async def api_cells(request: web.Request) -> web.Response:
 
 NOMINATIM = "https://nominatim.openstreetmap.org/"
 TURN = web.AppKey("turn", asyncio.Lock)
+USUAL = web.AppKey("usual", list)  # when it was worked out, and what came out
 
 
 async def _nominatim(request: web.Request, path: str, params: dict[str, str]) -> Any:
@@ -305,6 +306,14 @@ async def api_now(request: web.Request) -> web.Response:
         _feature(r, json.loads(r["data"]) | {"entity": r["entity"], "ts": r["ts"]})
         for r in request.app[DB].rows("SELECT * FROM snapshot WHERE source=?", (source,))
     ]})
+
+
+async def api_normal(request: web.Request) -> web.Response:
+    """What is measured now against the same hour of the days before. Read once in five minutes."""
+    kept = request.app[USUAL]
+    if not kept or time.time() - kept[0] > 300:
+        kept[:] = [int(time.time()), normal.look(request.app[DB])]
+    return web.json_response({"ts": kept[0], "measures": kept[1]})
 
 
 def _marine(app: web.Application) -> Path:
@@ -630,6 +639,7 @@ def build_app(
     app[CONFIG], app[DB], app[COLLECTORS] = config, db, collectors
     app[SESSION], app[ASKED], app[TRACKS] = session, {}, [None]
     app[TURN] = asyncio.Lock()
+    app[USUAL] = []
     app.on_response_prepare.append(_revalidate)
     app.add_routes([
         web.get("/", index), web.get("/explore", explore),
@@ -640,7 +650,8 @@ def build_app(
         web.get(r"/api/webcams/{id:\d{1,12}}", api_webcam),
         web.get("/api/trains", api_trains),
         web.get("/api/place", api_place), web.get("/api/search", api_search),
-        web.get("/api/now/{source}", api_now), web.get("/api/replay", api_replay),
+        web.get("/api/normal", api_normal), web.get("/api/replay", api_replay),
+        web.get("/api/now/{source}", api_now),
         web.get("/api/lightning", api_lightning), web.get("/api/clouds", api_clouds),
         web.get(r"/api/clouds/{ts:\d+}.png", api_clouds_frame),
         web.get(r"/api/cables/{id:[a-z0-9-]+}", api_cable),
