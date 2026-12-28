@@ -213,10 +213,13 @@ class Database:
 
     def prune(
         self, retention_days: int, track_retention_days: int, now: int | None = None,
-        sample_days: dict[str, int] | None = None,
+        sample_days: dict[str, int] | None = None, cell_days: dict[str, int] | None = None,
     ) -> None:
         now = now or int(time.time())
         with self.conn:
+            for source, days in (cell_days or {}).items():
+                self.conn.execute("DELETE FROM cells WHERE source=? AND ts < ?",
+                                  (source, now - days * 86400))
             for source, days in (sample_days or {}).items():
                 self.conn.execute("DELETE FROM samples WHERE source=? AND ts < ?",
                                   (source, now - days * 86400))

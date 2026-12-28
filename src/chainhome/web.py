@@ -16,7 +16,7 @@ from aiohttp import web
 
 from . import __version__, here, infrastructure, radar, replay, ships
 from .collector import Collector, source_state
-from .collectors import arpa_radar, weather
+from .collectors import arpa_radar, satellite, weather
 from .config import Config
 from .db import Database
 
@@ -154,7 +154,8 @@ async def api_cells(request: web.Request) -> web.Response:
     """GNSS quality: how many of the aircraft that crossed each 0.5 degree cell had trouble."""
     since = _int(request, "since", int(time.time()) - 86400, 0, 1 << 40)
     rows = request.app[DB].rows(
-        "SELECT cell, SUM(rated) AS rated, SUM(degraded) AS degraded FROM cells WHERE ts >= ? "
+        "SELECT cell, SUM(rated) AS rated, SUM(degraded) AS degraded FROM cells "
+        "WHERE source='adsb_area' AND ts >= ? "
         "GROUP BY cell HAVING SUM(rated) > 0", (since,),
     )
     features = []
@@ -307,6 +308,35 @@ async def api_replay(request: web.Request) -> web.Response:
     response = web.json_response(doc, dumps=lambda x: json.dumps(x, separators=(",", ":")))
     response.enable_compression()
     return response
+
+
+async def api_lightning(request: web.Request) -> web.Response:
+    """Flashes of the last hours: time, latitude, longitude and strength of each place."""
+    since = int(time.time()) - _int(request, "hours", 1, 1, 24) * 3600
+    rows = request.app[DB].rows("SELECT ts, cell, total FROM cells WHERE source='lightning' "
+                                "AND ts >= ? ORDER BY ts LIMIT 100000", (since,))
+    response = web.json_response({"flashes": [
+        [r["ts"], *map(float, r["cell"].split(",")), r["total"]] for r in rows]})
+    response.enable_compression()
+    return response
+
+
+async def api_clouds(request: web.Request) -> web.Response:
+    """Satellite pictures of the clouds and where to lay them."""
+    source = next((c for c in request.app[COLLECTORS] if c.name == "clouds"), None)
+    if source is None:
+        return web.json_response({"active": False})
+    folder = request.app[CONFIG].data_dir / "clouds"
+    return web.json_response({"active": True, "corners": source.corners(), "frames": [
+        {"ts": ts, "url": f"/api/clouds/{ts}.png"} for ts, _ in satellite.cloud_frames(folder)]})
+
+
+async def api_clouds_frame(request: web.Request) -> web.StreamResponse:
+    path = request.app[CONFIG].data_dir / "clouds" / f"{request.match_info['ts']}.png"
+    if not path.is_file():
+        raise web.HTTPNotFound(text="no such picture")
+    return web.FileResponse(path, headers={
+        "Content-Type": "image/png", "Cache-Control": "public, max-age=86400, immutable"})
 
 
 async def api_air_picture(request: web.Request) -> web.StreamResponse:
@@ -512,6 +542,8 @@ def build_app(
         web.get("/api/stations", api_stations),
         web.get("/api/infrastructure", api_infrastructure), web.get("/api/here", api_here),
         web.get("/api/now/{source}", api_now), web.get("/api/replay", api_replay),
+        web.get("/api/lightning", api_lightning), web.get("/api/clouds", api_clouds),
+        web.get(r"/api/clouds/{ts:\d+}.png", api_clouds_frame),
         web.get(r"/api/cables/{id:[a-z0-9-]+}", api_cable),
         web.get("/api/cities", api_cities), web.get("/api/air", api_air),
         web.get("/api/air/{key}.png", api_air_picture), web.get("/api/radar", api_radar),

@@ -30,6 +30,8 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `lombardy_rivers` | River levels in Lombardy | 30 min | Regional open data, 2 to 3 hours late; publishes no thresholds |
 | `weather` | Temperature, rain, pressure and wind in the 60 nearest cities within 500 km | 30 min | Measured at an airport within 25 km when there is one, otherwise Open-Meteo |
 | `air` | PM2.5, PM10, NO₂ and ozone around home | 3 h | **Calculated** by the CAMS European model, not measured |
+| `lightning` | Lightning over Europe, from Meteosat | 7 min | 5 to 10 minutes late; places within several kilometres, flashes inside clouds included |
+| `clouds` | Infrared picture of the clouds over Europe | 15 min | One every half hour, kept for a day; low clouds and fog do not show |
 | `fires` | Fires and other heat sources over Europe, from two satellites | 90 min | NASA FIRMS; about 3 hours late, blind under clouds; tells a familiar source from a new one |
 | `sirens` | Air alerts in Ukraine, by region | 3 min | Two **unofficial** services, one in reserve; never use it for safety |
 | `easa_airspace` | EASA bulletins on airspace over conflict zones | 6 h | |
@@ -59,7 +61,7 @@ choose the layers and the area together. Changing a layer by hand makes your own
 The bar at the bottom is one clock for every layer. Drag it, or press play, to see the last hour, 6 hours, day
 or week again: aircraft and ships of interest with their paths, radar, GNSS quality, rivers, air alerts and events.
 Other ships, weather in cities, air pollution and mesh nodes have no stored past, so they disappear while the
-clock is moved back. Radar pictures and fires go back one day. Between two reports an aircraft is drawn as if it
+clock is moved back. Radar pictures, clouds and fires go back one day. Between two reports an aircraft is drawn as if it
 had flown straight.
 
 The home page shows the weather radar, aircraft, ships, earthquakes, alerts, outages, GNSS quality, river levels,
@@ -80,6 +82,8 @@ weather, fires, air alerts, air pollution and mesh nodes, with rings at 50, 150 
 - Named submarine cables follow **schematic** routes, sometimes tens of kilometres from the real
   ones, so no distance is given. Surveyed routes come from sea charts, mostly French, and often have no name.
   The card of a ship says when it is within 3 km of a surveyed cable, a pipeline or a military area.
+- A thunderstorm becomes an event when lightning is seen within 50 km of home, more serious within
+  15 km. It is one event until 45 minutes pass without a flash. Do not use it to decide whether it is safe outdoors.
 - A heat source is "familiar" when it was seen in the same place at least four days apart, as a
   steelworks is. A new one becomes an event within 150 km of home, or anywhere above 300 MW.
 - Air alerts become events only for the regions of Ukraine next to NATO countries, or when at least
@@ -194,6 +198,8 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 | `/api/here?lat=&lon=&km=&hours=` | What happened around a point, newest first, and what stands there |
 | `/api/now/NAME` | Present state of `fires`, `sirens` or `easa_airspace`, GeoJSON |
 | `/api/replay?hours=` | Paths, GNSS quality, river levels and air alerts of the last hours, to play back |
+| `/api/lightning?hours=` | Places with lightning: time, latitude, longitude, flashes in five minutes |
+| `/api/clouds` | Satellite pictures of the clouds and where to lay them |
 | `/api/infrastructure` | Cables, pipelines, platforms, wind farms, military areas and nuclear plants, GeoJSON |
 | `/api/cables/ID` | Owners, length and landing points of a submarine cable |
 | `/api/cities` | Weather now in the cities around home, GeoJSON |

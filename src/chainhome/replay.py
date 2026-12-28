@@ -37,9 +37,23 @@ def build(db: Database, since: int, until: int, hidden: set[str], gauges: tuple[
         del m["ts"]
 
     gnss = db.rows(
-        "SELECT ts, cell, degraded, rated FROM cells WHERE ts BETWEEN ? AND ? AND rated > 0 AND "
-        "cell IN (SELECT cell FROM cells WHERE ts BETWEEN ? AND ? GROUP BY cell "
+        "SELECT ts, cell, degraded, rated FROM cells WHERE source='adsb_area' "
+        "AND ts BETWEEN ? AND ? AND rated > 0 AND "
+        "cell IN (SELECT cell FROM cells WHERE source='adsb_area' AND ts BETWEEN ? AND ? "
+        "GROUP BY cell "
         "HAVING SUM(degraded) >= 2) ORDER BY ts", (since, until, since, until))
+
+    # A summer day has hundreds of thousands of flashes: a longer period gets larger places.
+    if until - since <= 21600:
+        size, every = 0.1, 300
+    else:
+        size, every = (0.3, 1800) if step == 60 else (1, 7200)
+    flashes: dict[tuple[int, float, float], int] = {}
+    for r in db.rows("SELECT ts, cell, total FROM cells WHERE source='lightning' "
+                     "AND ts BETWEEN ? AND ?", (since, until)):
+        a, b = (round(round(float(v) / size) * size, 1) for v in r["cell"].split(","))
+        key = (r["ts"] // every * every, a, b)
+        flashes[key] = max(flashes.get(key, 0), r["total"])
 
     levels: dict[str, list] = {}
     marks = ",".join("?" * len(gauges))
@@ -59,4 +73,5 @@ def build(db: Database, since: int, until: int, hidden: set[str], gauges: tuple[
         alerts.setdefault(r["series"].split("/")[1], []).append([r["ts"], int(r["value"])])
     return {"since": since, "until": until, "movers": list(movers.values()),
             "gnss": [[r["ts"], r["cell"], r["degraded"], r["rated"]] for r in gnss],
+            "lightning": {"every": every, "flashes": [[*k, n] for k, n in sorted(flashes.items())]},
             "levels": levels, "alerts": alerts}
