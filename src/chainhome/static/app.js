@@ -21,6 +21,7 @@ const ring = (c) => shape(`<circle cx="8" cy="8" r="5" fill="none" stroke="${c}"
 const ship = (c) => shape(`<path fill="${c}" d="M8 1.5c2 2 2.7 4 2.7 6.5v5.5H5.3V8c0-2.5.7-4.5 2.7-6.5z"/>`);
 const square = (c) => shape(`<rect x="3" y="3" width="10" height="10" fill="${c}"/>`);
 const LAYERS = [
+  { id: "radar", label: "Weather radar", on: true, icon: square("#348ecf"), map: ["radar", "radar-reach"] },
   { id: "aircraft", label: "Military aircraft", on: true, icon: plane("#d5dade"), map: ["trails", "aircraft"],
     legend: [["surveillance", "#4cc9ba"], ["tanker", "#b79cff"], ["transport", "#d5dade"], ["other", "#8f99a4"]] },
   { id: "ships", label: "Military and loitering ships", on: true, icon: ship("#d5dade"), map: ["ships"],
@@ -181,9 +182,17 @@ function addLayers() {
     ...RINGS.map((r) => ({ type: "Feature", properties: { label: `${r} km` }, geometry: { type: "Point", coordinates: circle(home, r)[0] } })),
     { type: "Feature", properties: { home: true }, geometry: { type: "Point", coordinates: home } },
   ]) });
+  // One transparent pixel until the first picture arrives.
+  map.addSource("radar", { type: "image", url: "/static/blank.png",
+    coordinates: [[5, 46], [6, 46], [6, 45], [5, 45]] });
+  map.addSource("radar-reach", { type: "geojson", data: EMPTY });
   const text = (size) => ({ "text-font": ["Noto Sans Regular"], "text-size": size });
   const halo = { "text-halo-color": "#101316", "text-halo-width": 1.4 };
   const add = (layer, before) => map.addLayer(layer, before);
+  add({ id: "radar", type: "raster", source: "radar", layout: { visibility: "none" },
+    paint: { "raster-opacity": 0.7, "raster-resampling": "nearest", "raster-fade-duration": 0 } }, "borders");
+  add({ id: "radar-reach", type: "line", source: "radar-reach",
+    paint: { "line-color": "#348ecf", "line-width": 1, "line-opacity": 0.35 } }, "borders");
   add({ id: "gnss", type: "fill", source: "gnss", paint: { "fill-color": "#e5484d",
     "fill-opacity": ["interpolate", ["linear"], ["/", ["get", "degraded"], ["get", "rated"]], 0.05, 0.1, 0.5, 0.55] } }, "admin");
   add({ id: "rings", type: "line", source: "rings", filter: ["==", ["geometry-type"], "LineString"],
@@ -304,6 +313,7 @@ async function refresh() {
     for (const layer of LAYERS) if (layer.kind) counts[layer.id] = 0;
     for (const f of state.events) counts[layerOf(f.properties.kind)]++;
     applyLayers(); drawCounts(); drawHealth(status.sources);
+    await refreshRadar();
     lastGood = Date.now();
     $("offline").hidden = true;
   } catch (error) {
@@ -315,6 +325,62 @@ async function refresh() {
   }
 }
 
+// ---- weather radar: a short film of pictures ----
+const RADAR_OLD = 45 * 60; // Chainhome fetches every 10 minutes, so 20 minutes is normal
+const radar = { frames: [], at: 0, timer: null, sites: {} };
+async function refreshRadar() {
+  const doc = await get("/api/radar?hours=3");
+  if (!doc.active) { $("layer-radar").hidden = true; $("radar-bar").hidden = true; return; }
+  const following = radar.at >= radar.frames.length - 1, shown = radar.frames[radar.at]?.ts;
+  Object.assign(radar, { frames: doc.frames, corners: doc.corners, sites: doc.sites });
+  if (!$("scale").children.length) {
+    $("scale").append(...doc.scale.map(([limit, color]) => {
+      const bar = el("i"); bar.style.background = color;
+      return el("span", {}, bar, String(limit));
+    }));
+    map.getSource("radar-reach").setData(fc(Object.values(doc.sites).map((s) => (
+      { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: circle(s.point, s.range_km) } }))));
+  }
+  for (const f of doc.frames) new Image().src = f.url; // so that playing does not flicker
+  const same = doc.frames.findIndex((f) => f.ts === shown);
+  radar.at = following || same < 0 ? doc.frames.length - 1 : same;
+  drawRadar();
+}
+function drawRadar() {
+  const on = !state.off.has("radar"), last = radar.frames.length - 1, frame = radar.frames[radar.at];
+  $("radar-bar").hidden = !on;
+  $("radar-time").max = Math.max(last, 0); $("radar-time").value = radar.at;
+  // An old picture shown as the present would be worse than none.
+  const old = !frame || (radar.at === last && !radar.timer && now() - frame.ts > RADAR_OLD);
+  $("radar-bar").classList.toggle("old", old);
+  map.setLayoutProperty("radar", "visibility", on && !old ? "visible" : "none");
+  if (!frame) { $("radar-label").textContent = "No radar picture"; return; }
+  const clock = new Date(frame.ts * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const missing = Object.keys(radar.sites).filter((k) => !frame.radars.includes(k)).map((k) => radar.sites[k].name);
+  $("radar-label").textContent = old ? `Nothing since ${clock}`
+    : `${clock} · ${ago(frame.ts)}${missing.length ? " · partial" : ""}`;
+  $("radar-label").title = missing.length ? `Without the radar of ${missing.join(", ")}` : "";
+  if (!old && on) map.getSource("radar").updateImage({ url: frame.url, coordinates: radar.corners });
+}
+function stopRadar() {
+  clearInterval(radar.timer); radar.timer = null;
+  $("radar-play").textContent = "▶"; $("radar-play").setAttribute("aria-label", "Play");
+}
+$("radar-play").onclick = () => {
+  if (radar.timer) { stopRadar(); drawRadar(); return; }
+  if (radar.frames.length < 2) return;
+  let hold = 0;
+  radar.at = 0;
+  radar.timer = setInterval(() => {
+    if (radar.at < radar.frames.length - 1) radar.at++;
+    else if (++hold > 4) { hold = 0; radar.at = 0; } // rest on the newest picture
+    drawRadar();
+  }, 300);
+  $("radar-play").textContent = "❚❚"; $("radar-play").setAttribute("aria-label", "Pause");
+  drawRadar();
+};
+$("radar-time").oninput = (e) => { stopRadar(); radar.at = Number(e.target.value); drawRadar(); };
+
 // ---- controls ----
 function setPanel(closed) {
   state.closed = closed;
@@ -325,14 +391,15 @@ function setPanel(closed) {
 }
 for (const layer of LAYERS) {
   const box = el("input", { type: "checkbox", checked: !state.off.has(layer.id) });
-  box.onchange = () => { state.off[box.checked ? "delete" : "add"](layer.id); save(); applyLayers(); };
+  box.onchange = () => { state.off[box.checked ? "delete" : "add"](layer.id); save(); applyLayers(); if (layer.id === "radar") { stopRadar(); drawRadar(); } };
   const swatch = el("span"); swatch.innerHTML = layer.icon; // our own constant, never outside data
-  $("layers").append(el("li", {}, el("label", {}, box, swatch.firstChild, layer.label,
+  $("layers").append(el("li", { id: `layer-${layer.id}` }, el("label", {}, box, swatch.firstChild, layer.label,
     el("span", { className: "count", id: `count-${layer.id}` })),
   ...(layer.legend ? [el("p", { className: "legend" }, ...layer.legend.map(([name, color]) => {
     const mark = el("i"); mark.style.background = color;
     return el("span", {}, mark, name);
-  }))] : [])));
+  }))] : []),
+  ...(layer.id === "radar" ? [el("div", { className: "scale", id: "scale", title: "Reflectivity in dBZ: above 40 heavy rain, above 55 probably hail" })] : [])));
 }
 for (const [label, hours] of Object.entries(WINDOWS)) {
   const button = el("button", { textContent: label });
@@ -365,6 +432,11 @@ const begin = async () => {
   setInterval(() => { if (!document.hidden) refresh(); }, REFRESH);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
   document.body.dataset.ready = "1";
+  // OpenStreetMap allows folding its credit after five seconds; the "i" button opens it again.
+  setTimeout(() => {
+    const credit = document.querySelector(".maplibregl-ctrl-attrib");
+    credit?.removeAttribute("open"); credit?.classList.remove("maplibregl-compact-show");
+  }, 6000);
 };
 // "load" waits for the tiles; the style alone is enough, and it works without them.
 if (map.isStyleLoaded()) begin(); else map.once("style.load", begin);

@@ -10,8 +10,9 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import __version__
+from . import __version__, radar
 from .collector import Collector, source_state
+from .collectors import arpa_radar
 from .config import Config
 from .db import Database
 
@@ -174,6 +175,31 @@ async def api_stations(request: web.Request) -> web.Response:
     return web.json_response({"type": "FeatureCollection", "features": features})
 
 
+async def api_radar(request: web.Request) -> web.Response:
+    """The radar pictures of the last hours and where to lay them."""
+    active = any(c.name == "arpa_radar" for c in request.app[COLLECTORS])
+    since = time.time() - _int(request, "hours", 3, 1, arpa_radar.FRAME_HOURS) * 3600
+    found = arpa_radar.frames(request.app[CONFIG].frames_dir) if active else []
+    return web.json_response({
+        "active": active, "corners": arpa_radar.GRID.corners(),
+        "scale": [[limit, f"#{bytes(colour).hex()}"] for limit, colour in radar.SCALE],
+        "sites": {key: {"name": s[0], "point": [s[2], s[1]], "range_km": s[3]}
+                  for key, s in arpa_radar.SITES.items()},
+        "frames": [{"ts": ts, "radars": names, "url": f"/api/radar/{path.name}"}
+                   for ts, names, path in found if ts >= since],
+    })
+
+
+async def api_radar_frame(request: web.Request) -> web.StreamResponse:
+    name = request.match_info["name"]
+    path = request.app[CONFIG].frames_dir / name
+    if not arpa_radar.FRAME.fullmatch(name) or not path.is_file():
+        raise web.HTTPNotFound(text="no such picture")
+    # A picture never changes: when the second radar arrives, the name changes too.
+    return web.FileResponse(path, headers={
+        "Content-Type": "image/png", "Cache-Control": "public, max-age=86400, immutable"})
+
+
 async def api_config(request: web.Request) -> web.Response:
     """What the map needs to draw itself."""
     c = request.app[CONFIG]
@@ -274,7 +300,8 @@ def build_app(config: Config, db: Database, collectors: list[Collector]) -> web.
     app.add_routes([
         web.get("/", index), web.get("/status", status_page), web.get("/api/config", api_config),
         web.get("/api/trails", api_trails), web.get("/api/cells", api_cells),
-        web.get("/api/stations", api_stations), web.static("/static", STATIC),
+        web.get("/api/stations", api_stations), web.get("/api/radar", api_radar),
+        web.get("/api/radar/{name}", api_radar_frame), web.static("/static", STATIC),
         web.get("/healthz", healthz), web.get("/api/status", api_status),
         web.get("/api/events", api_events), web.get("/api/tracks", api_tracks),
         web.get("/api/samples", api_samples),

@@ -20,6 +20,11 @@
   <time id="clock"></time>
 </header>
 <p id="offline" role="alert" hidden></p>
+<div id="radar-bar" role="group" aria-label="Radar time" hidden>
+  <button id="radar-play" aria-label="Play">▶</button>
+  <input id="radar-time" type="range" min="0" max="0" value="0" aria-label="Radar picture">
+  <output id="radar-label" for="radar-time"></output>
+</div>
 <aside id="panel">
   <div class="row">
     <div class="group" id="windows" role="group" aria-label="Time window"></div>

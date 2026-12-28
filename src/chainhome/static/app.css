@@ -31,7 +31,7 @@ button[aria-pressed="true"] { background: var(--text); color: var(--bg); border-
 .group button { border-radius: 0; margin-left: -1px; }
 .group button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
 .group button:last-child { border-radius: 0 4px 4px 0; }
-#panel { position: absolute; top: 48px; left: 0; bottom: 0; width: 330px; display: flex;
+#panel { position: absolute; z-index: 3; top: 48px; left: 0; bottom: 0; width: 330px; display: flex;
   flex-direction: column; background: var(--surface); border-right: 1px solid var(--line); }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 8px;
   padding: 10px 14px; }
@@ -57,6 +57,17 @@ input[type="checkbox"] { accent-color: var(--link); margin: 0; }
 #feed .empty { padding: 10px 14px; color: var(--muted); }
 #offline { position: absolute; z-index: 5; top: 48px; left: 0; right: 0; margin: 0;
   padding: 8px 14px; background: #4a1717; color: #fff; }
+#radar-bar { position: absolute; z-index: 2; bottom: 46px; left: calc(50% + 165px); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; padding: 7px 12px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 4px; white-space: nowrap; }
+#radar-bar input { width: 170px; accent-color: var(--link); }
+#radar-bar output { min-width: 128px; font-variant-numeric: tabular-nums; }
+#radar-bar.old output { color: var(--s1); }
+#radar-play { width: 34px; }
+body.closed #radar-bar { left: 50%; }
+#layers .scale { display: flex; margin: 1px 0 5px 22px; font-size: 11px; color: var(--muted); }
+#layers .scale span { flex: 1; }
+#layers .scale i { display: block; width: auto; height: 7px; margin: 0; border-radius: 0; }
 body.closed #panel { display: none; }
 .maplibregl-popup { max-width: 320px !important; }
 .maplibregl-popup-content { background: #1b1f24; color: var(--text); border: 1px solid var(--line);
@@ -87,6 +98,9 @@ body.closed #panel { display: none; }
 .maplibregl-ctrl-attrib-button { filter: invert(1); }
 @media (max-width: 700px) {
   #panel { top: auto; width: 100%; height: 55%; border-right: 0; border-top: 1px solid var(--line); }
+  #radar-bar { bottom: calc(55% + 10px); left: 50%; }
+  body.closed #radar-bar { bottom: 74px; }
+  #radar-bar input { width: 110px; }
   h1 { display: none; }
   header { gap: 9px; padding: 0 10px; }
 }

@@ -80,6 +80,10 @@ class Config:
     def radar_dir(self) -> Path:
         return self.data_dir / "radar"
 
+    @property
+    def frames_dir(self) -> Path:
+        return self.data_dir / "radar_frames"
+
     @classmethod
     def from_env(cls) -> Config:
         return cls(
