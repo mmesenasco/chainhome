@@ -12,7 +12,7 @@ services:
       CHAINHOME_MESHMONITOR_URL: ${CHAINHOME_MESHMONITOR_URL:-}
       CHAINHOME_MESHMONITOR_TOKEN: ${CHAINHOME_MESHMONITOR_TOKEN:-}
     volumes:
-      - ${CHAINHOME_DATA:-/srv/data/chainhome}:/data
+      - ${CHAINHOME_DATA:-data}:/data
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -21,3 +21,7 @@ services:
     logging:
       driver: json-file
       options: {max-size: "10m", max-file: "3"}
+
+volumes:
+  data:
+    name: chainhome_data
