@@ -1,0 +1,120 @@
+# Chainhome
+
+Self-hosted early-warning radar built on open sources: it watches Europe and gets sharper the
+closer an event is to home. Named after [Chain Home](https://en.wikipedia.org/wiki/Chain_Home),
+the British radar network of 1940.
+
+**Status: 0.1, collection only.** It records data and shows whether each source is alive. The map,
+the alert rules and the TAK bridge come next: they need a few weeks of history to know what
+"unusual" means.
+
+It is an aid, not a safety system. For emergencies follow IT-alert and the Protezione Civile.
+
+## Sources
+
+| Name | What it stores | Every | Notes |
+|---|---|---|---|
+| `arpa_radar` | Raw volumes of the Monte Settepani and Bric della Croce weather radars | 5 min | Arpa keeps one hour online; **about 2.5 GB a day** |
+| `adsb_military` | Military aircraft over Europe, by role | 5 min | adsb.lol, ODbL; includes police, fire brigade and government flights |
+| `adsb_area` | Air traffic and GNSS quality per 0.5° cell, 250 NM around home | 10 min | Counts only, no civil flight is stored |
+| `gdelt` | News volume and conflict per country, violent events | 15 min | Media attention, not facts; single events are often misfiled |
+| `ioda` | Internet outages per country | 10 min | Two methods agreeing is a confirmation |
+| `noaa_scales` | Solar and geomagnetic storms | 10 min | Rules out a natural cause for GNSS trouble |
+| `ingv` | Earthquakes: any within 150 km, M 2+ in Italy | 2 min | |
+| `dpc_bulletin` | Civil Protection alert level for each zone, today and tomorrow | 15 min | Tortona is in zone "Scrivia" |
+| `omirl` | River levels and rain in Liguria, upstream of Tortona | 10 min | Undocumented API, may change |
+| `openwaters_ais` | Ship counts in the Ligurian Sea, Sicily Channel and Baltic; military and loitering ships | 10 min | Free for non-commercial use |
+| `meshmonitor` | Mesh nodes from your own MeshMonitor | 5 min | Off until configured, private |
+
+adsb.lol allows **500 requests a day per address**. Chainhome uses 432, so do not run two copies
+behind the same connection.
+
+## Install
+
+The image is `ghcr.io/mmesenasco/chainhome`, for x86-64 (`linux/amd64`).
+
+**Swarm or Portainer:** use [`deploy/stack.yml`](deploy/stack.yml).
+**Plain Docker:** use [`deploy/compose.yml`](deploy/compose.yml).
+
+The container runs as user 10001, so the data folder must belong to it:
+
+```bash
+sudo mkdir -p /srv/data/chainhome
+sudo chown 10001:10001 /srv/data/chainhome
+```
+
+Use a local disk: SQLite is not safe on a network share.
+
+Then open `http://HOST:8095`. Every source should turn "ok" within a few minutes.
+
+To check sources by hand:
+
+```bash
+docker exec CONTAINER chainhome once ingv ioda
+```
+
+> **There is no login.** Keep it on your LAN or VPN. Do not publish it through a reverse proxy
+> without adding authentication.
+
+## Settings
+
+All optional, as environment variables.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `CHAINHOME_LAT`, `CHAINHOME_LON` | Tortona town centre | Centre of the rings |
+| `CHAINHOME_DISABLED` | | Sources to turn off, comma separated |
+| `CHAINHOME_RADAR_RETENTION_DAYS` | `14` | Days of radar volumes to keep |
+| `CHAINHOME_RADAR_MAX_GB` | `50` | Size limit of the radar archive, oldest deleted first |
+| `CHAINHOME_MIN_FREE_GB` | `5` | Pause the radar archive below this free space |
+| `CHAINHOME_RETENTION_DAYS` | `730` | Events and series |
+| `CHAINHOME_TRACK_RETENTION_DAYS` | `180` | Positions and grid cells |
+| `CHAINHOME_THEATRE_BBOX` | `34,-25,72,45` | South, west, north, east |
+| `CHAINHOME_OMIRL_BBOX` | `44.35,8.6,44.95,9.4` | Same order |
+| `CHAINHOME_MESHMONITOR_URL` | | For example `http://192.168.1.10:8080` |
+| `CHAINHOME_MESHMONITOR_TOKEN` or `..._TOKEN_FILE` | | Token of a read-only MeshMonitor user (4.13 or later) |
+| `CHAINHOME_MESHMONITOR_SOURCE` | `default` | MeshMonitor source id |
+| `CHAINHOME_EXPOSE_PRIVATE` | `false` | Serve mesh positions through the API |
+| `CHAINHOME_LOG_LEVEL` | `INFO` | |
+
+## API
+
+Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
+
+| Path | Returns |
+|---|---|
+| `/api/status` | State of every source: `ok`, `stale` (old data), `blind` (no answer), `starting` |
+| `/api/events?source=&since=&min_severity=` | Events as GeoJSON |
+| `/api/tracks?source=&since=` | Last position of each aircraft or node, GeoJSON |
+| `/api/samples?source=` | Series of a source; add `&series=` for its values |
+| `/healthz` | Whether the program runs, for Docker. A dead source does not make it unhealthy |
+
+## Backup
+
+Back up `chainhome.db` with SQLite's own copy, which is safe while the program runs:
+
+```bash
+docker exec CONTAINER python -c "import sqlite3; \
+s=sqlite3.connect('/data/chainhome.db'); d=sqlite3.connect('/data/backup.db'); s.backup(d)"
+```
+
+Then let your backup tool collect `backup.db`. The `radar/` folder is large; decide on purpose
+whether to include it.
+
+## Development
+
+```bash
+uv sync
+uv run ruff check .
+uv run pytest
+CHAINHOME_DATA_DIR=./data uv run chainhome once
+```
+
+A collector is one class in `src/chainhome/collectors/`: set a name, an interval and how old its
+data may get, and return a `Batch`. Add it to `ALL` in the package's `__init__.py`.
+
+## License
+
+Code: [Apache 2.0](LICENSE). The navigation-quality rule in `adsb.py` is adapted from
+[God's Eye View](https://github.com/bilawalsidhu/gods-eye-view), MIT; see [NOTICE](NOTICE).
+Data keep the terms of each provider, shown on the status page.

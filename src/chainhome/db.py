@@ -1,0 +1,171 @@
+"""SQLite storage: one file, WAL mode, no external service."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import time
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS events (
+  source TEXT NOT NULL, uid TEXT NOT NULL, kind TEXT NOT NULL,
+  ts INTEGER NOT NULL, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL,
+  lat REAL, lon REAL, severity INTEGER NOT NULL, title TEXT NOT NULL,
+  private INTEGER NOT NULL, data TEXT NOT NULL,
+  PRIMARY KEY (source, uid)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS events_ts ON events (ts);
+CREATE TABLE IF NOT EXISTS samples (
+  source TEXT NOT NULL, series TEXT NOT NULL, ts INTEGER NOT NULL, value REAL NOT NULL,
+  PRIMARY KEY (source, series, ts)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS tracks (
+  source TEXT NOT NULL, entity TEXT NOT NULL, ts INTEGER NOT NULL,
+  lat REAL NOT NULL, lon REAL NOT NULL, private INTEGER NOT NULL, data TEXT NOT NULL,
+  PRIMARY KEY (source, entity, ts)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS tracks_ts ON tracks (ts);
+CREATE TABLE IF NOT EXISTS cells (
+  source TEXT NOT NULL, ts INTEGER NOT NULL, cell TEXT NOT NULL,
+  total INTEGER NOT NULL, degraded INTEGER NOT NULL, rated INTEGER NOT NULL,
+  PRIMARY KEY (source, ts, cell)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS source_status (
+  source TEXT PRIMARY KEY, last_attempt INTEGER, last_ok INTEGER, data_ts INTEGER,
+  failures INTEGER NOT NULL DEFAULT 0, error TEXT, note TEXT);
+CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+"""
+
+
+@dataclass(frozen=True)
+class Event:
+    uid: str
+    kind: str
+    ts: int
+    title: str
+    severity: int = 0  # 0 information, 1 minor, 2 moderate, 3 severe, 4 extreme
+    lat: float | None = None
+    lon: float | None = None
+    data: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Sample:
+    series: str
+    ts: int
+    value: float
+
+
+@dataclass(frozen=True)
+class Track:
+    entity: str
+    ts: int
+    lat: float
+    lon: float
+    data: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Cell:
+    cell: str
+    ts: int
+    total: int  # aircraft seen
+    rated: int  # aircraft that report usable navigation quality
+    degraded: int  # rated aircraft whose navigation quality is low
+
+
+@dataclass
+class Batch:
+    """What one collector run produced."""
+
+    events: list[Event] = field(default_factory=list)
+    samples: list[Sample] = field(default_factory=list)
+    tracks: list[Track] = field(default_factory=list)
+    cells: list[Cell] = field(default_factory=list)
+    data_ts: int | None = None  # time of the newest data, by the provider's clock
+    note: str = ""
+
+
+class Database:
+    def __init__(self, path: Path | str):
+        self.conn = sqlite3.connect(path, timeout=30)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA journal_mode=WAL")
+        self.conn.execute("PRAGMA synchronous=NORMAL")
+        self.conn.executescript(SCHEMA)
+
+    def close(self) -> None:
+        self.conn.close()
+
+    def store(self, source: str, batch: Batch, *, private: bool, now: int | None = None) -> None:
+        """Write a run and mark the source healthy, in one transaction."""
+        now = now or int(time.time())
+        with self.conn:
+            self.conn.executemany(
+                "INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
+                "ON CONFLICT (source, uid) DO UPDATE SET kind=excluded.kind, ts=excluded.ts, "
+                "last_seen=excluded.last_seen, lat=excluded.lat, lon=excluded.lon, "
+                "severity=excluded.severity, title=excluded.title, private=excluded.private, "
+                "data=excluded.data",
+                [
+                    (source, e.uid, e.kind, e.ts, now, now, e.lat, e.lon, e.severity, e.title,
+                     private, json.dumps(e.data, ensure_ascii=False))
+                    for e in batch.events
+                ],
+            )
+            self.conn.executemany(
+                "INSERT OR REPLACE INTO samples VALUES (?,?,?,?)",
+                [(source, s.series, s.ts, s.value) for s in batch.samples],
+            )
+            self.conn.executemany(
+                "INSERT OR REPLACE INTO tracks VALUES (?,?,?,?,?,?,?)",
+                [
+                    (source, t.entity, t.ts, t.lat, t.lon, private,
+                     json.dumps(t.data, ensure_ascii=False))
+                    for t in batch.tracks
+                ],
+            )
+            self.conn.executemany(
+                "INSERT OR REPLACE INTO cells VALUES (?,?,?,?,?,?)",
+                [(source, c.ts, c.cell, c.total, c.degraded, c.rated) for c in batch.cells],
+            )
+            self.conn.execute(
+                "INSERT INTO source_status VALUES (?,?,?,?,0,NULL,?) "
+                "ON CONFLICT (source) DO UPDATE SET last_attempt=excluded.last_attempt, "
+                "last_ok=excluded.last_ok, data_ts=COALESCE(excluded.data_ts, data_ts), "
+                "failures=0, error=NULL, note=excluded.note",
+                (source, now, now, batch.data_ts, batch.note),
+            )
+
+    def fail(self, source: str, error: str, now: int | None = None) -> None:
+        now = now or int(time.time())
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO source_status (source, last_attempt, failures, error) "
+                "VALUES (?,?,1,?) ON CONFLICT (source) DO UPDATE SET "
+                "last_attempt=excluded.last_attempt, failures=failures+1, error=excluded.error",
+                (source, now, error[:500]),
+            )
+
+    def get_state(self, key: str) -> str | None:
+        row = self.conn.execute("SELECT value FROM state WHERE key=?", (key,)).fetchone()
+        return row["value"] if row else None
+
+    def set_state(self, key: str, value: str) -> None:
+        with self.conn:
+            self.conn.execute("INSERT OR REPLACE INTO state VALUES (?,?)", (key, value))
+
+    def rows(self, sql: str, params: Iterable[Any] = ()) -> list[sqlite3.Row]:
+        return self.conn.execute(sql, tuple(params)).fetchall()
+
+    def prune(self, retention_days: int, track_retention_days: int, now: int | None = None) -> None:
+        now = now or int(time.time())
+        with self.conn:
+            for table in ("events", "samples"):
+                self.conn.execute(
+                    f"DELETE FROM {table} WHERE ts < ?", (now - retention_days * 86400,)
+                )
+            for table in ("tracks", "cells"):
+                self.conn.execute(
+                    f"DELETE FROM {table} WHERE ts < ?", (now - track_retention_days * 86400,)
+                )

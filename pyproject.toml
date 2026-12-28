@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "chainhome"
+version = "0.1.0"
+description = "Self-hosted open-source early-warning radar for Europe, sharper the closer you get to home"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+dependencies = ["aiohttp>=3.11,<4"]
+
+[project.scripts]
+chainhome = "chainhome.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8", "h5py>=3.12"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/chainhome"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S"]
+ignore = ["S101", "S104", "S608"]

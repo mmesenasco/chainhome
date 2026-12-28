@@ -1,0 +1,109 @@
+{
+ "error": null,
+ "data": [
+  {
+   "location": "country/GE",
+   "start": 1797441780,
+   "duration": 1014120,
+   "uncertainty": null,
+   "method": "median",
+   "datasource": "merit-nt",
+   "status": 0,
+   "fraction": null,
+   "score": 1487376,
+   "location_name": "Georgia",
+   "overlaps_window": true
+  },
+  {
+   "location": "country/NG",
+   "start": 1797870900,
+   "duration": 585000,
+   "uncertainty": null,
+   "method": "median",
+   "datasource": "bgp",
+   "status": 0,
+   "fraction": null,
+   "score": 13179.663068697671,
+   "location_name": "Nigeria",
+   "overlaps_window": true
+  },
+  {
+   "location": "country/SM",
+   "start": 1797907500,
+   "duration": 548400,
+   "uncertainty": null,
+   "method": "median",
+   "datasource": "bgp",
+   "status": 0,
+   "fraction": null,
+   "score": 38311.37724550898,
+   "location_name": "San Marino",
+   "overlaps_window": true
+  },
+  {
+   "location": "country/DE",
+   "start": 1798294500,
+   "duration": 540,
+   "uncertainty": null,
+   "method": "median",
+   "datasource": "merit-nt",
+   "status": 0,
+   "fraction": null,
+   "score": 685.2546916890079,
+   "location_name": "Germany",
+   "overlaps_window": false
+  },
+  {
+   "location": "country/DE",
+   "start": 1798302360,
+   "duration": 780,
+   "uncertainty": null,
+   "method": "median",
+   "datasource": "merit-nt",
+   "status": 0,
+   "fraction": null,
+   "score": 1007.2386058981233,
+   "location_name": "Germany",
+   "overlaps_window": false
+  },
+  {
+   "location": "country/DE",
+   "start": 1798319340,
+   "duration": 900,
+   "uncertainty": null,
+   "method": "median",
+   "datasource": "merit-nt",
+   "status": 0,
+   "fraction": null,
+   "score": 1134.048257372654,
+   "location_name": "Germany",
+   "overlaps_window": false
+  },
+  {
+   "location": "country/DE",
+   "start": 1798322820,
+   "duration": 780,
+   "uncertainty": null,
+   "method": "median",
+   "datasource": "merit-nt",
+   "status": 0,
+   "fraction": null,
+   "score": 1024.6648793565685,
+   "location_name": "Germany",
+   "overlaps_window": false
+  },
+  {
+   "location": "country/DE",
+   "start": 1798324380,
+   "duration": 420,
+   "uncertainty": null,
+   "method": "median",
+   "datasource": "merit-nt",
+   "status": 0,
+   "fraction": null,
+   "score": 549.8659517426273,
+   "location_name": "Germany",
+   "overlaps_window": false
+  }
+ ]
+}
