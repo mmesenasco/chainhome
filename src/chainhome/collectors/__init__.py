@@ -7,6 +7,7 @@ from .dpc import DpcBulletin
 from .easa import Easa
 from .fires import Fires
 from .gdelt import Gdelt
+from .grid import Grid
 from .infrastructure import Infrastructure
 from .ingv import Ingv
 from .ioda import Ioda
@@ -24,7 +25,7 @@ from .weather import Air, Weather
 
 ALL = [
     AircraftList, ShipLists,
-    ArpaRadar, AdsbMilitary, AdsbArea, Gdelt, Ioda, NoaaScales, Ingv, DpcBulletin, Omirl,
+    ArpaRadar, AdsbMilitary, AdsbArea, Gdelt, Ioda, Grid, NoaaScales, Ingv, DpcBulletin, Omirl,
     ArpaRivers, EmiliaRivers, LombardyRivers, Weather, Air,
     Roads, RoadFlow, Rail, Trains, Strikes, Cameras, Webcams,
     Lightning, Clouds, Fires, Sirens, Easa,
