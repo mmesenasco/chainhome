@@ -1,4 +1,4 @@
-# Chainhome
+# <img src="docs/assets/favicon.svg" alt="" width="40" height="40" align="top"> Chainhome
 
 Self-hosted early-warning radar built on open sources: it watches Europe and gets sharper the
 closer an event is to home. Named after [Chain Home](https://en.wikipedia.org/wiki/Chain_Home),

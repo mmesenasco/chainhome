@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- Chain Home, the British early-warning radar network of 1940: two of its lattice towers above
+       the horizon, and their reflection in the ground below. -->
+  <g fill="none" stroke="#c7d2dc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 16h26M6 16L10 4L14 16L10 28ZM18 16L22 4L26 16L22 28Z"/>
+  </g>
+</svg>
