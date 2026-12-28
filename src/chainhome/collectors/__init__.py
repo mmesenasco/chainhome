@@ -17,11 +17,13 @@ from .openwaters import OpenWaters
 from .rivers import ArpaRivers, EmiliaRivers, LombardyRivers
 from .satellite import Clouds, Lightning
 from .sirens import Sirens
+from .traffic import RoadFlow, Roads
 from .weather import Air, Weather
 
 ALL = [
     AircraftList, ShipLists,
     ArpaRadar, AdsbMilitary, AdsbArea, Gdelt, Ioda, NoaaScales, Ingv, DpcBulletin, Omirl,
-    ArpaRivers, EmiliaRivers, LombardyRivers, Weather, Air, Lightning, Clouds, Fires, Sirens, Easa,
+    ArpaRivers, EmiliaRivers, LombardyRivers, Weather, Air, Roads, RoadFlow,
+    Lightning, Clouds, Fires, Sirens, Easa,
     Infrastructure, OpenWaters, MeshMonitor,
 ]
