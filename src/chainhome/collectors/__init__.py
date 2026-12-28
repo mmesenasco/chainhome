@@ -32,6 +32,7 @@ from .rail import Rail, Strikes, Trains
 from .rivers import ArpaRivers, EmiliaRivers, LombardyRivers
 from .satellite import Clouds, Lightning
 from .sirens import Sirens
+from .telecom import Telecom
 from .traffic import RoadFlow, Roads
 from .weather import Air, Weather
 
@@ -41,7 +42,7 @@ ALL = [
     ArpaRivers, EmiliaRivers, LombardyRivers, Weather, Air,
     Roads, RoadFlow, Rail, Trains, Strikes, Cameras, Webcams, LocalNews,
     HomeLine, Atlas, Networks, Exchanges, Services, Blocked, Cyber,
-    CloudflareRadar,
+    CloudflareRadar, Telecom,
     Emsc, Sigmet, Navarea, TravelAdvice,
     Lightning, Clouds, Fires, Sirens, Easa,
     Infrastructure, OpenWaters, MeshMonitor,
