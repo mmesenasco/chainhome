@@ -16,7 +16,7 @@ from chainhome.collectors.ioda import Ioda
 from chainhome.collectors.meshmonitor import MeshMonitor
 from chainhome.collectors.noaa import NoaaScales
 from chainhome.collectors.omirl import Omirl
-from chainhome.collectors.openwaters import OpenWaters, loitering
+from chainhome.collectors.openwaters import OpenWaters
 
 NOW = int(datetime(2026, 12, 28, 11, 1, tzinfo=UTC).timestamp())
 
@@ -195,17 +195,9 @@ def test_openwaters(config, db):
     template["properties"] |= {"mmsi": 1, "type": 35, "position_at": "2026-12-28T10:59:00Z"}
     old = json.loads(json.dumps(template))
     old["properties"] |= {"mmsi": 2, "position_at": "2026-12-27T10:59:00Z"}
-    batch = OpenWaters(config, db, None).build({"a": {"features": [template, old]}}, NOW)
+    batch = OpenWaters(config, db, None).build({"a": {"features": [template, old]}}, NOW)[0]
     assert [t.entity for t in batch.tracks] == ["1"]
     assert {s.series: s.value for s in batch.samples}["vessels/a"] == 1
-
-
-def test_loitering_ignores_moored_and_small_ships():
-    ship = {"nav_status": 0, "length": 200, "sog": 1.5}
-    assert loitering(ship)
-    assert not loitering(ship | {"nav_status": 5})
-    assert not loitering(ship | {"length": 20})
-    assert not loitering(ship | {"sog": 14})
 
 
 def test_meshmonitor_is_off_without_a_token_and_private(config, db):

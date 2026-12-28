@@ -30,6 +30,13 @@ CREATE TABLE IF NOT EXISTS cells (
   source TEXT NOT NULL, ts INTEGER NOT NULL, cell TEXT NOT NULL,
   total INTEGER NOT NULL, degraded INTEGER NOT NULL, rated INTEGER NOT NULL,
   PRIMARY KEY (source, ts, cell)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS snapshot (
+  source TEXT NOT NULL, entity TEXT NOT NULL, ts INTEGER NOT NULL,
+  lat REAL NOT NULL, lon REAL NOT NULL, data TEXT NOT NULL,
+  PRIMARY KEY (source, entity)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS reference (
+  source TEXT NOT NULL, key TEXT NOT NULL, data TEXT NOT NULL,
+  PRIMARY KEY (source, key)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS places (
   source TEXT NOT NULL, series TEXT NOT NULL, name TEXT NOT NULL,
   lat REAL NOT NULL, lon REAL NOT NULL, PRIMARY KEY (source, series)) WITHOUT ROWID;
@@ -96,6 +103,8 @@ class Batch:
     tracks: list[Track] = field(default_factory=list)
     cells: list[Cell] = field(default_factory=list)
     places: list[Place] = field(default_factory=list)
+    snapshot: list[Track] | None = None  # everything seen now; replaces the previous one
+    reference: dict[str, Any] | None = None  # a list to look things up in; replaced as a whole
     data_ts: int | None = None  # time of the newest data, by the provider's clock
     note: str = ""
 
@@ -147,6 +156,20 @@ class Database:
                 "INSERT OR REPLACE INTO places VALUES (?,?,?,?,?)",
                 [(source, p.series, p.name, p.lat, p.lon) for p in batch.places],
             )
+            if batch.snapshot is not None:
+                self.conn.execute("DELETE FROM snapshot WHERE source=?", (source,))
+                self.conn.executemany(
+                    "INSERT OR REPLACE INTO snapshot VALUES (?,?,?,?,?,?)",
+                    [(source, t.entity, t.ts, t.lat, t.lon,
+                      json.dumps(t.data, ensure_ascii=False)) for t in batch.snapshot],
+                )
+            if batch.reference is not None:
+                self.conn.execute("DELETE FROM reference WHERE source=?", (source,))
+                self.conn.executemany(
+                    "INSERT INTO reference VALUES (?,?,?)",
+                    [(source, k, json.dumps(v, ensure_ascii=False))
+                     for k, v in batch.reference.items()],
+                )
             self.conn.execute(
                 "INSERT INTO source_status VALUES (?,?,?,?,0,NULL,?) "
                 "ON CONFLICT (source) DO UPDATE SET last_attempt=excluded.last_attempt, "
@@ -172,6 +195,12 @@ class Database:
     def set_state(self, key: str, value: str) -> None:
         with self.conn:
             self.conn.execute("INSERT OR REPLACE INTO state VALUES (?,?)", (key, value))
+
+    def lookup(self, source: str, key: str) -> Any:
+        """An entry of a reference list, or None."""
+        row = self.conn.execute(
+            "SELECT data FROM reference WHERE source=? AND key=?", (source, key)).fetchone()
+        return json.loads(row["data"]) if row else None
 
     def rows(self, sql: str, params: Iterable[Any] = ()) -> list[sqlite3.Row]:
         return self.conn.execute(sql, tuple(params)).fetchall()

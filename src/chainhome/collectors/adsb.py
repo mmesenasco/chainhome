@@ -14,6 +14,7 @@ quality, which jamming can cause but so can a faulty transponder.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from ..collector import Collector
@@ -25,17 +26,54 @@ EMERGENCY = {"7500": "hijacking", "7600": "radio failure", "7700": "general emer
 
 # ICAO type designators that point to one military role. Business jets (GLF5, CL60, GLEX, B350) are
 # left out on purpose: as "military" aircraft they are far more often government transport than
-# early-warning or reconnaissance versions.
+# early-warning or reconnaissance versions. The aircraft list tells them apart one by one.
 ROLES: dict[str, set[str]] = {
     "tanker": {"K35R", "K35E", "KC2", "A332", "KC46", "B762"},
     "awacs": {"E3TF", "E3CF", "E737", "E2", "SB20"},
     "recon": {"R135", "P8", "P3", "ATLA", "Q4", "Q9", "U2"},
+    "combat": {"EUFI", "TOR", "F16", "F15", "F18S", "F18H", "F18", "F35", "F22", "RFAL", "MIR2",
+               "GRIP", "A10", "AMX", "B52", "B1", "B2"},
+    "trainer": {"M346", "M339", "M345", "HAWK", "T38", "TEX2", "PC21", "PC7", "PC9", "AJET",
+                "SF26", "TUCA", "G12T", "G120", "L39"},
     "transport": {"C17", "C5M", "A400", "C130", "C30J", "C295", "C27J", "A124", "IL76"},
+    "government": set(), "police": set(), "rescue": set(),
 }
+# The same roles from the words of plane-alert-db, most telling first.
+CATEGORY_ROLES = {
+    "Police Forces": "police", "UK National Police Air Service": "police", "Coastguard": "police",
+    "Flying Doctors": "rescue", "Aerial Firefighter": "rescue", "Fire Fighting": "rescue",
+    "Governments": "government", "Head of State": "government", "Royal Aircraft": "government",
+    "Dictator Alert": "government",
+}
+WORDS = (
+    ("awacs", ("awacs", "aew", "caew", "airborne early warning", "hawkeye")),
+    ("tanker", ("air2air", "refuel", "tanker", "mrtt")),
+    ("rescue", ("air ambo", "medical evac", "search and rescue", "wildfire")),
+    ("recon", ("spyplane", "isr", "sigint", "surveillance", "maritime patrol", "artemis",
+               "anti submarine", "asw", "eye in the sky")),
+    ("combat", ("fighter", "bomber", "attack jet", "gunship", "warthog", "multi role")),
+    ("trainer", ("training wheels", "trainer", "l-plate")),
+    ("transport", ("cargo", "airlift", "transport", "heavy lift")),
+)
+# Radio names of Italian state aircraft that are often missing from the list.
+CALLSIGNS = {"DRAGO": "rescue", "VOLPE": "police"}  # fire brigade, Guardia di Finanza
+HELICOPTERS = {"A109", "A139", "A169", "A189", "AS32", "AS3B", "AS50", "AS65", "B06", "B212",
+               "B412", "EC35", "EC45", "EH10", "GAZL", "H47", "H53", "H53S", "H60", "H64", "LYNX",
+               "NH90", "PUMA", "TIGR", "UH1", "UH1Y", "V22"}
 
 
-def role(aircraft_type: str) -> str:
-    """A hint from the type alone: some types serve more than one role."""
+def role(aircraft_type: str, known: dict[str, Any] | None = None) -> str:
+    """What an aircraft is for: from the list if it is there, else a hint from the type."""
+    if known:
+        words = " ".join([known["model"], *known["tags"]]).lower()
+        for name, clues in WORDS[:2]:
+            if any(re.search(rf"\b{re.escape(c)}", words) for c in clues):
+                return name
+        if known["category"] in CATEGORY_ROLES:
+            return CATEGORY_ROLES[known["category"]]
+        for name, clues in WORDS[2:]:
+            if any(re.search(rf"\b{re.escape(c)}", words) for c in clues):
+                return name
     return next((r for r, types in ROLES.items() if aircraft_type in types), "other")
 
 
@@ -95,13 +133,23 @@ class AdsbMilitary(Collector):
         for ac in aircraft:
             if not has_position(ac) or not inside(self.config.theatre, ac["lat"], ac["lon"]):
                 continue
-            kind = role(ac.get("t", ""))
+            known = self.db.lookup("aircraft_list", ac["hex"].lstrip("~"))
+            kind = role(ac.get("t", ""), known)
+            if kind == "other":
+                name = (ac.get("flight") or "").rstrip("0123456789 ")
+                kind = CALLSIGNS.get(name, kind)
             counts[kind] += 1
+            data = {
+                "flight": (ac.get("flight") or "").strip(), "reg": ac.get("r"), "type": ac.get("t"),
+                "role": kind, "alt": ac.get("alt_baro"), "gs": ac.get("gs"),
+                "track": ac.get("track"), "squawk": ac.get("squawk"), "climb": ac.get("baro_rate"),
+                "model": None if known else ac.get("desc"),
+                "owner": None if known else ac.get("ownOp"),
+                "heli": ac.get("category") == "A7" or ac.get("t") in HELICOPTERS or None,
+            }
             batch.tracks.append(Track(
                 entity=ac["hex"], ts=now, lat=ac["lat"], lon=ac["lon"],
-                data={"flight": (ac.get("flight") or "").strip(), "reg": ac.get("r"),
-                      "type": ac.get("t"), "role": kind, "alt": ac.get("alt_baro"),
-                      "gs": ac.get("gs"), "track": ac.get("track")},
+                data={k: v for k, v in data.items() if v not in (None, "")},
             ))
             if event := emergency(ac, now):
                 batch.events.append(event)

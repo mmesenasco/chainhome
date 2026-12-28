@@ -8,10 +8,16 @@ const LIVE = 30 * 60; // a position older than this is a trail, not a present ai
 const WINDOWS = { "1 h": 1, "6 h": 6, "24 h": 24, "7 d": 168 };
 const RINGS = [50, 150, 300]; // km
 const SEVERITY = ["#98a1ab", "#f5d547", "#f2863a", "#ff5c5c", "#ff5c5c"];
-const ROLES = { recon: "#4cc9ba", awacs: "#4cc9ba", tanker: "#b79cff", transport: "#d5dade", other: "#8f99a4" };
-const ROLE_NAMES = { recon: "reconnaissance or patrol", awacs: "early warning", tanker: "tanker or transport",
-  transport: "transport", other: "other" };
-const MESH = "#7fd1ff", RIVER = "#5aa9e6", SHIP = "#5b9dff", LOITER = "#f0b232";
+const ROLES = { recon: "#4cc9ba", awacs: "#4cc9ba", tanker: "#b79cff", combat: "#ff9fb2", government: "#dcc078",
+  police: "#7ab8ff", rescue: "#7ab8ff", transport: "#d5dade", trainer: "#8f99a4", other: "#8f99a4" };
+const ROLE_NAMES = { recon: "reconnaissance or patrol", awacs: "airborne early warning", tanker: "tanker", combat: "combat",
+  government: "government or head of state", police: "police or coast guard", rescue: "rescue or firefighting",
+  transport: "transport", trainer: "training", other: "not known" };
+const SHIPS = { // why a ship is shown: colour, name, explanation
+  listed: ["#ff6fae", "On a sanctions or shadow fleet list"], military: ["#5b9dff", "Military"],
+  authority: ["#7fd6ff", "Coast guard or rescue"], works: ["#c9a26b", "Dredging or underwater works"],
+  slow: ["#f0b232", "Barely moving, away from ports"], traffic: ["#77828d", "Other traffic"] };
+const MESH = "#7fd1ff", RIVER = "#5aa9e6";
 
 // ---- layers the reader can switch ----
 const shape = (inner) => `<svg viewBox="0 0 16 16" aria-hidden="true">${inner}</svg>`;
@@ -21,15 +27,18 @@ const ring = (c) => shape(`<circle cx="8" cy="8" r="5" fill="none" stroke="${c}"
 const ship = (c) => shape(`<path fill="${c}" d="M8 1.5c2 2 2.7 4 2.7 6.5v5.5H5.3V8c0-2.5.7-4.5 2.7-6.5z"/>`);
 const square = (c) => shape(`<rect x="3" y="3" width="10" height="10" fill="${c}"/>`);
 const LAYERS = [
-  { id: "radar", label: "Weather radar", on: true, icon: square("#348ecf"), map: ["radar", "radar-reach"] },
+  { id: "radar", label: "Weather radar", on: true, icon: square("#348ecf"), map: ["radar", "radar-reach", "blind"] },
   { id: "aircraft", label: "Military aircraft", on: true, icon: plane("#d5dade"), map: ["trails", "aircraft"],
-    legend: [["surveillance", "#4cc9ba"], ["tanker", "#b79cff"], ["transport", "#d5dade"], ["other", "#8f99a4"]] },
-  { id: "ships", label: "Military and loitering ships", on: true, icon: ship("#d5dade"), map: ["ships"],
-    legend: [["military", SHIP], ["loitering", LOITER]] },
+    legend: [["surveillance", "#4cc9ba"], ["tanker", "#b79cff"], ["combat", "#ff9fb2"], ["transport", "#d5dade"],
+      ["government", "#dcc078"], ["police, rescue", "#7ab8ff"], ["other", "#8f99a4"]] },
+  { id: "ships", label: "Ships of interest", on: true, icon: ship("#d5dade"), map: ["ships"],
+    legend: [["listed", SHIPS.listed[0]], ["military", SHIPS.military[0]], ["coast guard, rescue", SHIPS.authority[0]],
+      ["underwater works", SHIPS.works[0]], ["drifting", SHIPS.slow[0]]] },
+  { id: "traffic", label: "Other ships", on: true, icon: dot(SHIPS.traffic[0], 3), map: ["traffic"] },
   { id: "gnss", label: "Poor GNSS quality", on: true, icon: square("#b0444a"), map: ["gnss"] },
   { id: "quake", label: "Earthquakes", on: true, icon: dot("#98a1ab"), kind: (k) => !OTHER_KINDS.has(k) },
   { id: "alert", label: "Civil Protection alerts", on: true, icon: dot(SEVERITY[1]), kind: (k) => k === "weather_alert" },
-  { id: "outage", label: "Internet outages", on: true, icon: square("#98a1ab"), kind: (k) => k === "internet_outage" },
+  { id: "outage", label: "Internet outages, by country", on: true, icon: square("#98a1ab"), map: ["outages"], kind: (k) => k === "internet_outage" },
   { id: "emergency", label: "Aircraft emergencies", on: true, icon: ring(SEVERITY[2]), kind: (k) => k === "aircraft_emergency" },
   { id: "space", label: "Space weather", on: true, icon: ring(SEVERITY[1]), kind: (k) => k === "space_weather" },
   { id: "news", label: "Violence in the news, unverified", on: false, icon: dot("#7c6a6a", 3), kind: (k) => k === "news_violence" },
@@ -46,12 +55,13 @@ const state = {
   off: new Set(Array.isArray(saved.off) ? saved.off : LAYERS.filter((l) => !l.on).map((l) => l.id)),
   serious: saved.serious === true,
   closed: saved.closed ?? innerWidth <= 700,
+  tab: saved.tab === "events" ? "events" : "layers",
   events: [],
 };
 const save = () => {
   try {
     localStorage.setItem("chainhome", JSON.stringify({
-      hours: state.hours, off: [...state.off], serious: state.serious, closed: state.closed }));
+      hours: state.hours, off: [...state.off], serious: state.serious, closed: state.closed, tab: state.tab }));
   } catch { /* private window: choices last until the page closes */ }
 };
 
@@ -98,60 +108,137 @@ function icon(color, path) {
   return c.getImageData(0, 0, size, size);
 }
 const PLANE = "M8 1.5l1.2 4.7L14.5 9.8v1.3L9.3 9.6l-.4 2.7 1.6 1.1v1L8 13.8l-2.5.6v-1l1.6-1.1-.4-2.7L1.5 11.1V9.8l5.3-3.6z";
+const ROTOR = "M7.1 2h1.8v4.2l3.7-2.1.9 1.5-3.7 2.2 3.7 2.2-.9 1.5-3.7-2.1V14H7.1V9.4l-3.7 2.1-.9-1.5 3.7-2.2-3.7-2.2.9-1.5 3.7 2.1z";
 const HULL = "M8 1.5c2 2 2.7 4 2.7 6.5v5.5H5.3V8c0-2.5.7-4.5 2.7-6.5z";
 
 // ---- popups: every text comes from outside, so only text nodes are used ----
-let popup;
-function show(at, title, rows, note, link) {
+let popup, opened = 0;
+const link = ([text, href]) => el("a", { href, textContent: text, target: "_blank", rel: "noopener noreferrer" });
+function card({ title, tag, rows = [], notes = [], links = [], photo }) {
   const box = el("div", {}, el("strong", { textContent: title }));
+  if (tag) { const t = el("span", { className: "tag", textContent: tag[1] }); t.style.background = tag[0]; box.append(t); }
+  if (photo) {
+    box.append(el("img", { src: photo.src, alt: "", referrerPolicy: "no-referrer", onload: reveal }));
+    box.append(el("p", {}, link([`© ${photo.by}, planespotters.net`, photo.link])));
+  }
   const list = el("dl");
   for (const [k, v] of rows) {
-    if (v === null || v === undefined || v === "") continue;
-    list.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
+    if (v !== null && v !== undefined && v !== "") list.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
   }
-  box.append(list);
-  if (note) box.append(el("p", { textContent: note }));
-  if (link && /^https?:\/\//.test(link[1])) {
-    box.append(el("p", {}, el("a", { href: link[1], textContent: link[0], target: "_blank", rel: "noopener noreferrer" })));
-  }
-  popup?.remove();
-  popup = new maplibregl.Popup({ maxWidth: "320px" }).setLngLat(at).setDOMContent(box).addTo(map);
+  if (list.children.length) box.append(list);
+  for (const note of notes) if (note) box.append(el("p", { textContent: note }));
+  const safe = links.filter((l) => l && /^https?:\/\//.test(l[1]));
+  if (safe.length) box.append(el("p", { className: "links" }, ...safe.map(link)));
+  return box;
 }
-const nested = (v) => (typeof v === "string" ? JSON.parse(v) : v); // MapLibre flattens objects to text
+function show(at, content) {
+  popup?.remove();
+  opened++;
+  const mine = popup = new maplibregl.Popup({ maxWidth: "330px" }).setLngLat(at).setDOMContent(card(content)).addTo(map);
+  if (!map.isMoving()) requestAnimationFrame(reveal);
+  mine.on("close", () => { if (popup === mine) { opened++; map.getSource("path").setData(EMPTY); } });
+}
+// Move the map just enough to show the whole card, clear of the panel and of the radar bar.
+function reveal() {
+  const box = popup?.getElement()?.getBoundingClientRect();
+  if (!box) return;
+  const bar = $("radar-bar"), wide = innerWidth > 700, gap = 10;
+  const area = { left: (wide && !state.closed ? 330 : 0) + gap, right: innerWidth - gap, top: 48 + gap,
+    bottom: (bar.hidden ? innerHeight : bar.getBoundingClientRect().top) - gap };
+  const shift = (low, high, from, to) => (low < from ? low - from : high > to ? Math.min(high - to, low - from) : 0);
+  const x = shift(box.left, box.right, area.left, area.right), y = shift(box.top, box.bottom, area.top, area.bottom);
+  if (Math.abs(x) + Math.abs(y) > 1) map.panBy([x, y], { duration: 250 });
+}
+// Details that are fetched only when somebody asks. The first card stays if they do not come.
+async function complete(path, fill) {
+  const turn = opened;
+  try {
+    const content = fill(await get(path));
+    if (turn !== opened) return;
+    popup.setDOMContent(card(content));
+    requestAnimationFrame(reveal);
+  } catch (error) { console.warn(error); }
+}
+const country = (code) => { try { return code ? new Intl.DisplayNames(["en"], { type: "region" }).of(code) : ""; } catch { return code; } };
+const nested = (v) => (typeof v === "string" ? JSON.parse(v) : v); // MapLibre turns objects into text
+const upper = (text) => (text ? text[0].toUpperCase() + text.slice(1) : text);
+function aircraftCard(p, more = {}) {
+  const k = more.known, climb = Number(p.climb) || 0;
+  return {
+    title: p.flight || p.reg || p.entity, photo: more.photo, tag: [ROLES[p.role] || ROLES.other, upper(ROLE_NAMES[p.role] || p.role)],
+    rows: [["Operator", k?.operator || p.owner], ["Aircraft", k?.model || p.model || p.type], ["Registration", p.reg],
+      ["Altitude", typeof p.alt === "number" ? `${(Math.round(p.alt * 0.3048 / 10) * 10).toLocaleString()} m${
+        climb > 300 ? ", climbing" : climb < -300 ? ", descending" : ""}` : p.alt === "ground" ? "on the ground" : p.alt],
+      ["Speed", p.gs ? `${Math.round(p.gs * 1.852)} km/h` : null], ["Squawk", p.squawk], ["Seen", ago(p.ts)]],
+    notes: [k || !more.loaded ? "" : "Not in the list of known aircraft: the role is a guess from the type."],
+    links: [["Follow on adsb.lol", `https://adsb.lol/?icao=${encodeURIComponent(p.entity)}`],
+      ["Photos", `https://www.planespotters.net/hex/${encodeURIComponent(p.entity.toUpperCase())}`],
+      k?.link ? ["About it", k.link] : null],
+  };
+}
+function shipCard(p) {
+  const [color, label] = SHIPS[p.why], l = p.listing;
+  const bound = p.port ? `${p.port.name}, ${country(p.port.country)}` : null;
+  return {
+    title: p.name || `MMSI ${p.entity}`, tag: [color, label],
+    rows: [["Status", l?.status.filter((x) => x !== "detained" && (x !== "of interest" || l.status.length === 1)).map(upper).join(", ")], ["Listed by", l?.lists.join(", ")],
+      ["Also named", l?.names.filter((n) => !n.includes("(") && n.toUpperCase() !== (p.name || "").toUpperCase()).slice(0, 3).join(", ")],
+      ["Type", upper(p.type_name)], ["Flag", country(p.flag)],
+      ["Going to", bound || p.destination], ["Typed as", bound ? p.destination : null], ["Arrival", p.eta ? `${p.eta} UTC, as declared` : null],
+      ["Now", [upper(p.status), p.sog != null ? `${p.sog} kn` : ""].filter(Boolean).join(", ")],
+      ["Slow since", p.slow_since ? ago(p.slow_since) : null],
+      ["Size", p.length ? `${p.length}${p.beam ? ` × ${p.beam}` : ""} m` : null], ["Draught", p.draught ? `${p.draught} m` : null],
+      ["IMO", p.imo], ["Seen", ago(p.ts)]],
+    notes: [l?.status.includes("detained") ? "Held by port inspectors in the past." : "",
+      p.why === "listed" ? "Matched by IMO number, which a ship can declare falsely." : ""],
+    links: [["MarineTraffic", `https://www.marinetraffic.com/en/ais/details/ships/mmsi:${p.entity}`],
+      p.imo ? ["VesselFinder", `https://www.vesselfinder.com/vessels/details/${p.imo}`] : null, l ? ["OpenSanctions", l.url] : null],
+  };
+}
 const describe = {
-  aircraft: (p) => [p.flight || p.reg || p.entity,
-    [["Role", ROLE_NAMES[p.role]], ["Type", p.type], ["Registration", p.reg],
-      ["Altitude", typeof p.alt === "number" ? `${Math.round(p.alt * 0.3048 / 10) * 10} m` : p.alt],
-      ["Speed", p.gs ? `${Math.round(p.gs * 1.852)} km/h` : null], ["Seen", ago(p.ts)]],
-    "The role is a guess from the aircraft type.", ["Open in adsb.lol", `https://adsb.lol/?icao=${encodeURIComponent(p.entity)}`]],
-  ships: (p) => [p.name || `MMSI ${p.entity}`,
-    [["Why", p.why === "military" ? "military vessel" : "large ship, under way but barely moving"], ["Flag", p.flag],
-      ["Length", p.length ? `${p.length} m` : null], ["Speed", p.sog != null ? `${p.sog} kn` : null], ["Seen", ago(p.ts)]]],
-  gnss: (p) => ["Poor GNSS quality",
-    [["Aircraft affected", `${p.degraded} of ${p.rated} readings`]], "Can be jamming, but also a faulty transponder."],
-  rivers: (p) => [p.name, [["Level", `${p.value.toFixed(2)} m`],
-    ["Last hour", p.change_1h == null ? null : `${p.change_1h > 0 ? "+" : ""}${p.change_1h.toFixed(2)} m`], ["Read", ago(p.ts)]]],
-  mesh: (p) => [p.name || p.entity, [["Heard", ago(p.ts)], ["Battery", p.battery != null ? `${p.battery}%` : null],
-    ["SNR", p.snr], ["Hops", p.hops]]],
+  gnss: (p) => ({ title: "Poor GNSS quality", rows: [["Aircraft affected", `${p.degraded} of ${p.rated} readings`]],
+    notes: ["Can be jamming, but also a faulty transponder."] }),
+  rivers: (p) => ({ title: p.name, rows: [["Level", `${p.value.toFixed(2)} m`],
+    ["Last hour", p.change_1h == null ? null : `${p.change_1h > 0 ? "+" : ""}${p.change_1h.toFixed(2)} m`], ["Read", ago(p.ts)]] }),
+  mesh: (p) => ({ title: p.name || p.entity, rows: [["Heard", ago(p.ts)], ["Battery", p.battery != null ? `${p.battery}%` : null],
+    ["SNR", p.snr], ["Hops", p.hops]] }),
   events: (p) => {
-    const rows = [["When", time(p.ts)], ["Severity", p.severity]];
-    let note, link;
+    const rows = [["When", time(p.ts)], ["Severity", p.severity]], notes = [], links = [];
     if (p.kind === "weather_alert") {
       const words = ["none", "yellow", "orange", "red"], risks = nested(p.risks) || {};
-      rows.push(["Valid", p.valid], ...Object.entries(risks).map(([k, v]) => [k[0].toUpperCase() + k.slice(1), words[v]]));
+      rows.push(["Valid", p.valid], ...Object.entries(risks).map(([k, v]) => [upper(k), words[v]]));
     } else if (p.kind === "internet_outage") {
       rows.push(["Seen by", p.datasource], ["Duration", `${Math.round(p.duration / 60)} min`], ["Still on", p.ongoing ? "yes" : "no"]);
-      note = "For the whole country: the marker is not the place of the outage.";
+      notes.push("For the whole country: where exactly is not known.");
     } else if (p.kind === "news_violence") {
       rows.push(["Country", p.country], ["Mentions", p.mentions]);
-      note = "Classified by a machine from news articles, often wrong.";
-      link = ["Read the article", p.url];
+      notes.push("Classified by a machine from news articles, often wrong.");
+      links.push(["Read the article", p.url]);
     } else if (p.magnitude != null) {
       rows.push(["Depth", `${p.depth_km} km`], ["From home", `${p.km} km`]);
     }
-    return [p.title, rows, note, link];
+    return { title: p.title, rows, notes, links };
+  },
+  countries: (p) => {
+    const all = outages(p.code);
+    return { title: p.name, tag: all.some((e) => e.ongoing) ? [SEVERITY[2], "Internet outage now"] : ["#98a1ab", "Internet outage, over"],
+      rows: all.slice(0, 6).map((e) => [time(e.ts), `${Math.round(e.duration / 60)} min, ${e.datasource}`]),
+      notes: [all.length > 6 ? `And ${all.length - 6} more in this time window.` : "", "For the whole country: where exactly is not known."] };
   },
 };
+const outages = (code) => state.events.map((f) => f.properties).filter((p) => p.kind === "internet_outage" && p.country === code);
+function openFeature(layer, p, at) {
+  if (layer === "aircraft") {
+    show(at, aircraftCard(p));
+    complete(`/api/aircraft/${p.entity.replace("~", "")}`, (more) => aircraftCard(p, { ...more, loaded: true }));
+  } else if (layer === "ships" || layer === "traffic") {
+    show(at, { title: p.name || `MMSI ${p.entity}`, tag: SHIPS[p.why], rows: [["Seen", ago(p.ts)]] });
+    complete(`/api/ships/${p.entity}`, (more) => {
+      if (more.path?.length > 1) map.getSource("path").setData({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: more.path } });
+      return shipCard(more);
+    });
+  } else show(at, describe[layer](p));
+}
 
 // ---- start ----
 const config = await get("/api/config");
@@ -172,9 +259,9 @@ const bySeverity = ["match", ["get", "severity"], 1, SEVERITY[1], 2, SEVERITY[2]
 
 function addLayers() {
   for (const [role, color] of Object.entries(ROLES)) map.addImage(`plane-${role}`, icon(color, PLANE), { pixelRatio: 2 });
-  map.addImage("ship-military", icon(SHIP, HULL), { pixelRatio: 2 });
-  map.addImage("ship-loitering", icon(LOITER, HULL), { pixelRatio: 2 });
-  for (const id of ["gnss", "trails", "events", "rivers", "mesh", "ships", "aircraft"]) {
+  for (const [role, color] of Object.entries(ROLES)) map.addImage(`heli-${role}`, icon(color, ROTOR), { pixelRatio: 2 });
+  for (const [why, [color]] of Object.entries(SHIPS)) map.addImage(`ship-${why}`, icon(color, HULL), { pixelRatio: 2 });
+  for (const id of ["gnss", "trails", "path", "events", "rivers", "mesh", "traffic", "ships", "aircraft", "blind"]) {
     map.addSource(id, { type: "geojson", data: EMPTY });
   }
   map.addSource("rings", { type: "geojson", data: fc([
@@ -210,29 +297,36 @@ function addLayers() {
   add({ id: "mesh", type: "circle", source: "mesh", minzoom: 6,
     paint: { "circle-radius": 3.5, "circle-color": MESH, "circle-stroke-color": "#101316", "circle-stroke-width": 1 } });
   const size = ["interpolate", ["linear"], ["zoom"], 4, ["+", 3, ["*", 1.5, ["get", "severity"]]], 10, ["+", 6, ["*", 2, ["get", "severity"]]]];
-  add({ id: "events", type: "circle", source: "events", filter: ["!=", ["get", "kind"], "internet_outage"],
-    layout: { "circle-sort-key": ["get", "severity"] },
+  add({ id: "events", type: "circle", source: "events", layout: { "circle-sort-key": ["get", "severity"] },
     paint: { "circle-radius": size, "circle-color": bySeverity,
       "circle-opacity": ["match", ["get", "kind"], "news_violence", 0.35, "aircraft_emergency", 0.15, 0.6],
       "circle-stroke-color": bySeverity, "circle-stroke-width": 1.2 } });
-  add({ id: "outages", type: "symbol", source: "events", filter: ["==", ["get", "kind"], "internet_outage"],
-    layout: { ...text(13), "text-field": "■", "text-size": 16, "text-allow-overlap": true, "symbol-sort-key": ["get", "severity"] },
-    paint: { "text-color": bySeverity, ...halo } });
+  add({ id: "outages", type: "fill", source: "borders", filter: ["in", ["get", "code"], ["literal", []]],
+    paint: { "fill-color": SEVERITY[1], "fill-opacity": 0.1 } }, "water");
+  add({ id: "blind", type: "fill", source: "blind", minzoom: 5.5,
+    paint: { "fill-color": "#000", "fill-opacity": 0.28, "fill-antialias": false } }, "borders");
+  add({ id: "path", type: "line", source: "path", paint: { "line-color": "#e6e8eb", "line-width": 2, "line-opacity": 0.8 } });
+  add({ id: "traffic", type: "circle", source: "traffic", minzoom: 4.5,
+    paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 1.2, 9, 3.5], "circle-color": SHIPS.traffic[0],
+      "circle-opacity": ["case", ["get", "still"], 0.45, 0.9] } });
   add({ id: "ships", type: "symbol", source: "ships", layout: { "icon-image": ["concat", "ship-", ["get", "why"]],
     "icon-rotate": ["coalesce", ["get", "cog"], 0], "icon-rotation-alignment": "map", "icon-allow-overlap": true,
+    "symbol-sort-key": ["match", ["get", "why"], "listed", 3, "military", 2, 1],
     "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.6, 9, 1] } });
-  add({ id: "aircraft", type: "symbol", source: "aircraft", layout: { "icon-image": ["concat", "plane-", ["get", "role"]],
+  add({ id: "aircraft", type: "symbol", source: "aircraft", layout: { "icon-image": ["concat", ["case", ["has", "heli"], "heli-", "plane-"], ["get", "role"]],
     "icon-rotate": ["coalesce", ["get", "track"], 0], "icon-rotation-alignment": "map", "icon-allow-overlap": true,
     "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 9, 1.2] } });
   add({ id: "aircraft-labels", type: "symbol", source: "aircraft", minzoom: 6, layout: { ...text(11),
     "text-field": ["coalesce", ["get", "flight"], ""], "text-offset": [0, 1.4] }, paint: { "text-color": "#d5dade", ...halo } });
 
-  const clickable = ["aircraft", "ships", "events", "outages", "mesh", "rivers", "gnss"];
+  const clickable = ["aircraft", "ships", "events", "mesh", "rivers", "traffic", "gnss", "outages"]; // first found wins
   map.on("click", (e) => {
-    const [f] = map.queryRenderedFeatures(e.point, { layers: clickable });
+    const near = [[e.point.x - 4, e.point.y - 4], [e.point.x + 4, e.point.y + 4]]; // small marks, big fingers
+    const found = map.queryRenderedFeatures(near, { layers: clickable });
+    const f = clickable.map((id) => found.find((x) => x.layer.id === id)).find(Boolean);
     if (!f) return;
     const at = f.geometry.type === "Point" ? f.geometry.coordinates : e.lngLat;
-    show(at, ...describe[f.source](f.properties));
+    openFeature(f.layer.id === "outages" ? "countries" : f.source, f.properties, at);
   });
   map.on("mousemove", (e) => {
     map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: clickable }).length ? "pointer" : "";
@@ -248,7 +342,12 @@ function applyLayers() {
     }
   }
   const visible = state.events.filter((f) => !state.off.has(layerOf(f.properties.kind)));
-  map.getSource("events").setData(fc(visible.filter((f) => f.geometry)));
+  map.getSource("events").setData(fc(visible.filter((f) => f.geometry && f.properties.kind !== "internet_outage")));
+  const ongoing = new Set(), past = new Set(); // countries with an outage: strong while it lasts, faint afterwards
+  for (const { properties: p } of state.events) if (p.kind === "internet_outage" && p.severity) (p.ongoing ? ongoing : past).add(p.country);
+  map.setFilter("outages", ["in", ["get", "code"], ["literal", [...ongoing, ...past]]]);
+  map.setPaintProperty("outages", "fill-opacity", ["case", ["in", ["get", "code"], ["literal", [...ongoing]]], 0.4, 0.12]);
+  map.setPaintProperty("outages", "fill-color", ["case", ["in", ["get", "code"], ["literal", [...ongoing]]], SEVERITY[2], SEVERITY[1]]);
   drawFeed(visible);
 }
 
@@ -271,16 +370,30 @@ function drawFeed(events) {
       if (!at) return;
       if (innerWidth <= 700) setPanel(true);
       map.flyTo({ center: at, zoom: Math.max(map.getZoom(), p.kind === "internet_outage" ? 4.5 : 7), duration: 900 });
-      show(at, ...describe.events(p));
+      show(at, describe.events(p));
     };
     return el("li", {}, button);
   });
+  $("event-count").textContent = groups.size || "";
   $("feed").replaceChildren(...(items.length ? items
     : [el("li", { className: "empty", textContent: "No events in this time window." })]));
 }
 
 function drawCounts() {
   for (const layer of LAYERS) $(`count-${layer.id}`).textContent = counts[layer.id] ?? "";
+}
+// "0" must mean "looked and found nothing", never "has not looked yet".
+const SOURCES = { radar: "arpa_radar", aircraft: "adsb_military", ships: "openwaters_ais", traffic: "openwaters_ais", gnss: "adsb_area",
+  quake: "ingv", alert: "dpc_bulletin", outage: "ioda", space: "noaa_scales", news: "gdelt", rivers: "omirl", mesh: "meshmonitor", emergency: "adsb_area" };
+function drawStates(sources) {
+  const by = Object.fromEntries(sources.map((s) => [s.source, s]));
+  for (const layer of LAYERS) {
+    const s = by[SOURCES[layer.id]], count = $(`count-${layer.id}`);
+    $(`layer-${layer.id}`).hidden = !s; // the source is switched off
+    if (s?.state === "starting") { count.textContent = "waiting"; count.title = "Not asked yet"; }
+    else if (s?.state === "blind") { count.textContent = "no answer"; count.title = s.error || ""; }
+    else count.title = s?.last_ok ? `Asked ${ago(s.last_ok)}` : "";
+  }
 }
 
 function drawHealth(sources) {
@@ -296,23 +409,25 @@ let lastGood = null, loading = 0;
 async function refresh() {
   const run = ++loading, t = Math.floor(now()), since = t - state.hours * 3600;
   try {
-    const [status, events, tracks, trails, cells, stations] = await Promise.all([
-      get("/api/status"), get(`/api/events?since=${since}&limit=5000`), get(`/api/tracks?since=${t - 6 * 3600}`),
-      get(`/api/trails?since=${since}&source=adsb_military`), get(`/api/cells?since=${since}`), get("/api/stations")]);
+    const [status, events, tracks, trails, cells, stations, fleet, nodes] = await Promise.all([
+      get("/api/status"), get(`/api/events?since=${since}&limit=5000`), get(`/api/tracks?since=${t - LIVE}&source=adsb_military`),
+      get(`/api/trails?since=${since}&source=adsb_military`), get(`/api/cells?since=${since}`), get("/api/stations"), get("/api/ships"), get(`/api/tracks?since=${t - 6 * 3600}&source=meshmonitor`)]);
     if (run !== loading) return; // a newer request has started
     const from = (source, max) => tracks.features.filter((f) => f.properties.source === source && t - f.properties.ts <= max);
-    const aircraft = from("adsb_military", LIVE), ships = from("openwaters_ais", 2 * LIVE), mesh = from("meshmonitor", 6 * 3600);
+    const aircraft = from("adsb_military", LIVE), mesh = nodes.features;
+    const afloat = fleet.features.filter((f) => t - f.properties.ts <= 2 * LIVE);
+    const ships = afloat.filter((f) => f.properties.why !== "traffic"), traffic = afloat.filter((f) => f.properties.why === "traffic");
     const rivers = stations.features.filter((f) => f.properties.kind === "level_m");
     // One bad reading is noise: ask for at least two, and one aircraft in twenty.
     const gnss = cells.features.filter(({ properties: p }) => p.degraded >= 2 && p.degraded / p.rated >= 0.05);
-    for (const [id, data] of Object.entries({ aircraft, ships, mesh, rivers, gnss, trails: trails.features })) {
+    for (const [id, data] of Object.entries({ aircraft, ships, traffic, mesh, rivers, gnss, trails: trails.features })) {
       map.getSource(id).setData(fc(data));
     }
     state.events = events.features;
-    Object.assign(counts, { aircraft: aircraft.length, ships: ships.length, mesh: mesh.length, rivers: rivers.length, gnss: gnss.length });
+    Object.assign(counts, { aircraft: aircraft.length, ships: ships.length, traffic: traffic.length, mesh: mesh.length, rivers: rivers.length, gnss: gnss.length });
     for (const layer of LAYERS) if (layer.kind) counts[layer.id] = 0;
     for (const f of state.events) counts[layerOf(f.properties.kind)]++;
-    applyLayers(); drawCounts(); drawHealth(status.sources);
+    applyLayers(); drawCounts(); drawStates(status.sources); drawHealth(status.sources);
     await refreshRadar();
     lastGood = Date.now();
     $("offline").hidden = true;
@@ -325,12 +440,22 @@ async function refresh() {
   }
 }
 
+// Everything out of reach of the radars: a large rectangle with their joined circles cut out.
+function unseen(sites) {
+  const inside = (p, s) => km(p, s.point) < s.range_km - 0.5;
+  const edge = sites.flatMap((s) => circle(s.point, s.range_km).slice(1).filter((p) => !sites.some((o) => o !== s && inside(p, o))));
+  const mid = [0, 1].map((i) => sites.reduce((sum, s) => sum + s.point[i], 0) / sites.length);
+  edge.sort((a, b) => Math.atan2(a[1] - mid[1], a[0] - mid[0]) - Math.atan2(b[1] - mid[1], b[0] - mid[0]));
+  return { type: "Feature", properties: {}, geometry: { type: "Polygon",
+    coordinates: [[[-40, 20], [70, 20], [70, 80], [-40, 80], [-40, 20]], [...edge, edge[0]].reverse()] } };
+}
+
 // ---- weather radar: a short film of pictures ----
 const RADAR_OLD = 45 * 60; // Chainhome fetches every 10 minutes, so 20 minutes is normal
 const radar = { frames: [], at: 0, timer: null, sites: {} };
 async function refreshRadar() {
   const doc = await get("/api/radar?hours=3");
-  if (!doc.active) { $("layer-radar").hidden = true; $("radar-bar").hidden = true; return; }
+  if (!doc.active) { $("radar-bar").hidden = true; return; }
   const following = radar.at >= radar.frames.length - 1, shown = radar.frames[radar.at]?.ts;
   Object.assign(radar, { frames: doc.frames, corners: doc.corners, sites: doc.sites });
   if (!$("scale").children.length) {
@@ -338,6 +463,7 @@ async function refreshRadar() {
       const bar = el("i"); bar.style.background = color;
       return el("span", {}, bar, String(limit));
     }));
+    map.getSource("blind").setData(unseen(Object.values(doc.sites)));
     map.getSource("radar-reach").setData(fc(Object.values(doc.sites).map((s) => (
       { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: circle(s.point, s.range_km) } }))));
   }
@@ -354,7 +480,7 @@ function drawRadar() {
   const old = !frame || (radar.at === last && !radar.timer && now() - frame.ts > RADAR_OLD);
   $("radar-bar").classList.toggle("old", old);
   map.setLayoutProperty("radar", "visibility", on && !old ? "visible" : "none");
-  if (!frame) { $("radar-label").textContent = "No radar picture"; return; }
+  if (!frame) { $("radar-label").textContent = "Waiting for the first picture"; return; }
   const clock = new Date(frame.ts * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   const missing = Object.keys(radar.sites).filter((k) => !frame.radars.includes(k)).map((k) => radar.sites[k].name);
   $("radar-label").textContent = old ? `Nothing since ${clock}`
@@ -389,6 +515,17 @@ function setPanel(closed) {
   map.setPadding(innerWidth > 700 ? { left: closed ? 0 : 330 } : { bottom: closed ? 0 : innerHeight * 0.5 });
   save();
 }
+function setTab(tab) {
+  state.tab = tab;
+  for (const name of ["layers", "events"]) {
+    $(`tab-${name}`).setAttribute("aria-selected", String(name === tab));
+    $(`page-${name}`).hidden = name !== tab;
+  }
+  save();
+}
+$("tab-layers").onclick = () => setTab("layers");
+$("tab-events").onclick = () => setTab("events");
+setTab(state.tab);
 for (const layer of LAYERS) {
   const box = el("input", { type: "checkbox", checked: !state.off.has(layer.id) });
   box.onchange = () => { state.off[box.checked ? "delete" : "add"](layer.id); save(); applyLayers(); if (layer.id === "radar") { stopRadar(); drawRadar(); } };

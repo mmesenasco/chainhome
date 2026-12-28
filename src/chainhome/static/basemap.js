@@ -26,7 +26,7 @@ export function basemap(tiles) {
     glyphs: `${tiles}/fonts/{fontstack}/{range}.pbf`,
     sources: {
       osm: { type: "vector", url: `${tiles}/planet` },
-      borders: { type: "geojson", data: "/static/borders.json" },
+      borders: { type: "geojson", data: "/static/countries.json" },
     },
     layers: [
       { id: "background", type: "background", paint: { "background-color": "#1b2026" } },

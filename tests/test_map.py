@@ -28,7 +28,7 @@ def ask(config, db, *paths, collectors=()):
 def test_page_loads_only_its_own_files(config, db):
     [(response, page), *_] = ask(
         config, db, "/", "/status", "/static/app.js", "/static/app.css", "/static/basemap.js",
-        "/static/borders.json", "/static/vendor/maplibre-gl.mjs",
+        "/static/countries.json", "/static/vendor/maplibre-gl.mjs",
         "/static/vendor/maplibre-gl-worker.mjs",
     )
     policy = response.headers["Content-Security-Policy"]

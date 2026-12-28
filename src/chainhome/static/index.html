@@ -32,9 +32,13 @@
       <button id="go-home">Home</button><button id="go-europe">Europe</button>
     </div>
   </div>
-  <section aria-label="Layers"><ul id="layers"></ul></section>
-  <section class="feed">
-    <div class="row"><h2>Events</h2>
+  <div class="tabs" role="tablist">
+    <button id="tab-layers" role="tab" aria-controls="page-layers">Layers</button>
+    <button id="tab-events" role="tab" aria-controls="page-events">Events <span id="event-count"></span></button>
+  </div>
+  <section id="page-layers" role="tabpanel" aria-labelledby="tab-layers"><ul id="layers"></ul></section>
+  <section id="page-events" role="tabpanel" aria-labelledby="tab-events" class="feed">
+    <div class="row">
       <label><input type="checkbox" id="serious"> Severity 2+</label></div>
     <ol id="feed"></ol>
   </section>
