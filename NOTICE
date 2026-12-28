@@ -77,6 +77,9 @@ Bundled in src/chainhome:
 
 ---
 
+src/chainhome/towns.json is derived from GeoNames (https://www.geonames.org/), names and positions
+of Italian towns, Creative Commons Attribution 4.0.
+
 src/chainhome/stations.json is derived from https://github.com/trainline-eu/stations
 (names and positions of Italian stations), made available by Trainline under the
 Open Database License (ODbL) 1.0. The derived table stays under the same licence.

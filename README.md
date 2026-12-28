@@ -38,6 +38,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `road_flow` | Speed and flow at about 110 points in Piemonte | 10 min | 5T; learns the usual speed of each point in a day |
 | `cameras` | About 1,800 public road cameras: motorways of Autostrade per l'Italia, roads of Finland | 30 min | Only the list. A clip or picture opens from the operator when you ask, and is never stored |
 | `webcams` | Webcams of weather, rivers, ports, mountains and towns within 250 km | 1 day | Off until you set a Windy key; at most about 1,000, all of those within 60 km first |
+| `local_news` | Headlines of seven local papers, placed on the town they are about | 30 min | Headline, link and time only, kept for three days; what a paper says, not a checked fact |
 | `lightning` | Lightning over Europe, from Meteosat | 7 min | 5 to 10 minutes late; places within several kilometres, flashes inside clouds included |
 | `clouds` | Infrared picture of the clouds over Europe | 15 min | One every half hour, kept for a day; low clouds and fog do not show |
 | `fires` | Fires and other heat sources over Europe, from two satellites | 90 min | NASA FIRMS; about 3 hours late, blind under clouds; tells a familiar source from a new one |
@@ -63,7 +64,7 @@ also across restarts, and a restart does not repeat a request that is not due ye
 
 ## The guided view
 
-`/explore` shows the same data to people who do not want to choose layers. Six paths (travel, rain and
+`/explore` shows the same data to people who do not want to choose layers. Seven paths (local news, travel, rain and
 rivers, above us, the land, the sea, Europe today) have three or four steps each. A step shows one thing
 on a dark relief map, with the few events that matter and one button to go on. The page is in Italian or
 English, after the language of the browser, and gets lighter by day and darker by night.
@@ -245,6 +246,7 @@ All optional, as environment variables.
 | `CHAINHOME_TRACK_RETENTION_DAYS` | `180` | Positions and grid cells |
 | `CHAINHOME_THEATRE_BBOX` | `34,-25,72,45` | South, west, north, east |
 | `CHAINHOME_OMIRL_BBOX` | `44.35,8.6,44.95,9.4` | Same order |
+| `CHAINHOME_NEWS_FEEDS` | Seven papers around Tortona | RSS feeds as `Name\|https://address`, comma separated, at most 12. For none, add `local_news` to `CHAINHOME_DISABLED` |
 | `CHAINHOME_MESHMONITOR_URL` | | For example `http://192.168.1.10:8080` |
 | `CHAINHOME_MESHMONITOR_TOKEN` or `..._TOKEN_FILE` | | Token of a read-only MeshMonitor user (4.13 or later) |
 | `CHAINHOME_MESHMONITOR_SOURCE` | `default` | MeshMonitor source id |

@@ -30,7 +30,7 @@ const SPAN = 48 * 3600, URLS = {
   events: () => `/api/events?since=${Math.floor(now() - SPAN)}&limit=8000`, running: () => "/api/trains", boards: () => "/api/now/trains", cameras: () => "/api/now/cameras", webcams: () => "/api/now/webcams",
   stations: () => "/api/stations", cities: () => "/api/cities", replay: () => "/api/replay?hours=24", radarDay: () => "/api/radar?hours=24", radar: () => "/api/radar?hours=3", clouds: () => "/api/clouds", lightning: () => "/api/lightning", planes: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_area`,
   military: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_military`, cells: () => `/api/cells?since=${Math.floor(now() - 86400)}`, fires: () => "/api/now/fires", air: () => "/api/air", ships: () => "/api/ships",
-  infrastructure: () => "/api/infrastructure", sirens: () => "/api/now/sirens", ukraine: () => "/static/ukraine.json", airspace: () => "/api/now/easa_airspace", grid: () => `/api/samples?source=grid&series=mean&since=${Math.floor(now() - 3600)}`, status: () => "/api/status",
+  infrastructure: () => "/api/infrastructure", sirens: () => "/api/now/sirens", ukraine: () => "/static/ukraine.json", airspace: () => "/api/now/easa_airspace", grid: () => `/api/samples?source=grid&series=mean&since=${Math.floor(now() - 3600)}`, news: () => "/api/now/local_news", status: () => "/api/status",
 };
 const FIXED = new Set(["infrastructure", "ukraine"]), memory = new Map();
 let home, base, config, spot = null; // home: the centre of everything shown; spot: another place, if one was searched
@@ -110,6 +110,7 @@ const SHAPES = {
   camera: (c) => { c.roundRect(6, 12, 20, 17, 5); c.moveTo(27, 19); c.lineTo(35, 14); c.lineTo(35, 27); c.lineTo(27, 22); c.closePath(); },
   plane: (c) => { c.moveTo(20, 3); c.lineTo(23, 15); c.lineTo(36, 23); c.lineTo(36, 27); c.lineTo(23, 23); c.lineTo(22, 31); c.lineTo(26, 35); c.lineTo(20, 34); c.lineTo(14, 35); c.lineTo(18, 31); c.lineTo(17, 23); c.lineTo(4, 27); c.lineTo(4, 23); c.lineTo(17, 15); c.closePath(); },
   ship: (c) => { c.moveTo(20, 4); c.bezierCurveTo(27, 12, 28, 18, 28, 34); c.lineTo(12, 34); c.bezierCurveTo(12, 18, 13, 12, 20, 4); c.closePath(); },
+  page: (c) => { c.roundRect(10, 8, 20, 24, 4); },
   bolt: (c) => { c.moveTo(23, 4); c.lineTo(9, 23); c.lineTo(18, 23); c.lineTo(15, 36); c.lineTo(31, 16); c.lineTo(21, 16); c.closePath(); },
 };
 function drawIcon(map, id) {
@@ -119,6 +120,7 @@ function drawIcon(map, id) {
   c.scale(2, 2); c.lineJoin = "round"; c.beginPath(); SHAPES[shape](c);
   if (shape === "ring") { c.lineWidth = 7; c.strokeStyle = "#0B1220"; c.stroke(); c.lineWidth = 3.5; c.strokeStyle = fill; c.stroke(); c.globalAlpha = 0.25; c.fillStyle = fill; c.fill(); }
   else { c.lineWidth = 5; c.strokeStyle = "#0B1220"; c.stroke(); c.fillStyle = fill; c.fill(); }
+  if (shape === "page") { c.beginPath(); for (const y of [15, 20, 25]) { c.moveTo(14.5, y); c.lineTo(y === 25 ? 21 : 25.5, y); } c.lineWidth = 2; c.strokeStyle = "#0B1220"; c.stroke(); }
   map.addImage(id, c.getImageData(0, 0, 80, 80), { pixelRatio: 2 });
 }
 function makeMap(container, options = {}) {
@@ -261,7 +263,7 @@ function stages() {
   const { theme, stage, docs } = view, box = $("stages");
   if (!box) return;
   const news = headline(docs), focus = [...box.querySelectorAll("button")].indexOf(document.activeElement);
-  $("headline").textContent = docs.length ? news.text : theme.name;
+  $("headline").textContent = docs.length ? news.head || news.text : theme.name;
   box.replaceChildren(...theme.stages.map((s, i) => {
     const doc = docs[i], on = i === stage;
     const button = el("button", { className: "step", ariaExpanded: String(on) }, el("i", { textContent: i + 1 }), el("b", { textContent: s.name }), el("span", { textContent: doc?.brief || "" }));
@@ -270,9 +272,9 @@ function stages() {
     if (on && doc) {
       const body = el("div", { className: "items" }, past != null ? el("p", { className: "down", textContent: `${L("Com’era ", "As it was ")}${when(past)}` }) : "", doc.down ? el("p", { className: "down", textContent: doc.down }) : "");
       for (const item of doc.items) {
-        const row = el(item.at ? "button" : "div", { className: "item" }, el("i"), el("span", {}, el("b", { textContent: item.title }), el("small", { textContent: item.detail || "" })));
+        const row = el(item.at || item.links ? "button" : "div", { className: "item" }, el("i"), el("span", {}, el("b", { textContent: item.title }), el("small", { textContent: item.detail || "" })));
         row.firstChild.style.background = colour(item.tone, theme);
-        if (item.at) row.onclick = () => choose(doc.marks.find((m) => m.id === item.id) || item, true);
+        if (item.at || item.links) row.onclick = () => choose(doc.marks.find((m) => m.id === item.id) || item, true);
         body.append(row);
       }
       if (!doc.items.length && doc.empty) body.append(el("p", { textContent: doc.empty }));
@@ -451,6 +453,8 @@ function pick(m) {
   close.onclick = () => pick(null);
   box.replaceChildren(close, el("h2", { textContent: m.title }), el("p", { textContent: m.detail || "" }), m.media ? media(m.media) : "", m.gauge ? gauge(m.gauge) : "", facts,
     m.board ? el("ul", {}, ...(m.board.length ? m.board.map((t) => el("li", {}, el("b", { textContent: t.at }), el("span", { textContent: t.to }), el("em", { textContent: t.cancelled ? L("soppresso", "cancelled") : t.late > 0 ? `+${t.late}′` : L("in orario", "on time"), className: t.cancelled || t.late >= 5 ? "late" : "" }))) : [el("li", { textContent: L("Nessuna partenza in vista.", "No departure in sight.") })])) : "",
+    m.stories ? el("div", { className: "stories" }, ...m.stories.map((s) => { const row = el("button", {}, el("b", { textContent: s.title }), el("small", { textContent: s.detail })); row.onclick = () => pick(s); return row; })) : "",
+    m.links ? el("div", { className: "links" }, ...m.links.map((l) => outside(l.url, l.text))) : "",
     m.note ? el("p", { className: "note", textContent: m.note }) : "", m.link ? el("p", {}, outside(m.link, L("Pagina della fonte", "Page of the source"))) : "", more);
   box.scrollTop = 0;
   if (m.ship) fetch(`/api/ships/${m.ship}`).then((r) => (r.ok ? r.json() : null)).then((d) => {

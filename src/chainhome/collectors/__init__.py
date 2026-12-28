@@ -13,6 +13,7 @@ from .ingv import Ingv
 from .ioda import Ioda
 from .lists import AircraftList, ShipLists
 from .meshmonitor import MeshMonitor
+from .news import LocalNews
 from .noaa import NoaaScales
 from .omirl import Omirl
 from .openwaters import OpenWaters
@@ -27,7 +28,7 @@ ALL = [
     AircraftList, ShipLists,
     ArpaRadar, AdsbMilitary, AdsbArea, Gdelt, Ioda, Grid, NoaaScales, Ingv, DpcBulletin, Omirl,
     ArpaRivers, EmiliaRivers, LombardyRivers, Weather, Air,
-    Roads, RoadFlow, Rail, Trains, Strikes, Cameras, Webcams,
+    Roads, RoadFlow, Rail, Trains, Strikes, Cameras, Webcams, LocalNews,
     Lightning, Clouds, Fires, Sirens, Easa,
     Infrastructure, OpenWaters, MeshMonitor,
 ]

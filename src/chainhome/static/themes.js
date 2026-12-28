@@ -374,12 +374,37 @@ const power = {
   },
 };
 
+// ---- what the local papers say ----
+const TOPIC = { crash: [L("Incidente", "Accident"), "mid"], fire: [L("Incendio", "Fire"), "bad"], weather: [L("Maltempo e frane", "Weather and landslides"), "mid"], rescue: [L("Soccorsi", "Rescue"), "mid"], crime: [L("Cronaca", "Crime"), "quiet"], service: [L("Strade e servizi", "Roads and services"), "theme"], event: [L("Eventi", "Events"), "theme"], other: [L("In città", "In town"), "quiet"], memory: [L("Ricordi", "In memory"), "quiet"] };
+const told = (p) => `${p.paper}${p.more?.length ? L(` e ${p.more.map((m) => m.paper).join(", ")}`, ` and ${p.more.map((m) => m.paper).join(", ")}`) : ""}`;
+const papers = (id, name, topics, empty) => ({
+  id, name, needs: ["news"], sources: ["local_news"], replay: true, reach: 60, view: (d, home) => around(home, 45),
+  build(d, home) {
+    const t = now(), all = near(list(d.news).filter((f) => topics.includes(f.properties.topic) && f.properties.ts <= t && t - f.properties.ts < 3 * DAY), home, 60).sort((a, b) => b.p.ts - a.p.ts);
+    const story = (x) => ({ id: `news-${x.p.entity}`, ...(x.p.town ? { at: x.at } : {}), tone: TOPIC[x.p.topic][1], title: x.p.title, detail: `${told(x.p)}, ${when(x.p.ts)}`, rows: [[L("Tema", "Topic"), TOPIC[x.p.topic][0]], [L("Dove", "Where"), x.p.town || L("non indicato", "not given")]],
+      links: [{ text: L(`Leggi su ${x.p.paper}`, `Read on ${x.p.paper}`), url: x.p.url }, ...(x.p.more || []).map((m) => ({ text: L(`Leggi su ${m.paper}`, `Read on ${m.paper}`), url: m.url }))] });
+    const towns = new Map(); // all the stories of a town stand on one point
+    for (const x of all) if (x.p.town) { if (!towns.has(x.p.town)) towns.set(x.p.town, []); towns.get(x.p.town).push(x); }
+    const rank = ["bad", "mid", "theme", "quiet"], marks = [...towns].map(([town, stories]) => ({ id: `town-${town}`, at: stories[0].at, shape: "page", size: Math.min(1.5, 0.9 + stories.length * 0.1), label: stories.length > 1 ? `${town} (${stories.length})` : town,
+      tone: rank[Math.min(...stories.map((x) => rank.indexOf(TOPIC[x.p.topic][1])))], title: town, detail: count(stories.length, L("notizia negli ultimi tre giorni", "story in the last three days"), L("notizie negli ultimi tre giorni", "stories in the last three days")), stories: stories.slice(0, 12).map(story) }));
+    const today = all.filter((x) => t - x.p.ts < DAY), hot = today.find((x) => ["fire", "weather", "crash"].includes(x.p.topic)), first = hot || today[0];
+    return { marks, items: all.slice(0, 7).map(story), brief: today.length ? L(`${today.length} da ieri`, `${today.length} in a day`) : all.length ? count(all.length, L("notizia", "story"), L("notizie", "stories")) : L("nessuna", "none"), empty,
+      more: all.length > 7 ? L("Le altre sono sulla mappa, paese per paese.", "The others are on the map, town by town.") : "",
+      news: first && id === "facts" ? { rank: hot && hot.d < 25 && t - hot.p.ts < 6 * HOUR ? 2 : 1, tone: TOPIC[first.p.topic][1] === "quiet" ? "" : TOPIC[first.p.topic][1], text: first.p.title, head: L(`${count(today.length, "fatto di cronaca", "fatti di cronaca")} da ieri`, `${count(today.length, "story", "stories")} in a day`) } : null };
+  },
+});
+const facts = papers("facts", L("Che cosa è successo", "What happened"), ["crash", "fire", "weather", "rescue", "crime"], L("Niente di cronaca negli ultimi tre giorni entro 60 km.", "No such story in the last three days within 60 km."));
+const services = papers("services", L("Strade e servizi", "Roads and services"), ["service"], L("Nessuna notizia su strade e servizi negli ultimi tre giorni.", "No story on roads and services in the last three days."));
+const town = papers("town", L("Eventi e città", "Events and town life"), ["event", "other", "memory"], L("Nessuna notizia negli ultimi tre giorni.", "No story in the last three days."));
+
 const ICONS = {
+  news: "M4 4h13v14a2 2 0 0 0 2 2H6a2 2 0 0 1-2-2zM17 8h3v10a2 2 0 0 1-2 2M7.500 8h6M7.500 12h6M7.500 16h4",
   travel: "M7 3h10a2 2 0 0 1 2 2v9a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V5a2 2 0 0 1 2-2zM5 10h14M8 17l-2 4M16 17l2 4", water: "M12 3c4 5.5 6.500 8.500 6.500 12a6.500 6.500 0 0 1-13 0c0-3.500 2.500-6.500 6.500-12z",
   sky: "M12 3l2 7.500 7.500 5v2.200L14 15.500l-.5 4 2.500 1.800v1.200l-4-1-4 1v-1.200l2.500-1.800-.5-4-7.500 2.200v-2.200l7.500-5z", land: "M2 20l7-12 4 6 2.500-3.500L22 20z",
   sea: "M12 3v5M7 8h10v5M4 13h16l-3 6H7zM2 21.500c2-1.500 4 1 6.500 0s4.500 1 7 0 4 1 6.500 0", europe: "M12 2.500a9.500 9.500 0 1 0 0 19 9.500 9.500 0 0 0 0-19zM2.500 12h19M12 2.500c3 3 3.500 6 3.500 9.500s-.5 6.500-3.500 9.500c-3-3-3.500-6-3.500-9.500S9 5.500 12 2.500z",
 };
 export const THEMES = [
+  { id: "news", name: L("Notizie", "News"), about: L("Che cosa scrivono i giornali della zona, paese per paese.", "What the local papers write, town by town."), color: "#EDE3CB", stages: [facts, services, town] },
   { id: "travel", name: L("Viaggiare", "Travel"), about: L("Strade e treni in zona, prima di partire.", "Roads and trains nearby, before you leave."), color: "#FFB84D", stages: [roads, trains, roadCameras, strikes] },
   { id: "water", name: L("Pioggia e fiumi", "Rain and rivers"), about: L("Dal cielo ai fiumi, seguendo l’acqua.", "From the sky to the rivers, following the water."), color: "#74C2F0", stages: [rivers, rain, warnings, waterCameras] },
   { id: "sky", name: L("Sopra di noi", "Above us"), about: L("Chi vola adesso, da qui all’Europa.", "Who is flying now, from here to Europe."), color: "#B7ADFF", stages: [overhead, forces, satnav] },

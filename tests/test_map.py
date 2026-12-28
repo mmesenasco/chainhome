@@ -60,7 +60,7 @@ def test_every_stage_names_real_sources_and_is_used():
     script = (STATIC / "explore.js").read_text("utf-8")
     known = {c.name for c in ALL}
     stages = re.findall(r"needs: \[([^]]*)\], sources: \[([^]]*)\]", text)
-    assert len(stages) == 22
+    assert len(stages) == 23  # one of them makes the three of the news
     urls = script[script.index("URLS = {"):script.index("const FIXED")]
     for needs, sources in stages:
         assert set(re.findall(r'"(\w+)"', sources)) <= known, sources
@@ -68,6 +68,7 @@ def test_every_stage_names_real_sources_and_is_used():
             assert re.search(rf"\b{need}: \(\) =>", urls), need
     names = re.findall(r"^const (\w+) = \{\n  id:", text, re.M)
     listed = re.findall(r"stages: \[([^]]*)\]", text)
+    names += re.findall(r"^const (\w+) = papers\(", text, re.M)
     assert sorted(names) == sorted(n for group in listed for n in group.split(", "))
 
 
@@ -128,14 +129,14 @@ def test_the_guided_view_in_words(tmp_path):
         properties: { kind: "road", uid, ts, end, what: "accident", road: "A7", text: "x" } });
       const events = { features: [road("old", t - 4 * 3600), road("new", t - 60),
         road("over", t - 3600, t - 60)] };
-      const stage = THEMES[0].stages[0], ids = (d) => stage.build(d, home).marks.map((m) => m.id);
+      const stage = THEMES[1].stages[0], ids = (d) => stage.build(d, home).marks.map((m) => m.id);
       const replay = { movers: [{ kind: "ship", entity: "1", data: {},
           points: [[t - 7200, 9, 44, 90], [t - 6000, 10, 44, 90]] }],
         gnss: [], levels: {}, alerts: {}, lightning: { every: 1800, flashes: [] } };
       const then = dayAt({ events }, { replay }, t - 6600, home);
       const city = { geometry: { type: "Point", coordinates: [8.87, 44.9] },
         properties: { name: "Tortona", temp: 2.6, code: 45, wind: 7, ts: t } };
-      const [sky] = THEMES[1].stages[1].build({ cities: { features: [city] } }, home).items;
+      const [sky] = THEMES[2].stages[1].build({ cities: { features: [city] } }, home).items;
       console.log(JSON.stringify({ sky, now: ids({ events }),
         then: then.events.features.map((f) => f.properties.uid),
         ship: then.ships.features[0].geometry.coordinates,
