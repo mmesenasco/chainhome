@@ -45,7 +45,8 @@ def make_collectors(config: Config, db: Database, session) -> list[Collector]:
 async def housekeeping(config: Config, db: Database) -> None:
     while True:
         await asyncio.sleep(3600)
-        db.prune(config.retention_days, config.track_retention_days)
+        db.prune(config.retention_days, config.track_retention_days,
+                 sample_days={c.name: c.sample_days for c in ALL if c.sample_days})
 
 
 async def serve(config: Config) -> None:

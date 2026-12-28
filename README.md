@@ -24,7 +24,12 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `noaa_scales` | Solar and geomagnetic storms | 30 min | Rules out a natural cause for GNSS trouble |
 | `ingv` | Earthquakes: any within 150 km, M 2+ in Italy | 5 min | |
 | `dpc_bulletin` | Civil Protection alert level for each zone, today and tomorrow | 30 min | Tortona is in zone "Scrivia" |
-| `omirl` | River levels and rain in Liguria, upstream of Tortona | 15 min | Undocumented API, may change |
+| `omirl` | River levels and rain in Liguria, upstream of Tortona | 15 min | Undocumented API, may change; learns alert thresholds a few gauges at a time |
+| `arpa_rivers` | River levels in Piemonte, with thresholds | 30 min | Arpa Piemonte, CC BY 4.0 |
+| `emilia_rivers` | River levels in Emilia-Romagna and along the Po, with thresholds | 30 min | Undocumented API, may change |
+| `lombardy_rivers` | River levels in Lombardy | 30 min | Regional open data, 2 to 3 hours late; publishes no thresholds |
+| `weather` | Temperature, rain, pressure and wind in the 60 nearest cities within 500 km | 30 min | Measured at an airport within 25 km when there is one, otherwise Open-Meteo |
+| `air` | PM2.5, PM10, NO₂ and ozone around home | 3 h | **Calculated** by the CAMS European model, not measured |
 | `openwaters_ais` | Every ship in seven European seas (no pleasure craft); a history of listed, military, rescue, works and drifting ones | 15 min | Free for non-commercial use |
 | `ship_lists` | Sanctioned ships, "shadow fleet" and port detentions, by IMO number | 1 day | OpenSanctions, **non-commercial use only** (CC BY-NC); turn it off otherwise |
 | `aircraft_list` | Operator and role of 17,000 military, state and rescue aircraft | 1 day | plane-alert-db, ODbL |
@@ -36,6 +41,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 |---|---|---|
 | adsb.lol | 500 a day per address, all programs together | 384 a day |
 | Open Waters | 20 area queries a minute per address | 7 every 15 min, plus 1 when you open a ship |
+| Open-Meteo | 10,000 calls a day, where each place may count as one; non-commercial use | About 5,000 a day at most |
 | Others | None found | 50 to 900 a day each |
 
 Do not run two copies behind the same connection. When a source asks to wait, Chainhome waits,
@@ -43,13 +49,18 @@ also across restarts, and a restart does not repeat a request that is not due ye
 
 ## The map
 
-The home page shows the weather radar, aircraft, ships, earthquakes, alerts, outages, GNSS quality, river levels and
-mesh nodes, with rings at 50, 150 and 300 km from home. The list of sources is at `/status`.
+The home page shows the weather radar, aircraft, ships, earthquakes, alerts, outages, GNSS quality, river levels,
+weather, air pollution and mesh nodes, with rings at 50, 150 and 300 km from home. The list of sources is at `/status`.
 
 - The radar picture joins both Arpa Piemonte radars and shows the strongest echo at any height, every
   5 minutes for the last 3 hours. It is 5 to 20 minutes old. Echoes that do not look like rain are
   removed, but some can remain, and rain far away or behind a mountain can be missed. The two blue
   circles are the limit of what the radars see.
+- A river gauge is coloured by its own alert thresholds (attention, guard, danger). The zero of a
+  gauge is arbitrary, so two gauges cannot be compared, and grey means that no threshold is
+  published. Open a gauge to see its last 24 hours against the thresholds.
+- Air pollution is a model on a grid of about 11 km, sampled every 40 km: it shows the general
+  situation, not your street. Colours follow the European Air Quality Index.
 - News of violence is off by default: a machine classifies it, and it is often wrong.
 - An outage colours the whole country: where exactly is not known.
 - A ship is "drifting" when it is large, says it is under way, moves at less than 4 knots for 40
@@ -97,7 +108,7 @@ Set `CHAINHOME_PROFILE` to `europe`, and `CHAINHOME_LAT` and `CHAINHOME_LON` to 
 | Profile | Sources |
 |---|---|
 | `tortona` (default) | All of them |
-| `europe` | All except `arpa_radar`, `omirl`, `dpc_bulletin` and `ingv`, which only make sense in Italy |
+| `europe` | All except `arpa_radar`, `omirl`, `arpa_rivers`, `emilia_rivers`, `lombardy_rivers`, `dpc_bulletin` and `ingv`, which only make sense in Italy |
 
 `CHAINHOME_ENABLED` turns single sources back on. From Rome, for example:
 `CHAINHOME_ENABLED=ingv,dpc_bulletin`.
@@ -153,7 +164,9 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 | `/api/trails?source=&since=` | Their paths in the last 24 hours at most, GeoJSON |
 | `/api/cells?since=` | GNSS quality per 0.5° cell, GeoJSON |
 | `/api/radar?hours=` | Radar pictures of the last hours (24 at most) and where to lay them |
-| `/api/stations` | Latest value of each river and rain station, and its change in an hour, GeoJSON |
+| `/api/stations` | Latest value of each river and rain station, its thresholds and its change in an hour, GeoJSON |
+| `/api/cities` | Weather now in the cities around home, GeoJSON |
+| `/api/air` | Pictures of air pollution, where to lay them and the values at home |
 | `/api/tracks?source=&since=` | Last position of each aircraft or node, GeoJSON |
 | `/api/samples?source=` | Series of a source; add `&series=` for its values |
 | `/healthz` | Whether the program runs, for Docker. A dead source does not make it unhealthy |

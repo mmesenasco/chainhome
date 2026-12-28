@@ -31,6 +31,7 @@ class Collector(ABC):
     name: str
     interval: int  # seconds between runs
     max_data_age: int  # beyond this the source is "stale" even if it answers
+    sample_days: int | None = None  # keep its series for less than the general limit
     private: bool = False  # never served by the API unless explicitly allowed
     attribution: str = ""
     local: bool = False  # only useful in one part of Europe: off in the "europe" profile

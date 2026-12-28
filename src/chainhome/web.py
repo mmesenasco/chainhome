@@ -14,7 +14,7 @@ from aiohttp import web
 
 from . import __version__, radar, ships
 from .collector import Collector, source_state
-from .collectors import arpa_radar
+from .collectors import arpa_radar, weather
 from .config import Config
 from .db import Database
 
@@ -71,6 +71,13 @@ async def healthz(request: web.Request) -> web.Response:
 
 async def api_status(request: web.Request) -> web.Response:
     return web.json_response({"version": __version__, "sources": status(request.app)})
+
+
+def _hidden(request: web.Request) -> set[str]:
+    """Sources that must not leave this program."""
+    if request.app[CONFIG].expose_private:
+        return set()
+    return {c.name for c in request.app[COLLECTORS] if c.private}
 
 
 def _feature(row, properties: dict) -> dict:
@@ -159,30 +166,82 @@ async def api_cells(request: web.Request) -> web.Response:
     return web.json_response({"type": "FeatureCollection", "features": features})
 
 
+GAUGES = ("arpa_rivers", "omirl", "emilia_rivers", "lombardy_rivers")  # most direct first
+
+
+def exceeded(value: float, thresholds: list[float | None]) -> int | None:
+    """How many alert levels are reached, 0 to 3; None when there is nothing to compare with."""
+    if not any(t is not None for t in thresholds):
+        return None
+    return max((i for i, t in enumerate(thresholds, 1) if t is not None and value >= t), default=0)
+
+
 async def api_stations(request: web.Request) -> web.Response:
-    """Latest value of every series with a known place, and its change over the last hour."""
-    private = [c.name for c in request.app[COLLECTORS] if c.private]
-    hidden = set() if request.app[CONFIG].expose_private else set(private)
-    since = int(time.time()) - 3 * 3600
-    features = []
-    for p in request.app[DB].rows("SELECT * FROM places"):
-        if p["source"] in hidden:
+    """Latest value of every series with a known place, its thresholds and its recent change."""
+    hidden = _hidden(request)
+    db, since = request.app[DB], int(time.time()) - 4 * 3600
+    places = [p for p in db.rows("SELECT * FROM places") if p["source"] not in hidden]
+    places.sort(key=lambda p: GAUGES.index(p["source"]) if p["source"] in GAUGES else 99)
+    features, taken = [], []
+    for p in places:
+        kind = p["series"].split("/")[0]
+        # Regions exchange data: the same gauge can come from two of them.
+        if kind == "level_m" and any(
+            abs(p["lat"] - a) < 0.004 and abs(p["lon"] - b) < 0.005 for a, b in taken
+        ):
             continue
-        values = request.app[DB].rows(
+        values = db.rows(
             "SELECT ts, value FROM samples WHERE source=? AND series=? AND ts>=? ORDER BY ts",
             (p["source"], p["series"], since),
         )
         if not values:
             continue
+        if kind == "level_m":
+            taken.append((p["lat"], p["lon"]))
         now = values[-1]
-        before = [v for v in values if 3000 <= now["ts"] - v["ts"] <= 4200]
+        before = [v for v in values if 3000 <= now["ts"] - v["ts"] <= 5400]
+        extra = json.loads(p["data"])
+        limits = extra.get("thresholds") or []
         features.append(_feature(p, {
-            "source": p["source"], "series": p["series"], "kind": p["series"].split("/")[0],
-            "name": p["name"], "ts": now["ts"], "value": now["value"],
+            "source": p["source"], "series": p["series"], "kind": kind, "name": p["name"],
+            "river": extra.get("river") or "", "thresholds": limits,
+            "over": exceeded(now["value"], limits), "ts": now["ts"], "value": now["value"],
             "change_1h": round(now["value"] - before[-1]["value"], 3) if before else None,
         }))
     return web.json_response({"type": "FeatureCollection", "features": features})
 
+
+async def api_cities(request: web.Request) -> web.Response:
+    """The weather now in the cities around home."""
+    return web.json_response({"type": "FeatureCollection", "features": [
+        _feature(r, json.loads(r["data"]) | {"name": r["entity"], "ts": r["ts"]})
+        for r in request.app[DB].rows("SELECT * FROM snapshot WHERE source='weather'")
+    ]})
+
+
+async def api_air(request: web.Request) -> web.Response:
+    """Pictures of air pollution, where to lay them and the values at home."""
+    state = json.loads(request.app[DB].get_state("air") or "null")
+    if not state or not any(c.name == "air" for c in request.app[COLLECTORS]):
+        return web.json_response({"active": False})
+    c = request.app[CONFIG]
+    return web.json_response({
+        "active": True, "ts": state["ts"], "corners": state["corners"], "words": weather.WORDS,
+        "colours": [f"#{bytes(x).hex()}" for x in weather.COLOURS],
+        "substances": {key: {
+            "name": label, "unit": unit, "limits": limits,
+            "home": weather.value_at(state, key, c.lat, c.lon),
+            "url": f"/api/air/{key}.png?{state['ts']}",
+        } for key, (label, unit, limits) in weather.SUBSTANCES.items()},
+    })
+
+
+async def api_air_picture(request: web.Request) -> web.StreamResponse:
+    key = request.match_info["key"]
+    path = request.app[CONFIG].data_dir / "air" / f"{key}.png"
+    if key not in weather.SUBSTANCES or not path.is_file():
+        raise web.HTTPNotFound(text="no such picture")
+    return web.FileResponse(path, headers={"Content-Type": "image/png"})
 
 async def ask(app: web.Application, url: str, keep: int) -> dict | None:
     """A detail fetched only when somebody opens it, remembered for a while. None if it fails."""
@@ -374,7 +433,9 @@ def build_app(
     app.add_routes([
         web.get("/", index), web.get("/status", status_page), web.get("/api/config", api_config),
         web.get("/api/trails", api_trails), web.get("/api/cells", api_cells),
-        web.get("/api/stations", api_stations), web.get("/api/radar", api_radar),
+        web.get("/api/stations", api_stations),
+        web.get("/api/cities", api_cities), web.get("/api/air", api_air),
+        web.get("/api/air/{key}.png", api_air_picture), web.get("/api/radar", api_radar),
         web.get("/api/ships", api_ships), web.get(r"/api/ships/{mmsi:\d{9}}", api_ship),
         web.get("/api/aircraft/{hex:[0-9a-fA-F]{6}}", api_aircraft),
         web.get("/api/radar/{name}", api_radar_frame), web.static("/static", STATIC),
