@@ -61,6 +61,20 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 Do not run two copies behind the same connection. When a source asks to wait, Chainhome waits,
 also across restarts, and a restart does not repeat a request that is not due yet.
 
+## The guided view
+
+`/explore` shows the same data to people who do not want to choose layers. Six paths (travel, rain and
+rivers, above us, the land, the sea, Europe today) have three or four steps each. A step shows one thing
+on a dark relief map, with the few events that matter and one button to go on. The page is in Italian or
+English, after the language of the browser, and gets lighter by day and darker by night.
+
+![The guided view](docs/assets/explore.jpg)
+
+It opens around the home of the settings; the sea path opens where the nearest ships are. When all the
+sources of a step have stopped, the step says so and never calls the situation quiet. The relief comes
+from [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/), so the browser of the reader
+asks `s3.amazonaws.com` for it.
+
 ## The map
 
 The panel lists the layers in groups. A folded group says in words what it shows and which source does not
@@ -291,6 +305,8 @@ A collector is one class in `src/chainhome/collectors/`: set a name, an interval
 data may get, and return a `Batch`. Add it to `ALL` in the package's `__init__.py`.
 
 ## License
+
+The font of the guided view is [Archivo](https://github.com/Omnibus-Type/Archivo), SIL Open Font License 1.1.
 
 Code: [Apache 2.0](LICENSE). The navigation-quality rule in `adsb.py` is adapted from
 [God's Eye View](https://github.com/bilawalsidhu/gods-eye-view), MIT; see [NOTICE](NOTICE).

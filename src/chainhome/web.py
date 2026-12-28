@@ -41,10 +41,12 @@ CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'"
 TILES = "https://tiles.openfreemap.org"
 MAP_CSP = (
     f"default-src 'none'; script-src 'self'; worker-src 'self' blob:; style-src 'self'; "
+    "font-src 'self'; "
     f"img-src 'self' data: blob: https://t.plnspttrs.net "
     "https://weathercam.digitraffic.fi https://*.windy.com; "
     "frame-src https://webcams.windy.com; media-src https://video.autostrade.it; "
-    f"connect-src 'self' {TILES} https://tiles.maps.eox.at https://gibs.earthdata.nasa.gov; "
+    f"connect-src 'self' {TILES} https://tiles.maps.eox.at https://gibs.earthdata.nasa.gov "
+    "https://s3.amazonaws.com/elevation-tiles-prod/; "
     "frame-ancestors 'self'"
 )
 TRAIL_GAP = 1800  # a longer silence starts a new line instead of joining distant points
@@ -572,12 +574,21 @@ news.</small></p>
 {events}</table></div></body></html>"""
 
 
-async def index(request: web.Request) -> web.Response:
+def _page(name: str) -> web.Response:
     return web.Response(
-        text=(STATIC / "index.html").read_text(encoding="utf-8"), content_type="text/html",
+        text=(STATIC / name).read_text(encoding="utf-8"), content_type="text/html",
         headers={"Content-Security-Policy": MAP_CSP, "X-Content-Type-Options": "nosniff",
                  "Referrer-Policy": "no-referrer"},
     )
+
+
+async def index(request: web.Request) -> web.Response:
+    return _page("index.html")
+
+
+async def explore(request: web.Request) -> web.Response:
+    """The same data as thematic paths, for people who do not want to choose layers."""
+    return _page("explore.html")
 
 
 async def status_page(request: web.Request) -> web.Response:
@@ -619,7 +630,8 @@ def build_app(
     app[TURN] = asyncio.Lock()
     app.on_response_prepare.append(_revalidate)
     app.add_routes([
-        web.get("/", index), web.get("/status", status_page), web.get("/api/config", api_config),
+        web.get("/", index), web.get("/explore", explore),
+        web.get("/status", status_page), web.get("/api/config", api_config),
         web.get("/api/trails", api_trails), web.get("/api/cells", api_cells),
         web.get("/api/stations", api_stations),
         web.get("/api/infrastructure", api_infrastructure), web.get("/api/here", api_here),
