@@ -33,7 +33,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `air` | PM2.5, PM10, NO₂ and ozone around home | 3 h | **Calculated** by the CAMS European model, not measured |
 | `roads` | Accidents, closures, queues and works on Italian roads | 10 min | CCISS; only the latest hundred bulletins of the country, placed through the national table of junctions |
 | `rail` | Railway lines stopped or slowed, with the cause, all of Italy | 10 min | Official RSS feed of RFI; a notice names stations or only the line, and is placed by name |
-| `trains` | Departures, delays and cancellations at a few stations | 10 min | Boards of RFI, about 200 kB each; choose the stations with `CHAINHOME_STATIONS` |
+| `trains` | Departures, delays and cancellations at eleven stations, and from these the estimated position of trains | 10 min | Boards of RFI, about 200 kB each, some 350 MB a day in all; choose the stations with `CHAINHOME_STATIONS` |
 | `strikes` | Strikes in transport: national ones and those of the regions around Tortona | 6 h | Calendar of the ministry (MIT) |
 | `road_flow` | Speed and flow at about 110 points in Piemonte | 10 min | 5T; learns the usual speed of each point in a day |
 | `cameras` | About 1,800 public road cameras: motorways of Autostrade per l'Italia, roads of Finland | 30 min | Only the list. A clip or picture opens from the operator when you ask, and is never stored |
@@ -110,7 +110,10 @@ weather, fires, air alerts, air pollution and mesh nodes, with rings at 50, 150 
 - Railway notices give no coordinates. The stations they name are looked up in an open list; if only the line is
   named, the mark is halfway between its ends and the card says so. The boards of the stations
   come from RFI, not from ViaggiaTreno, which turns away programs that say who they are.
-- Three trains cancelled or 30 minutes late at the stations you follow make one event, six a serious one. It stays
+- Moving trains are an estimate: nobody publishes their position. Each is placed by the clock between two stops, along
+  the tracks of OpenStreetMap, with the delay last read. Freight trains, and trains that stop at none of the stations
+  you follow, do not appear.
+- Three trains that stop within 30 km of home, cancelled or 30 minutes late, make one event, six a serious one. It stays
   the same event until an hour passes without such delays. The numbers are a first guess, to be tuned.
 - A strike that leaves the calendar before it starts is taken as called off.
 - Cameras are only those that an operator publishes on purpose. Opening one makes your browser load the clip
@@ -221,7 +224,7 @@ All optional, as environment variables.
 | `CHAINHOME_MESHMONITOR_TOKEN` or `..._TOKEN_FILE` | | Token of a read-only MeshMonitor user (4.13 or later) |
 | `CHAINHOME_MESHMONITOR_SOURCE` | `default` | MeshMonitor source id |
 | `CHAINHOME_WINDY_KEY` or `..._KEY_FILE` | | Free key for the Webcams API, from [api.windy.com](https://api.windy.com/keys) |
-| `CHAINHOME_STATIONS` | `Tortona,Voghera,Novi Ligure,Alessandria` | Italian stations whose departures are read, at most 8; empty in a `.env` file means the default |
+| `CHAINHOME_STATIONS` | Eleven around Tortona, with Milan, Genoa and Piacenza | Italian stations whose departures are read, separated by commas, at most 16; empty in a `.env` file means the default |
 | `CHAINHOME_EXPOSE_PRIVATE` | `false` | Serve mesh positions through the API |
 | `CHAINHOME_GEOCODER` | `true` | Names of places and search, from OpenStreetMap Nominatim. `false` sends it nothing |
 | `CHAINHOME_LOG_LEVEL` | `INFO` | |

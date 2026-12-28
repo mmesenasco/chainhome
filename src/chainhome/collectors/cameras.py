@@ -155,15 +155,15 @@ class Webcams(Collector):
         return batch
 
 
-def windy_view(doc: dict[str, Any]) -> dict[str, Any]:
+def windy_view(doc: dict[str, Any], number: str) -> dict[str, Any]:
     """The addresses that the page may open, if they really belong to Windy."""
     def safe(url: Any) -> str | None:
         host = urlsplit(url).hostname if isinstance(url, str) else None
-        good = host and url.startswith("https://") and (host + "/").endswith(".windy.com/")
+        good = host and url.startswith("https://") and f".{host}".endswith(".windy.com")
         return url if good else None
 
     images = (doc.get("images") or {}).get("current") or {}
     return {"picture": safe(images.get("preview") or images.get("thumbnail")),
             "day": safe((doc.get("player") or {}).get("day")),
-            "page": safe((doc.get("urls") or {}).get("detail")) or SOURCE,
+            "page": safe((doc.get("urls") or {}).get("detail")) or f"{SOURCE}webcams/{number}",
             "ts": parse_utc(doc["lastUpdatedOn"]) if doc.get("lastUpdatedOn") else None}

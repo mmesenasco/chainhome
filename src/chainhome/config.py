@@ -6,6 +6,10 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+# Around Tortona, and where fast trains that do not stop there do stop.
+STATIONS = ("Tortona,Voghera,Novi Ligure,Alessandria,Arquata Scrivia,Pavia,Milano Rogoredo,"
+            "Milano Centrale,Genova Piazza Principe,Asti,Piacenza")
+
 
 def _env(name: str, default: str) -> str:
     # An empty value (common in Compose files) means "use the default".
@@ -113,6 +117,6 @@ class Config:
             meshmonitor_source=_env("MESHMONITOR_SOURCE", "default"),
             windy_key=_secret("WINDY_KEY"),
             stations=tuple(n for x in _env(
-                "STATIONS", "Tortona,Voghera,Novi Ligure,Alessandria").split(",")
-                if (n := x.strip()))[:8],
+                "STATIONS", STATIONS).split(",")
+                if (n := x.strip()))[:16],
         )
