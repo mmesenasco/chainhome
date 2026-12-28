@@ -33,9 +33,12 @@ def open_session() -> aiohttp.ClientSession:
 
 
 def make_collectors(config: Config, db: Database, session) -> list[Collector]:
-    unknown = config.disabled - {c.name for c in ALL}
-    if unknown:
-        raise ValueError(f"CHAINHOME_DISABLED names unknown sources: {', '.join(sorted(unknown))}")
+    known = {c.name for c in ALL}
+    for variable, names in (("DISABLED", config.disabled), ("ENABLED", config.enabled)):
+        if unknown := names - known:
+            raise ValueError(
+                f"CHAINHOME_{variable} names unknown sources: {', '.join(sorted(unknown))}"
+            )
     return [c for cls in ALL if (c := cls(config, db, session)).enabled()]
 
 

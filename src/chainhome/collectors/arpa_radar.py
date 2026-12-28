@@ -81,6 +81,7 @@ class ArpaRadar(Collector):
     interval = 300
     max_data_age = 1800
     attribution = "Arpa Piemonte (radars in acceptance testing, data provided as is)"
+    local = True
 
     async def collect(self) -> Batch:
         root = self.config.radar_dir

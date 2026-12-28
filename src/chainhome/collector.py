@@ -33,6 +33,7 @@ class Collector(ABC):
     max_data_age: int  # beyond this the source is "stale" even if it answers
     private: bool = False  # never served by the API unless explicitly allowed
     attribution: str = ""
+    local: bool = False  # only useful in one part of Europe: off in the "europe" profile
 
     def __init__(self, config: Config, db: Database, session: aiohttp.ClientSession):
         self.config = config
@@ -40,7 +41,10 @@ class Collector(ABC):
         self.session = session
 
     def enabled(self) -> bool:
-        return self.name not in self.config.disabled
+        c = self.config
+        if self.name in c.disabled:
+            return False
+        return not self.local or c.profile == "tortona" or self.name in c.enabled
 
     @abstractmethod
     async def collect(self) -> Batch: ...

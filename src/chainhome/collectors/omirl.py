@@ -22,6 +22,7 @@ class Omirl(Collector):
     interval = 600
     max_data_age = 5400
     attribution = "OMIRL, Regione Liguria and ARPAL"
+    local = True
 
     async def collect(self) -> Batch:
         docs = {}

@@ -137,3 +137,38 @@ def test_api_escapes_and_hides_private_data(db, config):
             assert [s["source"] for s in states] == ["fake", "secret"]
 
     asyncio.run(scenario())
+
+
+LOCAL = {"arpa_radar", "omirl", "dpc_bulletin", "ingv"}
+
+
+def names(db):
+    return {c.name for c in make_collectors(Config.from_env(), db, None)}
+
+
+def test_europe_profile_leaves_out_local_sources(monkeypatch, db, config):
+    everything = names(db)
+    assert everything >= LOCAL
+    monkeypatch.setenv("CHAINHOME_PROFILE", "europe")
+    monkeypatch.setenv("CHAINHOME_LAT", "52.52")
+    monkeypatch.setenv("CHAINHOME_LON", "13.40")
+    assert names(db) == everything - LOCAL
+    monkeypatch.setenv("CHAINHOME_ENABLED", "ingv,omirl")
+    monkeypatch.setenv("CHAINHOME_DISABLED", "omirl,gdelt")
+    assert names(db) == (everything - LOCAL - {"gdelt"}) | {"ingv"}
+    monkeypatch.setenv("CHAINHOME_ENABLED", "typo")
+    with pytest.raises(ValueError, match="ENABLED.*typo"):
+        names(db)
+
+
+def test_europe_profile_needs_a_position(monkeypatch, config):
+    monkeypatch.setenv("CHAINHOME_PROFILE", "europe")
+    monkeypatch.setenv("CHAINHOME_LAT", "52.52")
+    with pytest.raises(ValueError, match="CHAINHOME_LON"):
+        Config.from_env()
+
+
+def test_unknown_profile_is_refused(monkeypatch, config):
+    monkeypatch.setenv("CHAINHOME_PROFILE", "mars")
+    with pytest.raises(ValueError, match="tortona, europe"):
+        Config.from_env()

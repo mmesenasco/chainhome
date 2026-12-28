@@ -31,6 +31,23 @@ def _bbox(name: str, default: str) -> tuple[float, float, float, float]:
     return parts  # type: ignore[return-value]
 
 
+def _names(name: str) -> frozenset[str]:
+    return frozenset(n.strip() for n in _env(name, "").split(",") if n.strip())
+
+
+PROFILES = ("tortona", "europe")
+
+
+def _profile() -> str:
+    profile = _env("PROFILE", "tortona").lower()
+    if profile not in PROFILES:
+        raise ValueError(f"CHAINHOME_PROFILE must be one of: {', '.join(PROFILES)}")
+    # Without this, somebody else's station would quietly watch the sky over Tortona.
+    if profile != "tortona" and not (_env("LAT", "") and _env("LON", "")):
+        raise ValueError(f"CHAINHOME_PROFILE={profile} needs CHAINHOME_LAT and CHAINHOME_LON")
+    return profile
+
+
 @dataclass(frozen=True)
 class Config:
     data_dir: Path
@@ -42,6 +59,8 @@ class Config:
     lon: float
     theatre: tuple[float, float, float, float]
     omirl_bbox: tuple[float, float, float, float]
+    profile: str
+    enabled: frozenset[str]
     disabled: frozenset[str]
     expose_private: bool
     retention_days: int
@@ -72,7 +91,9 @@ class Config:
             lon=float(_env("LON", "8.866")),
             theatre=_bbox("THEATRE_BBOX", "34,-25,72,45"),
             omirl_bbox=_bbox("OMIRL_BBOX", "44.35,8.6,44.95,9.4"),
-            disabled=frozenset(n.strip() for n in _env("DISABLED", "").split(",") if n.strip()),
+            profile=_profile(),
+            enabled=_names("ENABLED"),
+            disabled=_names("DISABLED"),
             expose_private=_bool("EXPOSE_PRIVATE", "false"),
             retention_days=int(_env("RETENTION_DAYS", "730")),
             track_retention_days=int(_env("TRACK_RETENTION_DAYS", "180")),
