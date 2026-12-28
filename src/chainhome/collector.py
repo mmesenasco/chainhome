@@ -73,25 +73,33 @@ def parse_utc(text: str) -> int:
     return int((value if value.tzinfo else value.replace(tzinfo=UTC)).timestamp())
 
 
-def first_delay(collector: Collector, now: int | None = None) -> float:
+def first_delay(
+    collector: Collector, now: int | None = None, *, updated: bool = False
+) -> float:
     """Seconds to wait after a start, so that restarts never add requests.
 
     Without this a container that keeps restarting would use up a daily quota in minutes.
     """
     now = now or int(time.time())
     rows = collector.db.rows(
-        "SELECT last_attempt FROM source_status WHERE source=?", (collector.name,)
+        "SELECT last_attempt, failures FROM source_status WHERE source=?", (collector.name,)
     )
-    last = rows[0]["last_attempt"] if rows else None
-    due = min(last + collector.interval - now, collector.interval) if last else 0
+    due = 0
+    # After an update every source is asked once: the new version may keep what the old one dropped.
+    if rows and rows[0]["last_attempt"] and not updated:
+        wait = collector.interval
+        if rows[0]["failures"]:
+            wait = min(wait, MAX_BACKOFF)
+        due = min(rows[0]["last_attempt"] + wait - now, wait)
     asked = int(collector.db.get_state(f"{collector.name}.wait_until") or 0) - now
     return max(due, min(asked, 86400), 0)
 
 
-async def run_forever(collector: Collector) -> None:
+async def run_forever(collector: Collector, *, updated: bool = False) -> None:
     failures = 0
     # Spread the first requests so a restart does not hit every source at once.
-    await asyncio.sleep(first_delay(collector) + random.uniform(0, 5))  # noqa: S311
+    delay = first_delay(collector, updated=updated)
+    await asyncio.sleep(delay + random.uniform(0, 5))  # noqa: S311
     while True:
         started = time.monotonic()
         try:
@@ -113,7 +121,8 @@ async def run_forever(collector: Collector) -> None:
             error = f"{type(exc).__name__}: {exc}"
             collector.db.fail(collector.name, error)
             delay = min(collector.interval * 2 ** min(failures - 1, 6), MAX_BACKOFF)
-            delay = max(delay, collector.interval)
+            # Never faster than usual, but a daily source is not left for a whole day.
+            delay = max(delay, min(collector.interval, MAX_BACKOFF))
             log.warning("%s: failed (%d in a row), %s", collector.name, failures, error)
         elapsed = time.monotonic() - started
         await asyncio.sleep(max(delay - elapsed, 1) * random.uniform(1.0, 1.05))  # noqa: S311

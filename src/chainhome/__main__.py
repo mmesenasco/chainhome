@@ -58,12 +58,18 @@ async def serve(config: Config) -> None:
     try:
         async with open_session() as session:
             collectors = make_collectors(config, db, session)
-            runner = web.AppRunner(build_app(config, db, collectors), access_log=None)
+            runner = web.AppRunner(build_app(config, db, collectors, session), access_log=None)
             await runner.setup()
             await web.TCPSite(runner, config.host, config.port).start()
             log.info("chainhome %s on port %d: %s", __version__, config.port,
                      ", ".join(c.name for c in collectors))
-            tasks = [asyncio.create_task(run_forever(c), name=c.name) for c in collectors]
+            # Noted at once, so that a program that keeps crashing does this only the first time.
+            updated = db.get_state("version") != __version__
+            db.set_state("version", __version__)
+            tasks = [
+                asyncio.create_task(run_forever(c, updated=updated), name=c.name)
+                for c in collectors
+            ]
             tasks.append(asyncio.create_task(housekeeping(config, db), name="housekeeping"))
             waiter = asyncio.create_task(stop.wait())
             # A task that ends is a bug: exit so the container is restarted, never run half dead.

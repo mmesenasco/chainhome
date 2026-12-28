@@ -4,7 +4,7 @@ Self-hosted early-warning radar built on open sources: it watches Europe and get
 closer an event is to home. Named after [Chain Home](https://en.wikipedia.org/wiki/Chain_Home),
 the British radar network of 1940.
 
-**Status: 0.3.** It records data, shows it on a map and tells whether each source is alive. The alert
+**Status: 0.4.** It records data, shows it on a map and tells whether each source is alive. The alert
 rules and the TAK bridge come next: they need a few weeks of history to know what "unusual" means.
 
 This is a personal project, built first for Tortona, in north-west Italy. It is shared because much
@@ -25,7 +25,9 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `ingv` | Earthquakes: any within 150 km, M 2+ in Italy | 5 min | |
 | `dpc_bulletin` | Civil Protection alert level for each zone, today and tomorrow | 30 min | Tortona is in zone "Scrivia" |
 | `omirl` | River levels and rain in Liguria, upstream of Tortona | 15 min | Undocumented API, may change |
-| `openwaters_ais` | Ship counts in the Ligurian Sea, Sicily Channel and Baltic; military and loitering ships | 15 min | Free for non-commercial use |
+| `openwaters_ais` | Every ship in seven European seas (no pleasure craft); a history of listed, military, rescue, works and drifting ones | 15 min | Free for non-commercial use |
+| `ship_lists` | Sanctioned ships, "shadow fleet" and port detentions, by IMO number | 1 day | OpenSanctions, **non-commercial use only** (CC BY-NC); turn it off otherwise |
+| `aircraft_list` | Operator and role of 17,000 military, state and rescue aircraft | 1 day | plane-alert-db, ODbL |
 | `meshmonitor` | Mesh nodes from your own MeshMonitor | 5 min | Off until configured, private |
 
 ### Request limits
@@ -33,7 +35,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | Provider | Published limit | Chainhome uses |
 |---|---|---|
 | adsb.lol | 500 a day per address, all programs together | 384 a day |
-| Open Waters | 20 area queries a minute per address | 3 every 15 min |
+| Open Waters | 20 area queries a minute per address | 7 every 15 min, plus 1 when you open a ship |
 | Others | None found | 50 to 900 a day each |
 
 Do not run two copies behind the same connection. When a source asks to wait, Chainhome waits,
@@ -49,7 +51,12 @@ mesh nodes, with rings at 50, 150 and 300 km from home. The list of sources is a
   removed, but some can remain, and rain far away or behind a mountain can be missed. The two blue
   circles are the limit of what the radars see.
 - News of violence is off by default: a machine classifies it, and it is often wrong.
-- An outage marker stands for the whole country, not for a place.
+- An outage colours the whole country: where exactly is not known.
+- A ship is "drifting" when it is large, says it is under way, moves at less than 4 knots for 40
+  minutes, and is neither near its port nor among ships at anchor.
+- A ship is "listed" by the IMO number it declares. That number can be false or mistyped, and being
+  "of interest" to one country is not a sanction: open the source before drawing conclusions.
+- Opening an aircraft asks planespotters.net for a photo, which your browser then loads from there.
 - Your browser loads the background map from [OpenFreeMap](https://openfreemap.org), which
   therefore sees the area you look at. Without it, the page still works with plain borders.
 
@@ -95,8 +102,8 @@ Set `CHAINHOME_PROFILE` to `europe`, and `CHAINHOME_LAT` and `CHAINHOME_LON` to 
 `CHAINHOME_ENABLED` turns single sources back on. From Rome, for example:
 `CHAINHOME_ENABLED=ingv,dpc_bulletin`.
 
-`openwaters_ais` still watches three fixed areas: the Ligurian Sea, the Sicily Channel and the
-Baltic.
+`openwaters_ais` watches seven fixed areas: the Ligurian Sea, the Sicily Channel, Gibraltar, the
+Channel, the Baltic, the Aegean and the Black Sea.
 
 ### Contributing
 
@@ -140,6 +147,9 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 |---|---|
 | `/api/status` | State of every source: `ok`, `stale` (old data), `blind` (no answer), `starting` |
 | `/api/events?source=&since=&min_severity=` | Events as GeoJSON |
+| `/api/ships` | Last position of every ship and why it is shown, GeoJSON |
+| `/api/ships/MMSI` | All that is known about one ship, with its recent path |
+| `/api/aircraft/HEX` | Operator, role and photo of an aircraft |
 | `/api/trails?source=&since=` | Their paths in the last 24 hours at most, GeoJSON |
 | `/api/cells?since=` | GNSS quality per 0.5° cell, GeoJSON |
 | `/api/radar?hours=` | Radar pictures of the last hours (24 at most) and where to lay them |

@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import html
 import json
+import logging
 import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+import aiohttp
 from aiohttp import web
 
-from . import __version__, radar
+from . import __version__, radar, ships
 from .collector import Collector, source_state
 from .collectors import arpa_radar
 from .config import Config
@@ -19,13 +21,20 @@ from .db import Database
 DB = web.AppKey("db", Database)
 CONFIG = web.AppKey("config", Config)
 COLLECTORS = web.AppKey("collectors", list)
+SESSION = web.AppKey("session", object)  # an aiohttp session, or None in tests
+ASKED = web.AppKey("asked", dict)
+
+log = logging.getLogger("chainhome")
+PHOTOS = "https://api.planespotters.net/pub/photos/hex/"
+VESSELS = "https://ais.openwaters.io/v1/vessels/"
 
 STATIC = Path(__file__).parent / "static"
 CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'"
 TILES = "https://tiles.openfreemap.org"
 MAP_CSP = (
     f"default-src 'none'; script-src 'self'; worker-src 'self' blob:; style-src 'self'; "
-    f"img-src 'self' data: blob:; connect-src 'self' {TILES}; frame-ancestors 'self'"
+    f"img-src 'self' data: blob: https://t.plnspttrs.net; connect-src 'self' {TILES}; "
+    "frame-ancestors 'self'"
 )
 TRAIL_GAP = 1800  # a longer silence starts a new line instead of joining distant points
 
@@ -175,6 +184,68 @@ async def api_stations(request: web.Request) -> web.Response:
     return web.json_response({"type": "FeatureCollection", "features": features})
 
 
+async def ask(app: web.Application, url: str, keep: int) -> dict | None:
+    """A detail fetched only when somebody opens it, remembered for a while. None if it fails."""
+    memory, now = app[ASKED], time.monotonic()
+    if url in memory and memory[url][0] > now:
+        return memory[url][1]
+    doc = None
+    try:
+        async with app[SESSION].get(url, timeout=aiohttp.ClientTimeout(total=8)) as response:
+            if response.status == 200:
+                doc = await response.json(content_type=None)
+    except (aiohttp.ClientError, TimeoutError, ValueError, AttributeError) as exc:
+        log.info("no detail from %s: %s", url, type(exc).__name__)
+    if len(memory) > 500:
+        memory.clear()
+    memory[url] = (now + (keep if doc else 60), doc)
+    return doc
+
+
+async def api_ships(request: web.Request) -> web.Response:
+    """Last position of every ship, with just enough to draw it."""
+    features = []
+    for r in request.app[DB].rows("SELECT * FROM snapshot WHERE source='openwaters_ais'"):
+        d = json.loads(r["data"])
+        features.append(_feature(r, {
+            "entity": r["entity"], "ts": r["ts"], "why": d["why"], "name": d.get("name", ""),
+            "cog": d.get("cog", d.get("heading", 0)), "still": d.get("nav_status") in (1, 5),
+        }))
+    response = web.json_response({"type": "FeatureCollection", "features": features})
+    response.enable_compression()
+    return response
+
+
+async def api_ship(request: web.Request) -> web.Response:
+    """All that is known about one ship, and where it has been."""
+    mmsi, db = request.match_info["mmsi"], request.app[DB]
+    rows = db.rows("SELECT * FROM snapshot WHERE source='openwaters_ais' AND entity=?", (mmsi,))
+    if not rows:
+        raise web.HTTPNotFound(text="unknown ship")
+    d = json.loads(rows[0]["data"])
+    d |= {"entity": mmsi, "ts": rows[0]["ts"], "type_name": ships.type_name(d.get("type")),
+          "status": ships.NAV_STATUS.get(d.get("nav_status")),
+          "port": ships.port(d.get("destination")),
+          "listing": db.lookup("ship_lists", str(d["imo"])) if d.get("imo") else None}
+    if d["listing"] and not ships.believable(d, d["listing"]):
+        d["listing"] = None
+    track = await ask(request.app, f"{VESSELS}{mmsi}/track", 300)
+    geometry = (track or {}).get("geometry") or {}
+    d["path"] = geometry.get("coordinates") if geometry.get("type") == "LineString" else None
+    return web.json_response(d)
+
+
+async def api_aircraft(request: web.Request) -> web.Response:
+    """Who flies an aircraft, and a photo if somebody took one."""
+    address = request.match_info["hex"].lower()
+    out = {"known": request.app[DB].lookup("aircraft_list", address), "photo": None}
+    photos = ((await ask(request.app, PHOTOS + address, 86400)) or {}).get("photos") or []
+    if photos:
+        p = photos[0]
+        out["photo"] = {"src": p["thumbnail"]["src"], "link": p["link"], "by": p["photographer"]}
+    return web.json_response(out)
+
+
 async def api_radar(request: web.Request) -> web.Response:
     """The radar pictures of the last hours and where to lay them."""
     active = any(c.name == "arpa_radar" for c in request.app[COLLECTORS])
@@ -293,14 +364,19 @@ async def _revalidate(request: web.Request, response: web.StreamResponse) -> Non
     response.headers.setdefault("Cache-Control", "no-cache")
 
 
-def build_app(config: Config, db: Database, collectors: list[Collector]) -> web.Application:
+def build_app(
+    config: Config, db: Database, collectors: list[Collector], session: object = None
+) -> web.Application:
     app = web.Application()
     app[CONFIG], app[DB], app[COLLECTORS] = config, db, collectors
+    app[SESSION], app[ASKED] = session, {}
     app.on_response_prepare.append(_revalidate)
     app.add_routes([
         web.get("/", index), web.get("/status", status_page), web.get("/api/config", api_config),
         web.get("/api/trails", api_trails), web.get("/api/cells", api_cells),
         web.get("/api/stations", api_stations), web.get("/api/radar", api_radar),
+        web.get("/api/ships", api_ships), web.get(r"/api/ships/{mmsi:\d{9}}", api_ship),
+        web.get("/api/aircraft/{hex:[0-9a-fA-F]{6}}", api_aircraft),
         web.get("/api/radar/{name}", api_radar_frame), web.static("/static", STATIC),
         web.get("/healthz", healthz), web.get("/api/status", api_status),
         web.get("/api/events", api_events), web.get("/api/tracks", api_tracks),
