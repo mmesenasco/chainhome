@@ -73,6 +73,12 @@ The arrow also gives, for each source, the time of the data, when it was last re
 The **Events** tab lists what happened in the layers that are on. In Home it reaches 150 km, which you can change;
 serious events are listed from anywhere, except closed roads.
 
+**Radar** is a view centred on home whose layers follow the zoom. At the scale of Europe it shows clouds, aircraft, jamming,
+air alerts and outages; of a region, weather, rivers, fires, earthquakes and stopped lines; close by, also trains, roads
+and cameras. Outside its scale a layer still shows what is serious: a river above guard level, a very large fire, an
+event of severity 2, or a smaller one within 50 km of home. The list of events reaches everywhere, 300 km or 50 km.
+A layer you switch on by hand shows at every zoom.
+
 The presets **Home**, **Military**, **Hazards** and **Networks** choose the layers and the area together. What you
 change by hand is kept with that preset; colours switched off count for all of them. "Undo changes" brings
 back the original.

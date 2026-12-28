@@ -104,6 +104,7 @@ const SHORT = { radar: "radar", roads: "incidents", rail: "railways", running: "
   emergency: "emergencies", space: "space weather", news: "news", rivers: "rivers", weather: "cities", air: "air pollution", cables: "cables", energy: "pipelines, wind", ranges: "military areas", nuclear: "nuclear", mesh: "mesh" };
 // Presets: which layers, and where to look. What the reader then changes is kept with each preset.
 const VIEWS = {
+  radar: { label: "Radar", title: "Centred on home: the layers follow the zoom", on: [] },
   home: { label: "Home", title: "What matters around home", place: "home",
     on: ["aircraft", "circling", "emergency", "radar", "lightning", "weather", "rivers", "alert", "roads", "flow", "rail", "running", "trains", "strikes", "cameras", "webcams", "fires", "quake", "grid", "outage", "mesh"] },
   military: { label: "Military", title: "Aircraft, ships, jamming and alerts over Europe", place: "europe",
@@ -113,6 +114,26 @@ const VIEWS = {
   networks: { label: "Networks", title: "Cables, pipelines, power, internet and satellites", place: "europe",
     on: ["cables", "energy", "nuclear", "grid", "outage", "space", "gnss", "ships", "fires"] },
 };
+// The "Radar" view: what is worth seeing depends on how close one looks. From far, what crosses countries; at the
+// scale of a region, what threatens it; close by, what moves in the streets and on the rails.
+const BANDS = [ // "reach" is how far the list of events goes, in km; 0 is everywhere
+  { id: "wide", label: "Europe", below: 6.2, reach: 0,
+    on: ["clouds", "lightning", "aircraft", "emergency", "gnss", "airspace", "sirens", "outage", "ships", "grid", "space", "strikes"] },
+  { id: "medium", label: "Region", below: 8.8, reach: 300,
+    on: ["radar", "lightning", "weather", "aircraft", "emergency", "circling", "ships", "rivers", "alert", "fires", "quake", "rail", "outage", "grid", "strikes"] },
+  { id: "close", label: "Local", below: 99, reach: 50,
+    on: ["radar", "lightning", "weather", "aircraft", "emergency", "circling", "ships", "rivers", "alert", "fires", "quake", "rail", "running", "trains", "roads", "flow", "cameras", "webcams", "mesh", "strikes", "grid"] },
+];
+VIEWS.radar.on = [...new Set(BANDS.flatMap((b) => b.on))];
+// Outside its own scale a layer still shows what is serious. For events the test is in "matters".
+const SERIOUS = {
+  rivers: [">=", ["coalesce", ["get", "over"], -1], 2],
+  fires: [">=", ["get", "mw"], 300],
+  trains: has("state", 2), ships: has("why", "listed", "military"),
+};
+const SERIOUS_EVENTS = new Set(["quake", "alert", "emergency", "circling", "rail", "roads"]);
+const matters = ({ geometry, properties: p }) => p.severity >= (p.kind === "road" ? 9 : 2)
+  || (p.severity >= 1 && Boolean(geometry) && km(home, geometry.coordinates) <= 50);
 // No past is kept for these: while the clock is moved back they are hidden rather than wrong.
 const LIVE_ONLY = new Set(["flow", "running", "trains", "cameras", "webcams", "traffic", "weather", "air", "mesh"]);
 const OTHER_KINDS = new Set(["weather_alert", "internet_outage", "aircraft_emergency", "aircraft_circling", "aircraft_nearby", "space_weather", "grid_frequency", "news_violence",
@@ -131,6 +152,7 @@ const state = {
   near: { home: 150, ...(typeof saved.near === "object" ? saved.near : {}) }, // how far the list of events reaches in each preset, km; 0 is everywhere
   open: new Set(), // layers whose details are unfolded
   off: new Set(),
+  band: BANDS[1],
   folded: new Set(saved.edits && Array.isArray(saved.folded) ? saved.folded : GROUPS.map((g) => g.id)),
   ground: ["satellite", "recent"].includes(saved.ground) ? saved.ground : "map", // what lies under the layers
   at: null, // the moment on the map; null is the present
@@ -153,6 +175,12 @@ if (!saved.edits && saved.view === "mine" && Array.isArray(saved.off)) {
 }
 const settle = () => { state.off = new Set(LAYERS.map((l) => l.id).filter((id) => preset(id) === state.edits[state.view].has(id))); };
 settle();
+// How much of a layer is drawn now: "all", only what is "serious", or nothing.
+function shown(id) {
+  if (state.off.has(id)) return "";
+  if (state.view !== "radar" || state.edits.radar.has(id) || state.band.on.includes(id)) return "all";
+  return id in SERIOUS || SERIOUS_EVENTS.has(id) ? "serious" : "";
+}
 const save = () => {
   try {
     localStorage.setItem("chainhome", JSON.stringify({
@@ -787,7 +815,7 @@ function whereIs(train, at) {
   return [0, 1].map((k) => way[i - 1][k] + f * (way[i][k] - way[i - 1][k]));
 }
 function moveTrains() {
-  if (document.hidden || state.at || state.off.has("running") || map.getZoom() < 7) return;
+  if (document.hidden || state.at || !shown("running") || map.getZoom() < 7) return;
   const at = now();
   map.getSource("running")?.setData(fc(moving.trains.flatMap((t) => {
     const point = whereIs(t, at);
@@ -813,10 +841,11 @@ function filterMarks() {
   for (const layer of LAYERS) {
     if (!layer.legend) continue;
     const tests = muted(layer).map((line) => line[2]);
+    if (shown(layer.id) === "serious" && SERIOUS[layer.id]) tests.push(["!", SERIOUS[layer.id]]);
     for (const id of [...layer.map, ...(layer.id === "aircraft" ? ["aircraft-labels"] : [])]) {
       if (id === "trails") {
         // A trail knows only whose it is.
-        const roles = new Set(tests.flatMap((t) => t[2][1]));
+        const roles = new Set(tests.flatMap((t) => t[2][1])); // aircraft have no "serious" test
         const gone = state.planes.filter((f) => roles.has(f.properties.role)).map((f) => f.properties.entity);
         map.setFilter(id, gone.length ? ["!", has("entity", ...gone)] : null);
         continue;
@@ -832,19 +861,20 @@ function applyLayers() {
   for (const layer of LAYERS) {
     for (const id of [...(layer.map || []), ...(layer.id === "aircraft" ? ["aircraft-labels"] : [])]) {
       if (id === "radar") continue; // drawRadar decides, from the age of the picture
-      const hidden = state.off.has(layer.id) || (state.at && LIVE_ONLY.has(layer.id));
+      const hidden = !shown(layer.id) || (state.at && LIVE_ONLY.has(layer.id));
       map.setLayoutProperty(id, "visibility", hidden ? "none" : "visible");
     }
   }
   const visible = state.events.filter((f) => !state.off.has(layerOf(f.properties.kind)) && (!state.at || f.properties.ts <= state.at));
-  map.getSource("events").setData(fc(visible.filter((f) => f.geometry && !DRAWN_ELSEWHERE.has(f.properties.kind))));
+  const drawn = (f, layer) => shown(layer) === "all" || (shown(layer) === "serious" && matters(f));
+  map.getSource("events").setData(fc(visible.filter((f) => f.geometry && !DRAWN_ELSEWHERE.has(f.properties.kind) && drawn(f, layerOf(f.properties.kind)))));
   const ongoing = new Set(), past = new Set(); // countries with an outage: strong while it lasts, faint afterwards
   for (const { properties: p } of visible) if (p.kind === "internet_outage" && p.severity) (p.ongoing && !state.at ? ongoing : past).add(p.country);
   map.setFilter("outages", ["in", ["get", "code"], ["literal", [...ongoing, ...past]]]);
   map.setPaintProperty("outages", "fill-opacity", ["case", ["in", ["get", "code"], ["literal", [...ongoing]]], 0.4, 0.12]);
   map.setPaintProperty("outages", "fill-color", ["case", ["in", ["get", "code"], ["literal", [...ongoing]]], SEVERITY[2], SEVERITY[1]]);
-  map.getSource("rail").setData(fc(state.off.has("rail") ? [] : railMarks()));
-  map.getSource("roads").setData(fc(state.off.has("roads") ? [] : roadsNow()));
+  map.getSource("rail").setData(fc(railMarks().filter((f) => drawn(f, "rail"))));
+  map.getSource("roads").setData(fc(roadsNow().filter((f) => drawn(f, "roads"))));
   drawFeed(visible);
   drawRadar();
   drawClouds();
@@ -867,7 +897,7 @@ function isAway({ geometry, properties: p }, reach) {
 }
 function drawFeed(events) {
   // The same outage comes back many times a day: one row, with how often.
-  const groups = new Map(), away = new Set(), reach = state.near[state.view] || 0;
+  const groups = new Map(), away = new Set(), reach = state.near[state.view] ?? (state.view === "radar" ? state.band.reach : 0);
   const strikes = events.filter((f) => f.properties.kind === "strike" && f.properties.end > (state.at || now())).map((f) => f.properties).sort((a, b) => a.start - b.start);
   drawStrikes(strikes);
   for (const f of events) {
@@ -1094,7 +1124,7 @@ async function refreshRadar(hours = 1) {
 }
 function drawRadar() {
   if (!radar.active) return;
-  const on = !state.off.has("radar"), at = state.at || now();
+  const on = Boolean(shown("radar")), at = state.at || now();
   const frame = radar.frames.findLast((f) => f.ts <= at);
   // An old picture shown as the present would be worse than none.
   const old = !frame || at - frame.ts > (state.at ? 15 * 60 : RADAR_OLD);
@@ -1116,7 +1146,7 @@ async function refreshClouds() {
 function drawClouds() {
   if (!clouds.active) return;
   const at = state.at || now(), frame = clouds.frames.findLast((f) => f.ts <= at);
-  const old = !frame || at - frame.ts > (state.at ? 3600 : 2 * 3600), on = !state.off.has("clouds");
+  const old = !frame || at - frame.ts > (state.at ? 3600 : 2 * 3600), on = Boolean(shown("clouds"));
   map.setLayoutProperty("clouds", "visibility", on && !old ? "visible" : "none");
   $("count-clouds").textContent = old ? (state.at ? "no picture" : "waiting") : new Date(frame.ts * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   if (on && !old && clouds.shown !== frame.url) { clouds.shown = frame.url; map.getSource("clouds").updateImage({ url: frame.url, coordinates: clouds.corners }); }
@@ -1389,7 +1419,7 @@ for (const group of GROUPS) {
       return chip;
     });
     list.append(el("li", { id: `layer-${layer.id}` },
-      el("div", { className: "line", title: layer.about }, el("label", {}, box, swatch.firstChild, el("span", { className: "name" }, layer.label, el("small", { className: "age", id: `age-${layer.id}` })), el("span", { className: "count", id: `count-${layer.id}` })), more),
+      el("div", { className: "line", title: layer.about }, el("label", {}, box, swatch.firstChild, el("span", { className: "name" }, layer.label, el("small", { className: "age", id: `age-${layer.id}` }), el("small", { className: "scale-note", id: `scale-${layer.id}` })), el("span", { className: "count", id: `count-${layer.id}` })), more),
       el("div", { className: "about", id: `about-${layer.id}`, hidden: true }, el("p", { textContent: layer.about }), el("ul", { className: "sources", id: `sources-${layer.id}` }),
         ...(lines.length ? [el("div", { className: "chips", role: "group", ariaLabel: `Filter ${layer.label}` }, ...lines)] : []),
         ...(layer.id === "air" ? [el("div", { id: "air-box" })] : []),
@@ -1402,6 +1432,9 @@ function drawPanel() {
     const off = state.off.has(layer.id), open = state.open.has(layer.id);
     $(`box-${layer.id}`).checked = !off;
     $(`layer-${layer.id}`).classList.toggle("off", off);
+    const level = shown(layer.id), later = !off && level !== "all", own = BANDS.findIndex((b) => b.on.includes(layer.id));
+    $(`layer-${layer.id}`).classList.toggle("later", later && !level);
+    $(`scale-${layer.id}`).textContent = !later ? "" : level ? "serious only" : own > BANDS.indexOf(state.band) ? "zoom in" : "zoom out";
     $(`layer-${layer.id}`).classList.toggle("filtered", !off && muted(layer).length > 0);
     $(`about-${layer.id}`).hidden = !open;
     $(`more-${layer.id}`).setAttribute("aria-expanded", String(open));
@@ -1409,15 +1442,16 @@ function drawPanel() {
   for (const chip of document.querySelectorAll(".chip")) chip.setAttribute("aria-pressed", String(!state.muted.has(chip.dataset.key)));
   let total = 0;
   for (const group of GROUPS) {
-    const here = group.layers.filter(present), on = here.filter((id) => !state.off.has(id));
+    const here = group.layers.filter(present), on = here.filter((id) => shown(id));
     const all = $(`all-${group.id}`), folded = state.folded.has(group.id), short = $(`short-${group.id}`);
     total += on.length;
-    all.checked = on.length > 0 && on.length === here.length; all.indeterminate = on.length > 0 && on.length < here.length;
+    const ticked = here.filter((id) => !state.off.has(id)).length;
+    all.checked = ticked > 0 && ticked === here.length; all.indeterminate = ticked > 0 && ticked < here.length;
     $(`sum-${group.id}`).textContent = `${on.length} of ${here.length}`;
     // Folded, a group still says what it shows and what is wrong.
     const silent = on.filter((id) => $(`count-${id}`).classList.contains("silent"));
     const names = (ids) => ids.map((id) => SHORT[id]).join(", "), fine = on.filter((id) => !silent.includes(id));
-    short.replaceChildren(on.length ? names(fine) : "nothing shown",
+    short.replaceChildren(on.length ? names(fine) : ticked ? "at another zoom" : "nothing shown",
       ...(silent.length ? [el("em", { textContent: `${fine.length ? " · " : ""}no answer: ${names(silent)}` })] : []));
     short.hidden = !folded;
     $(`group-${group.id}`).hidden = folded;
@@ -1426,7 +1460,8 @@ function drawPanel() {
   }
   for (const button of $("views").children) button.setAttribute("aria-pressed", String(button.value === state.view));
   const changes = [...state.edits[state.view]].filter(present).length + LAYERS.filter((l) => present(l.id) && !state.off.has(l.id) && muted(l).length).length;
-  $("view-about").textContent = `${VIEWS[state.view].title}. ${total} layers${changes ? `, ${changes} ${changes === 1 ? "change" : "changes"} by you.` : "."}`;
+  const scale = BANDS.indexOf(state.band), hint = ["Zoom in for rivers, fires and earthquakes.", "Zoom in for trains, roads and cameras; out for clouds and conflicts.", "Zoom out for the region."][scale];
+  $("view-about").textContent = `${state.view === "radar" ? `${state.band.label} scale. ${hint} ` : `${VIEWS[state.view].title}. `}${total} layers${changes ? `, ${changes} ${changes === 1 ? "change" : "changes"} by you.` : "."}`;
   $("view-reset").hidden = !changes;
 }
 $("view-reset").onclick = () => {
@@ -1435,8 +1470,8 @@ $("view-reset").onclick = () => {
 };
 const goPlace = { home: () => goHome(), europe: () => goEurope(), region: () => map.fitBounds([[home[0] - 4.2, home[1] - 2.6], [home[0] + 4.2, home[1] + 2.4]], { padding: 10 }) };
 for (const [id, view] of Object.entries(VIEWS)) {
-  const button = el("button", { value: id, id: `view-${id}`, textContent: view.label, title: `${view.title}. Moves the map there.` });
-  button.onclick = () => { state.view = id; settle(); save(); applyLayers(); goPlace[view.place](); };
+  const button = el("button", { value: id, id: `view-${id}`, textContent: view.label, title: view.place ? `${view.title}. Moves the map there.` : `${view.title}.` });
+  button.onclick = () => { state.view = id; settle(); save(); applyLayers(); goPlace[view.place]?.(); };
   $("views").append(button);
 }
 for (const [label, hours] of Object.entries(WINDOWS)) $("window").append(el("option", { value: hours, textContent: `Last ${label}`, selected: hours === state.hours }));
@@ -1444,6 +1479,14 @@ $("window").onchange = (e) => {
   state.hours = Number(e.target.value); save();
   if (state.at) backToNow(); else { drawBar(); refresh(); }
 };
+// A little slack, so that a zoom near the edge does not flicker between two scales.
+function setBand() {
+  const zoom = map.getZoom(), at = BANDS.indexOf(state.band), slack = 0.15;
+  if (zoom < state.band.below + slack && (!at || zoom > BANDS[at - 1].below - slack)) return;
+  state.band = BANDS.find((b) => zoom < b.below);
+  if (state.view === "radar" && map.getSource("events")) applyLayers();
+}
+map.on("zoom", setBand);
 const [south, west, north, east] = config.theatre;
 const goHome = (options) => { const c = circle(home, 160); map.fitBounds([[c[72][0], c[48][1]], [c[24][0], c[0][1]]], { padding: 20, ...options }); };
 control_home.onclick = () => goHome();
@@ -1462,7 +1505,7 @@ const tick = () => {
 tick(); setInterval(tick, 5000); setInterval(moveTrains, 1000); map.on("zoomend", moveTrains);
 
 const begin = async () => {
-  addLayers(); setGround(state.ground); setPanel(state.closed); drawBar();
+  setBand(); addLayers(); setGround(state.ground); setPanel(state.closed); drawBar();
   regionNames = new Map((await get("/static/ukraine.json")).features.map((f) => [f.properties.code, f.properties.name]));
   if (!sharedView) goHome({ duration: 0 });
   await refresh();

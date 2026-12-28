@@ -248,7 +248,9 @@ class Trains(Collector):
     async def ids(self) -> dict[str, str]:
         wanted = ",".join(self.config.stations)
         saved = json.loads(self.db.get_state("trains.ids") or "{}")
-        if saved.get("wanted") == wanted:
+        complete = len(saved.get("ids", ())) == len(self.config.stations)
+        # A name not found is looked for again every day: the list may change.
+        if saved.get("wanted") == wanted and (complete or time.time() - saved["ts"] < 86400):
             return saved["ids"]
         _, body, _ = await self.get(BOARDS + "Home")
         listed = {plain(html.unescape(name)): number
@@ -256,7 +258,8 @@ class Trains(Collector):
         found = {n: listed[plain(n)] for n in self.config.stations if plain(n) in listed}
         if not found:
             raise ValueError(f"RFI does not know these stations: {wanted}")
-        self.db.set_state("trains.ids", json.dumps({"wanted": wanted, "ids": found}))
+        self.db.set_state("trains.ids", json.dumps(
+            {"wanted": wanted, "ids": found, "ts": int(time.time())}))
         return found
 
     async def collect(self) -> Batch:
