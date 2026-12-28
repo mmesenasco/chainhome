@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS cells (
   source TEXT NOT NULL, ts INTEGER NOT NULL, cell TEXT NOT NULL,
   total INTEGER NOT NULL, degraded INTEGER NOT NULL, rated INTEGER NOT NULL,
   PRIMARY KEY (source, ts, cell)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS places (
+  source TEXT NOT NULL, series TEXT NOT NULL, name TEXT NOT NULL,
+  lat REAL NOT NULL, lon REAL NOT NULL, PRIMARY KEY (source, series)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS source_status (
   source TEXT PRIMARY KEY, last_attempt INTEGER, last_ok INTEGER, data_ts INTEGER,
   failures INTEGER NOT NULL DEFAULT 0, error TEXT, note TEXT);
@@ -54,6 +57,16 @@ class Sample:
     series: str
     ts: int
     value: float
+
+
+@dataclass(frozen=True)
+class Place:
+    """Where the instrument behind a series stands."""
+
+    series: str
+    name: str
+    lat: float
+    lon: float
 
 
 @dataclass(frozen=True)
@@ -82,6 +95,7 @@ class Batch:
     samples: list[Sample] = field(default_factory=list)
     tracks: list[Track] = field(default_factory=list)
     cells: list[Cell] = field(default_factory=list)
+    places: list[Place] = field(default_factory=list)
     data_ts: int | None = None  # time of the newest data, by the provider's clock
     note: str = ""
 
@@ -128,6 +142,10 @@ class Database:
             self.conn.executemany(
                 "INSERT OR REPLACE INTO cells VALUES (?,?,?,?,?,?)",
                 [(source, c.ts, c.cell, c.total, c.degraded, c.rated) for c in batch.cells],
+            )
+            self.conn.executemany(
+                "INSERT OR REPLACE INTO places VALUES (?,?,?,?,?)",
+                [(source, p.series, p.name, p.lat, p.lon) for p in batch.places],
             )
             self.conn.execute(
                 "INSERT INTO source_status VALUES (?,?,?,?,0,NULL,?) "

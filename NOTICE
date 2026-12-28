@@ -65,3 +65,7 @@ remove any dataset whose terms don't fit your use.
 The 3D models under public/models/ are the project's procedural fleet
 models, generated from code by the project maintainers, and are covered by
 the MIT license above like the source code. See public/models/README.md.
+
+Bundled in src/chainhome/static:
+- MapLibre GL JS 6.23.1, BSD 3-Clause; see static/vendor/maplibre-LICENSE.txt
+- borders.json, from Natural Earth (public domain) through world-atlas 2.0.2, ISC

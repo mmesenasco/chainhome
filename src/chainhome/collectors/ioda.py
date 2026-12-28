@@ -7,12 +7,10 @@ import time
 
 from ..collector import Collector
 from ..db import Batch, Event, Sample
+from ..geo import COUNTRY_POINTS
 
 API = "https://api.ioda.inetintel.cc.gatech.edu/v2/outages/events"
-COUNTRIES = set(
-    "AD AL AT BA BE BG BY CH CY CZ DE DK EE ES FI FR GB GE GR HR HU IE IS IT LI LT LU LV MC MD ME "
-    "MK MT NL NO PL PT RO RS RU SE SI SK SM TR UA VA XK".split()
-)
+COUNTRIES = set(COUNTRY_POINTS)
 # In very small countries one operator's maintenance looks like a national outage.
 TINY = {"AD", "LI", "MC", "SM", "VA"}
 
@@ -43,10 +41,11 @@ class Ioda(Collector):
             ongoing = end >= now - 1800
             if ongoing:
                 active[code].add(row["datasource"])
+            lat, lon = COUNTRY_POINTS[code]
             severity = 0 if code in TINY else 1 if row["duration"] < 3600 else 2
             batch.events.append(Event(
                 uid=f"{code}-{row['datasource']}-{row['start']}", kind="internet_outage",
-                ts=row["start"], severity=severity,
+                ts=row["start"], severity=severity, lat=lat, lon=lon,
                 title=f"{row['location_name']}: drop seen by {row['datasource']}",
                 data={"country": code, "datasource": row["datasource"], "score": row["score"],
                       "duration": row["duration"], "ongoing": ongoing},

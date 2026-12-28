@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chainhome</title>
+<link rel="icon" href="/static/favicon.svg">
+<link rel="stylesheet" href="/static/vendor/maplibre-gl.css">
+<link rel="stylesheet" href="/static/app.css">
+<script type="module" src="/static/app.js"></script>
+</head>
+<body>
+<div id="map" aria-label="Map"></div>
+<header>
+  <img src="/static/favicon.svg" alt="" width="28" height="28">
+  <h1>chainhome</h1>
+  <button id="toggle" aria-expanded="true" aria-controls="panel">Panel</button>
+  <span class="grow"></span>
+  <a id="health" href="/status">Sources …</a>
+  <time id="clock"></time>
+</header>
+<p id="offline" role="alert" hidden></p>
+<aside id="panel">
+  <div class="row">
+    <div class="group" id="windows" role="group" aria-label="Time window"></div>
+    <div class="group" role="group" aria-label="Go to">
+      <button id="go-home">Home</button><button id="go-europe">Europe</button>
+    </div>
+  </div>
+  <section aria-label="Layers"><ul id="layers"></ul></section>
+  <section class="feed">
+    <div class="row"><h2>Events</h2>
+      <label><input type="checkbox" id="serious"> Severity 2+</label></div>
+    <ol id="feed"></ol>
+  </section>
+</aside>
+</body>
+</html>

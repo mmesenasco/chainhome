@@ -9,7 +9,7 @@ import json
 import time
 
 from ..collector import Collector, parse_utc
-from ..db import Batch, Sample
+from ..db import Batch, Place, Sample
 from ..geo import inside
 
 API = "https://omirl.regione.liguria.it/Omirl/rest/stations"
@@ -44,6 +44,7 @@ class Omirl(Collector):
                     continue
                 series = f"{SENSORS[sensor]}/{s['shortCode']}/{s['name']}"
                 batch.samples.append(Sample(series, ts, round(s["value"], 3)))
+                batch.places.append(Place(series, s["name"], s["lat"], s["lon"]))
         batch.data_ts = max((s.ts for s in batch.samples), default=None)
         if not batch.samples:
             raise ValueError("no fresh station in the area")

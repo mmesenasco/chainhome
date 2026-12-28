@@ -4,9 +4,8 @@ Self-hosted early-warning radar built on open sources: it watches Europe and get
 closer an event is to home. Named after [Chain Home](https://en.wikipedia.org/wiki/Chain_Home),
 the British radar network of 1940.
 
-**Status: 0.1, collection only.** It records data and shows whether each source is alive. The map,
-the alert rules and the TAK bridge come next: they need a few weeks of history to know what
-"unusual" means.
+**Status: 0.2.** It records data, shows it on a map and tells whether each source is alive. The alert
+rules and the TAK bridge come next: they need a few weeks of history to know what "unusual" means.
 
 This is a personal project, built first for Tortona, in north-west Italy. It is shared because much
 of it works anywhere in Europe: see [Using it elsewhere](#using-it-elsewhere).
@@ -39,6 +38,16 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 
 Do not run two copies behind the same connection. When a source asks to wait, Chainhome waits,
 also across restarts, and a restart does not repeat a request that is not due yet.
+
+## The map
+
+The home page shows aircraft, ships, earthquakes, alerts, outages, GNSS quality, river levels and
+mesh nodes, with rings at 50, 150 and 300 km from home. The list of sources is at `/status`.
+
+- News of violence is off by default: a machine classifies it, and it is often wrong.
+- An outage marker stands for the whole country, not for a place.
+- Your browser loads the background map from [OpenFreeMap](https://openfreemap.org), which
+  therefore sees the area you look at. Without it, the page still works with plain borders.
 
 ## Install
 
@@ -127,6 +136,9 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 |---|---|
 | `/api/status` | State of every source: `ok`, `stale` (old data), `blind` (no answer), `starting` |
 | `/api/events?source=&since=&min_severity=` | Events as GeoJSON |
+| `/api/trails?source=&since=` | Their paths in the last 24 hours at most, GeoJSON |
+| `/api/cells?since=` | GNSS quality per 0.5° cell, GeoJSON |
+| `/api/stations` | Latest value of each river and rain station, and its change in an hour, GeoJSON |
 | `/api/tracks?source=&since=` | Last position of each aircraft or node, GeoJSON |
 | `/api/samples?source=` | Series of a source; add `&series=` for its values |
 | `/healthz` | Whether the program runs, for Docker. A dead source does not make it unhealthy |

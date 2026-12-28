@@ -6,6 +6,7 @@ import html
 import json
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 
 from aiohttp import web
 
@@ -18,7 +19,14 @@ DB = web.AppKey("db", Database)
 CONFIG = web.AppKey("config", Config)
 COLLECTORS = web.AppKey("collectors", list)
 
+STATIC = Path(__file__).parent / "static"
 CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'"
+TILES = "https://tiles.openfreemap.org"
+MAP_CSP = (
+    f"default-src 'none'; script-src 'self'; worker-src 'self' blob:; style-src 'self'; "
+    f"img-src 'self' data: blob:; connect-src 'self' {TILES}; frame-ancestors 'self'"
+)
+TRAIL_GAP = 1800  # a longer silence starts a new line instead of joining distant points
 
 
 def _int(request: web.Request, name: str, default: int, low: int, high: int) -> int:
@@ -100,6 +108,80 @@ async def api_tracks(request: web.Request) -> web.Response:
     ]})
 
 
+async def api_trails(request: web.Request) -> web.Response:
+    """Where each aircraft or ship has been, as lines. At most the last 24 hours."""
+    where, params = _filters(request)
+    rows = request.app[DB].rows(
+        f"SELECT source, entity, ts, lat, lon FROM tracks WHERE {where} AND ts >= ? "
+        "ORDER BY source, entity, ts", [*params, int(time.time()) - 86400],
+    )
+    lines: list[tuple[str, str, list]] = []
+    last = None
+    for r in rows:
+        key = (r["source"], r["entity"])
+        if last is None or last[0] != key or r["ts"] - last[1] > TRAIL_GAP:
+            lines.append((*key, []))
+        lines[-1][2].append([round(r["lon"], 4), round(r["lat"], 4)])
+        last = (key, r["ts"])
+    return web.json_response({"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": {"type": "LineString", "coordinates": points},
+         "properties": {"source": source, "entity": entity}}
+        for source, entity, points in lines if len(points) > 1
+    ]})
+
+
+async def api_cells(request: web.Request) -> web.Response:
+    """GNSS quality: how many of the aircraft that crossed each 0.5 degree cell had trouble."""
+    since = _int(request, "since", int(time.time()) - 86400, 0, 1 << 40)
+    rows = request.app[DB].rows(
+        "SELECT cell, SUM(rated) AS rated, SUM(degraded) AS degraded FROM cells WHERE ts >= ? "
+        "GROUP BY cell HAVING SUM(rated) > 0", (since,),
+    )
+    features = []
+    for r in rows:
+        south, west = map(float, r["cell"].split(","))
+        north, east = south + 0.5, west + 0.5
+        ring = [[west, south], [east, south], [east, north], [west, north], [west, south]]
+        features.append({
+            "type": "Feature", "geometry": {"type": "Polygon", "coordinates": [ring]},
+            "properties": {"rated": r["rated"], "degraded": r["degraded"]},
+        })
+    return web.json_response({"type": "FeatureCollection", "features": features})
+
+
+async def api_stations(request: web.Request) -> web.Response:
+    """Latest value of every series with a known place, and its change over the last hour."""
+    private = [c.name for c in request.app[COLLECTORS] if c.private]
+    hidden = set() if request.app[CONFIG].expose_private else set(private)
+    since = int(time.time()) - 3 * 3600
+    features = []
+    for p in request.app[DB].rows("SELECT * FROM places"):
+        if p["source"] in hidden:
+            continue
+        values = request.app[DB].rows(
+            "SELECT ts, value FROM samples WHERE source=? AND series=? AND ts>=? ORDER BY ts",
+            (p["source"], p["series"], since),
+        )
+        if not values:
+            continue
+        now = values[-1]
+        before = [v for v in values if 3000 <= now["ts"] - v["ts"] <= 4200]
+        features.append(_feature(p, {
+            "source": p["source"], "series": p["series"], "kind": p["series"].split("/")[0],
+            "name": p["name"], "ts": now["ts"], "value": now["value"],
+            "change_1h": round(now["value"] - before[-1]["value"], 3) if before else None,
+        }))
+    return web.json_response({"type": "FeatureCollection", "features": features})
+
+
+async def api_config(request: web.Request) -> web.Response:
+    """What the map needs to draw itself."""
+    c = request.app[CONFIG]
+    return web.json_response({
+        "version": __version__, "home": [c.lon, c.lat], "theatre": c.theatre, "tiles": TILES,
+    })
+
+
 async def api_samples(request: web.Request) -> web.Response:
     """Without 'series', the list of series; with it, its values."""
     source, series = request.query.get("source"), request.query.get("series")
@@ -129,14 +211,15 @@ def _when(ts: int | None) -> str:
 
 PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="60">
-<title>Chainhome</title><style>
+<title>Chainhome - sources</title><style>
 body{{font:15px/1.5 system-ui,sans-serif;margin:2rem auto;max-width:70rem;padding:0 1rem;
-background:#101418;color:#dde3e8}}h1{{font-size:1.4rem}}h2{{font-size:1.1rem;margin-top:2rem}}
+background:#101418;color:#dde3e8}}h1{{font-size:1.4rem}}h2{{font-size:1.1rem;margin-top:2rem}}a{{color:#4cc9ba}}
 .wrap{{overflow-x:auto}}table{{border-collapse:collapse;width:100%}}
 th,td{{text-align:left;padding:.4rem .7rem;border-bottom:1px solid #2a323a;vertical-align:top}}
 th{{color:#9aa7b2;font-weight:600}}.ok{{color:#6fd08c}}.stale{{color:#f0c052}}
 .blind{{color:#ff8a80;font-weight:600}}.starting{{color:#9aa7b2}}td.t{{white-space:nowrap}}
 small{{color:#9aa7b2}}</style></head><body><h1>Chainhome {version}</h1>
+<p><a href="/">Map</a></p>
 <p><small>Times are UTC. "Blind" means the source does not answer: no news from it is not good
 news.</small></p>
 <div class="wrap"><table><tr><th>Source</th><th>State</th><th>Last answer</th><th>Newest data</th>
@@ -147,6 +230,14 @@ news.</small></p>
 
 
 async def index(request: web.Request) -> web.Response:
+    return web.Response(
+        text=(STATIC / "index.html").read_text(encoding="utf-8"), content_type="text/html",
+        headers={"Content-Security-Policy": MAP_CSP, "X-Content-Type-Options": "nosniff",
+                 "Referrer-Policy": "no-referrer"},
+    )
+
+
+async def status_page(request: web.Request) -> web.Response:
     esc = html.escape
     sources = "".join(
         f"<tr><td>{esc(s['source'])}<br><small>{esc(s['attribution'])}</small></td>"
@@ -171,11 +262,20 @@ async def index(request: web.Request) -> web.Response:
     )
 
 
+async def _revalidate(request: web.Request, response: web.StreamResponse) -> None:
+    # Browsers must ask again after an update, or an old script would meet a new API.
+    response.headers.setdefault("Cache-Control", "no-cache")
+
+
 def build_app(config: Config, db: Database, collectors: list[Collector]) -> web.Application:
     app = web.Application()
     app[CONFIG], app[DB], app[COLLECTORS] = config, db, collectors
+    app.on_response_prepare.append(_revalidate)
     app.add_routes([
-        web.get("/", index), web.get("/healthz", healthz), web.get("/api/status", api_status),
+        web.get("/", index), web.get("/status", status_page), web.get("/api/config", api_config),
+        web.get("/api/trails", api_trails), web.get("/api/cells", api_cells),
+        web.get("/api/stations", api_stations), web.static("/static", STATIC),
+        web.get("/healthz", healthz), web.get("/api/status", api_status),
         web.get("/api/events", api_events), web.get("/api/tracks", api_tracks),
         web.get("/api/samples", api_samples),
     ])
