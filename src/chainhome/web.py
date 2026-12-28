@@ -14,7 +14,7 @@ from typing import Any
 import aiohttp
 from aiohttp import web
 
-from . import __version__, here, infrastructure, radar, ships
+from . import __version__, here, infrastructure, radar, replay, ships
 from .collector import Collector, source_state
 from .collectors import arpa_radar, weather
 from .config import Config
@@ -289,7 +289,7 @@ async def api_here(request: web.Request) -> web.Response:
     """What happened around a point, newest first, and what stands there."""
     lat, lon = _number(request, "lat", -90, 90), _number(request, "lon", -180, 180)
     km = _number(request, "km", 1, 300, 50)
-    until = int(time.time())
+    until = _int(request, "until", int(time.time()), 0, 1 << 40)
     since = until - int(_number(request, "hours", 1, 720, 24) * 3600)
     doc = here.look(request.app[DB], lat, lon, km, since, until, _hidden(request))
     count = len(doc["items"])
@@ -297,6 +297,16 @@ async def api_here(request: web.Request) -> web.Response:
     around = await asyncio.to_thread(
         infrastructure.near, _marine(request.app), lat, lon, min(km, 50))
     return web.json_response(doc | {"count": count, "around": around[:40]})
+
+
+async def api_replay(request: web.Request) -> web.Response:
+    """Everything that moved or changed in the last hours, to play it back."""
+    until = int(time.time())
+    since = until - _int(request, "hours", 24, 1, 168) * 3600
+    doc = replay.build(request.app[DB], since, until, _hidden(request), GAUGES)
+    response = web.json_response(doc, dumps=lambda x: json.dumps(x, separators=(",", ":")))
+    response.enable_compression()
+    return response
 
 
 async def api_air_picture(request: web.Request) -> web.StreamResponse:
@@ -501,7 +511,7 @@ def build_app(
         web.get("/api/trails", api_trails), web.get("/api/cells", api_cells),
         web.get("/api/stations", api_stations),
         web.get("/api/infrastructure", api_infrastructure), web.get("/api/here", api_here),
-        web.get("/api/now/{source}", api_now),
+        web.get("/api/now/{source}", api_now), web.get("/api/replay", api_replay),
         web.get(r"/api/cables/{id:[a-z0-9-]+}", api_cable),
         web.get("/api/cities", api_cities), web.get("/api/air", api_air),
         web.get("/api/air/{key}.png", api_air_picture), web.get("/api/radar", api_radar),

@@ -61,6 +61,28 @@ const LAYERS = [
   { id: "nuclear", label: "Nuclear power plants", on: false, icon: dot(MARINE.nuclear), map: ["nuclear"] },
   { id: "mesh", label: "Mesh nodes", on: true, icon: dot(MESH, 3), map: ["mesh"] },
 ];
+// How the panel lists the layers.
+const GROUPS = [
+  { id: "sky", label: "Sky", layers: ["aircraft", "circling", "emergency", "gnss", "airspace"] },
+  { id: "sea", label: "Sea", layers: ["ships", "traffic", "cables", "energy", "ranges"] },
+  { id: "meteo", label: "Weather and water", layers: ["radar", "weather", "rivers", "alert", "air"] },
+  { id: "hazards", label: "Fires and earthquakes", layers: ["fires", "quake"] },
+  { id: "conflict", label: "Conflict", layers: ["sirens", "news"] },
+  { id: "networks", label: "Networks and power", layers: ["outage", "space", "nuclear", "mesh"] },
+];
+// Ready-made choices: which layers, and where to look.
+const VIEWS = {
+  home: { label: "Home", title: "What matters around home", place: "home",
+    on: ["aircraft", "circling", "emergency", "radar", "weather", "rivers", "alert", "fires", "quake", "outage", "mesh"] },
+  military: { label: "Military", title: "Aircraft, ships, jamming and alerts over Europe", place: "europe",
+    on: ["aircraft", "circling", "emergency", "gnss", "airspace", "ships", "ranges", "sirens"] },
+  hazards: { label: "Hazards", title: "Storms, floods, fires, earthquakes and bad air", place: "region",
+    on: ["radar", "weather", "rivers", "alert", "air", "fires", "quake", "emergency", "circling"] },
+  networks: { label: "Networks", title: "Cables, pipelines, power, internet and satellites", place: "europe",
+    on: ["cables", "energy", "nuclear", "outage", "space", "gnss", "ships", "fires"] },
+};
+// No past is kept for these: while the clock is moved back they are hidden rather than wrong.
+const LIVE_ONLY = new Set(["traffic", "weather", "air", "mesh"]);
 const OTHER_KINDS = new Set(["weather_alert", "internet_outage", "aircraft_emergency", "aircraft_circling", "aircraft_nearby", "space_weather", "news_violence",
   "heat", "air_alert", "airspace_warning"]);
 // These have a layer of their own: no second mark on the map.
@@ -74,6 +96,10 @@ const state = {
   // A layer added after the last visit starts as its author meant, not simply on.
   off: new Set([...(Array.isArray(saved.off) ? saved.off : []), ...LAYERS.filter((l) => !l.on
     && !(Array.isArray(saved.known) ? saved.known : saved.off ? ["news"] : []).includes(l.id)).map((l) => l.id)]),
+  view: VIEWS[saved.view] || saved.view === "mine" ? saved.view : saved.off ? "mine" : "home",
+  mine: Array.isArray(saved.mine) ? saved.mine : null, // the layers off in the choice made by hand
+  folded: new Set(Array.isArray(saved.folded) ? saved.folded : []),
+  at: null, // the moment on the map; null is the present
   serious: saved.serious === true,
   closed: saved.closed ?? innerWidth <= 700,
   tab: saved.tab === "events" ? "events" : "layers",
@@ -81,11 +107,14 @@ const state = {
   here: saved.here || 50,
   events: [],
   rivers: [],
+  fires: [],
 };
+if (VIEWS[state.view]) state.off = new Set(LAYERS.map((l) => l.id).filter((id) => !VIEWS[state.view].on.includes(id)));
+if (!saved.folded) state.folded = new Set(GROUPS.filter((g) => g.layers.every((l) => state.off.has(l))).map((g) => g.id));
 const save = () => {
   try {
     localStorage.setItem("chainhome", JSON.stringify({
-      hours: state.hours, off: [...state.off], known: LAYERS.map((l) => l.id), here: state.here, serious: state.serious, closed: state.closed, tab: state.tab, air: state.air }));
+      hours: state.hours, off: [...state.off], known: LAYERS.map((l) => l.id), view: state.view, mine: state.mine, folded: [...state.folded], here: state.here, serious: state.serious, closed: state.closed, tab: state.tab, air: state.air }));
   } catch { /* private window: choices last until the page closes */ }
 };
 
@@ -175,7 +204,7 @@ function show(at, content) {
 function reveal() {
   const box = popup?.getElement()?.getBoundingClientRect();
   if (!box) return;
-  const bar = $("radar-bar"), wide = innerWidth > 700, gap = 10;
+  const bar = $("time-bar"), wide = innerWidth > 700, gap = 10;
   const area = { left: (wide && !state.closed ? 330 : 0) + gap, right: innerWidth - gap, top: 48 + gap,
     bottom: (bar.hidden ? innerHeight : bar.getBoundingClientRect().top) - gap };
   const shift = (low, high, from, to) => (low < from ? low - from : high > to ? Math.min(high - to, low - from) : 0);
@@ -256,10 +285,10 @@ function openHere(at, keep) {
   };
   const span = Object.values(WINDOWS).includes(state.hours) ? (state.hours > 48 ? `${state.hours / 24} days` : `${state.hours} h`) : "";
   show(point, { node: el("div", {}, el("strong", { textContent: "What happened around here" }),
-    el("div", { className: "row" }, el("span", { textContent: "Within" }), choose("Radius", RADII, radius, (v) => { state.here = v; }), el("span", { textContent: `, last ${span}` })), list) });
+    el("div", { className: "row" }, el("span", { textContent: "Within" }), choose("Radius", RADII, radius, (v) => { state.here = v; }), el("span", { textContent: `, ${state.at ? `${span} before ${time(state.at)}` : `last ${span}`}` })), list) });
   map.getSource("here").setData(fc([{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: circle(point, radius) } }]));
   const turn = opened;
-  get(`/api/here?lat=${point[1].toFixed(5)}&lon=${point[0].toFixed(5)}&km=${radius}&hours=${state.hours}`).then((doc) => {
+  get(`/api/here?lat=${point[1].toFixed(5)}&lon=${point[0].toFixed(5)}&km=${radius}&hours=${state.hours}${state.at ? `&until=${state.at}` : ""}`).then((doc) => {
     if (turn !== opened) return;
     drawHere(list, doc, point, radius);
     requestAnimationFrame(reveal);
@@ -299,8 +328,8 @@ const describe = {
     rows: [["Last seen", time(p.ts)], ["First, in these 24 h", p.first !== p.ts ? time(p.first) : null], ["Points", p.pixels], ["Days seen", p.days > 1 ? p.days : null]],
     notes: [p.familiar ? "Seen here before, days apart: often a steelworks, a refinery or a landfill." : "A fire, an explosion or a plant that was quiet until now. The place is accurate to about 400 m.",
       "Satellites pass a few times a day and do not see through clouds."] }),
-  sirens: (p) => ({ title: `${p.name}, Ukraine`, tag: [ALERT, p.always ? "Permanent alert" : p.whole ? "Air alert" : `Air alert in ${p.districts} of ${p.of} districts`],
-    rows: [["Since", p.since ? time(p.since) : null], ["Level", p.level], ["Checked", ago(p.ts)]], notes: ["From an unofficial copy of the alerts."] }),
+  sirens: (p) => ({ title: `${p.name}, Ukraine`, tag: [ALERT, p.always ? "Permanent alert" : p.whole ? "Air alert" : p.past ? "Alert in part of the region" : `Air alert in ${p.districts} of ${p.of} districts`],
+    rows: [["Since", p.since ? time(p.since) : null], ["Level", p.level], ["Checked", p.past ? null : ago(p.ts)]], notes: ["From an unofficial copy of the alerts."] }),
   airspace: (p) => ({ title: p.name, tag: [AIRSPACE, "EASA conflict zone bulletin"],
     rows: [["Issued", p.issued], ["Updated", time(p.ts)], ["Valid until", p.until]], links: [["Read the bulletin", p.url]] }),
   gnss: (p) => ({ title: "Poor GNSS quality", rows: [["Aircraft affected", `${p.degraded} of ${p.rated} readings`]],
@@ -544,17 +573,21 @@ const counts = {};
 function applyLayers() {
   for (const layer of LAYERS) {
     for (const id of [...(layer.map || []), ...(layer.id === "aircraft" ? ["aircraft-labels"] : [])]) {
-      map.setLayoutProperty(id, "visibility", state.off.has(layer.id) ? "none" : "visible");
+      if (id === "radar") continue; // drawRadar decides, from the age of the picture
+      const hidden = state.off.has(layer.id) || (state.at && LIVE_ONLY.has(layer.id));
+      map.setLayoutProperty(id, "visibility", hidden ? "none" : "visible");
     }
   }
-  const visible = state.events.filter((f) => !state.off.has(layerOf(f.properties.kind)));
+  const visible = state.events.filter((f) => !state.off.has(layerOf(f.properties.kind)) && (!state.at || f.properties.ts <= state.at));
   map.getSource("events").setData(fc(visible.filter((f) => f.geometry && !DRAWN_ELSEWHERE.has(f.properties.kind))));
   const ongoing = new Set(), past = new Set(); // countries with an outage: strong while it lasts, faint afterwards
-  for (const { properties: p } of state.events) if (p.kind === "internet_outage" && p.severity) (p.ongoing ? ongoing : past).add(p.country);
+  for (const { properties: p } of visible) if (p.kind === "internet_outage" && p.severity) (p.ongoing && !state.at ? ongoing : past).add(p.country);
   map.setFilter("outages", ["in", ["get", "code"], ["literal", [...ongoing, ...past]]]);
   map.setPaintProperty("outages", "fill-opacity", ["case", ["in", ["get", "code"], ["literal", [...ongoing]]], 0.4, 0.12]);
   map.setPaintProperty("outages", "fill-color", ["case", ["in", ["get", "code"], ["literal", [...ongoing]]], SEVERITY[2], SEVERITY[1]]);
   drawFeed(visible);
+  drawRadar();
+  drawPanel();
 }
 
 function drawFeed(events) {
@@ -616,6 +649,7 @@ function drawHealth(sources) {
 
 let lastGood = null, loading = 0;
 async function refresh() {
+  if (state.at) return; // the past does not change
   const run = ++loading, t = Math.floor(now()), since = t - state.hours * 3600;
   try {
     const [status, events, tracks, trails, cells, stations, fleet, nodes, cities, close, closeTrails, fires, sirens, airspace] = await Promise.all([
@@ -624,7 +658,7 @@ async function refresh() {
       get(`/api/tracks?since=${t - LIVE}&source=adsb_area`), get(`/api/trails?since=${since}&source=adsb_area`),
       get("/api/now/fires"), get("/api/now/sirens"), get("/api/now/easa_airspace")]);
     cities.features.forEach((f, i) => { f.properties.order = km(home, f.geometry.coordinates); });
-    if (run !== loading) return; // a newer request has started
+    if (run !== loading || state.at) return; // a newer request has started, or the clock was moved back
     const from = (source, max) => tracks.features.filter((f) => f.properties.source === source && t - f.properties.ts <= max);
     const latest = new Map(); // both sources can see the same aircraft: keep the newer position
     for (const f of [...from("adsb_military", LIVE), ...close.features]) {
@@ -644,6 +678,7 @@ async function refresh() {
     state.events = events.features;
     drawSirens(sirens.features.map((f) => f.properties).filter((p) => t - p.ts <= 1800));
     state.rivers = rivers;
+    state.fires = fires.features;
     Object.assign(counts, { aircraft: aircraft.length, ships: ships.length, traffic: traffic.length, mesh: mesh.length, rivers: over ? `${over} high of ${rivers.length}` : rivers.length, weather: cities.features.length, gnss: gnss.length });
     for (const layer of LAYERS) if (layer.kind) counts[layer.id] = 0;
     for (const f of state.events) counts[layerOf(f.properties.kind)]++;
@@ -651,6 +686,7 @@ async function refresh() {
     if (!marineLoaded) await loadMarine().catch((error) => console.warn(error));
     applyLayers(); drawCounts(); drawStates(status.sources); drawHealth(status.sources);
     await Promise.all([refreshRadar(), refreshAir()]);
+    drawPanel();
     lastGood = Date.now();
     $("offline").hidden = true;
   } catch (error) {
@@ -713,14 +749,13 @@ async function loadMarine() {
 }
 let marineLoaded = false;
 
-// ---- weather radar: a short film of pictures ----
+// ---- weather radar: the picture of the moment shown ----
 const RADAR_OLD = 45 * 60; // Chainhome fetches every 10 minutes, so 20 minutes is normal
-const radar = { frames: [], at: 0, timer: null, sites: {} };
-async function refreshRadar() {
-  const doc = await get("/api/radar?hours=3");
-  if (!doc.active) { $("radar-bar").hidden = true; return; }
-  const following = radar.at >= radar.frames.length - 1, shown = radar.frames[radar.at]?.ts;
-  Object.assign(radar, { frames: doc.frames, corners: doc.corners, sites: doc.sites });
+const radar = { frames: [], sites: {}, active: false, hours: 0 };
+async function refreshRadar(hours = 1) {
+  const doc = await get(`/api/radar?hours=${Math.min(hours, 24)}`);
+  if (!doc.active) return;
+  Object.assign(radar, { active: true, frames: doc.frames, corners: doc.corners, sites: doc.sites });
   if (!$("scale").children.length) {
     $("scale").append(...doc.scale.map(([limit, color]) => {
       const bar = el("i"); bar.style.background = color;
@@ -730,45 +765,150 @@ async function refreshRadar() {
     map.getSource("radar-reach").setData(fc(Object.values(doc.sites).map((s) => (
       { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: circle(s.point, s.range_km) } }))));
   }
-  for (const f of doc.frames) new Image().src = f.url; // so that playing does not flicker
-  const same = doc.frames.findIndex((f) => f.ts === shown);
-  radar.at = following || same < 0 ? doc.frames.length - 1 : same;
   drawRadar();
 }
 function drawRadar() {
-  const on = !state.off.has("radar"), last = radar.frames.length - 1, frame = radar.frames[radar.at];
-  $("radar-bar").hidden = !on;
-  $("radar-time").max = Math.max(last, 0); $("radar-time").value = radar.at;
+  if (!radar.active) return;
+  const on = !state.off.has("radar"), at = state.at || now();
+  const frame = radar.frames.findLast((f) => f.ts <= at);
   // An old picture shown as the present would be worse than none.
-  const old = !frame || (radar.at === last && !radar.timer && now() - frame.ts > RADAR_OLD);
-  $("radar-bar").classList.toggle("old", old);
+  const old = !frame || at - frame.ts > (state.at ? 15 * 60 : RADAR_OLD);
   map.setLayoutProperty("radar", "visibility", on && !old ? "visible" : "none");
-  if (!frame) { $("radar-label").textContent = "Waiting for the first picture"; return; }
-  const clock = new Date(frame.ts * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-  const missing = Object.keys(radar.sites).filter((k) => !frame.radars.includes(k)).map((k) => radar.sites[k].name);
-  $("radar-label").textContent = old ? `Nothing since ${clock}`
-    : `${clock} · ${ago(frame.ts)}${missing.length ? " · partial" : ""}`;
-  $("radar-label").title = missing.length ? `Without the radar of ${missing.join(", ")}` : "";
-  if (!old && on) map.getSource("radar").updateImage({ url: frame.url, coordinates: radar.corners });
+  const clock = frame && new Date(frame.ts * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const missing = frame ? Object.keys(radar.sites).filter((k) => !frame.radars.includes(k)).map((k) => radar.sites[k].name) : [];
+  const count = $("count-radar");
+  count.textContent = !frame ? (state.at ? "no picture" : "waiting") : old ? `none since ${clock}` : `${clock}${missing.length ? ", partial" : ""}`;
+  count.title = missing.length ? `Without the radar of ${missing.join(", ")}` : "";
+  if (!old && on && radar.shown !== frame.url) { radar.shown = frame.url; map.getSource("radar").updateImage({ url: frame.url, coordinates: radar.corners }); }
 }
-function stopRadar() {
-  clearInterval(radar.timer); radar.timer = null;
-  $("radar-play").textContent = "▶"; $("radar-play").setAttribute("aria-label", "Play");
+
+// ---- one clock for every layer ----
+const past = { doc: null, timer: null, loading: null, hours: 0 };
+const stepOf = () => (state.hours > 24 ? 1800 : state.hours > 6 ? 600 : state.hours > 1 ? 120 : 30);
+const lengthOf = () => state.hours * 3600 / stepOf();
+function drawBar() {
+  const bar = $("time-bar"), slider = $("time");
+  slider.max = lengthOf();
+  if (!state.at && !past.loading) slider.value = slider.max;
+  bar.classList.toggle("past", Boolean(state.at));
+  $("time-now").hidden = !state.at;
+  $("time-label").textContent = past.loading ? "Loading the past…" : state.at ? time(state.at) : `Now, and the ${state.hours > 48 ? `${state.hours / 24} days` : `${state.hours} h`} before`;
 }
-$("radar-play").onclick = () => {
-  if (radar.timer) { stopRadar(); drawRadar(); return; }
-  if (radar.frames.length < 2) return;
-  let hold = 0;
-  radar.at = 0;
-  radar.timer = setInterval(() => {
-    if (radar.at < radar.frames.length - 1) radar.at++;
-    else if (++hold > 4) { hold = 0; radar.at = 0; } // rest on the newest picture
-    drawRadar();
-  }, 300);
-  $("radar-play").textContent = "❚❚"; $("radar-play").setAttribute("aria-label", "Pause");
-  drawRadar();
+async function loadPast() {
+  if (past.doc && past.hours === state.hours && now() - past.doc.until < 600) return true;
+  if (past.loading) return past.loading;
+  const hours = state.hours;
+  past.loading = (async () => {
+    try {
+      const [doc] = await Promise.all([get(`/api/replay?hours=${hours}`), refreshRadar(hours)]);
+      for (const m of doc.movers) m.i = 0;
+      Object.assign(past, { doc, hours });
+      return true;
+    } catch (error) {
+      console.warn(error);
+      return false;
+    } finally { past.loading = null; }
+  })();
+  drawBar();
+  return past.loading;
+}
+// Where something was: between two reports close in time it is assumed to have gone straight.
+function whereWas(points, at) {
+  let i = points.findLastIndex((p) => p[0] <= at);
+  if (i < 0) return null;
+  const [t, lon, lat, heading] = points[i], next = points[i + 1];
+  if (next && next[0] - t <= 2400) {
+    const f = (at - t) / (next[0] - t);
+    return { at: [lon + (next[1] - lon) * f, lat + (next[2] - lat) * f], heading, ts: t, i };
+  }
+  return at - t <= LIVE ? { at: [lon, lat], heading, ts: t, i } : null;
+}
+function drawPast() {
+  const { doc } = past, at = state.at;
+  const aircraft = [], ships = [], trails = [];
+  for (const m of doc.movers) {
+    const w = whereWas(m.points, at);
+    if (!w) continue;
+    const plane = m.kind === "aircraft";
+    (plane ? aircraft : ships).push({ type: "Feature", geometry: { type: "Point", coordinates: w.at },
+      properties: { ...m.data, entity: m.entity, ts: w.ts, [plane ? "track" : "cog"]: w.heading ?? 0 } });
+    if (plane) {
+      const line = [w.at];
+      for (let k = w.i; k >= 0 && at - m.points[k][0] <= 3 * 3600; k--) line.unshift([m.points[k][1], m.points[k][2]]);
+      if (line.length > 1) trails.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: line } });
+    }
+  }
+  const cells = new Map();
+  for (const [ts, cell, bad, rated] of doc.gnss) {
+    if (ts > at || at - ts > 2 * 3600) continue;
+    const c = cells.get(cell) || [0, 0]; c[0] += bad; c[1] += rated; cells.set(cell, c);
+  }
+  const gnss = [...cells].filter(([, [bad, rated]]) => bad >= 2 && bad / rated >= 0.05).map(([cell, [degraded, rated]]) => {
+    const [s, w] = cell.split(",").map(Number);
+    return { type: "Feature", properties: { degraded, rated }, geometry: { type: "Polygon", coordinates: [[[w, s], [w + 0.5, s], [w + 0.5, s + 0.5], [w, s + 0.5], [w, s]]] } };
+  });
+  const rivers = state.rivers.flatMap((f) => {
+    const p = f.properties, was = doc.levels[`${p.source} ${p.series}`]?.findLast(([ts]) => ts <= at);
+    if (!was || at - was[0] > 4 * 3600) return [];
+    const limits = p.thresholds || [], over = limits.some((x) => x != null) ? limits.reduce((n, x, i) => (x != null && was[1] >= x ? i + 1 : n), 0) : null;
+    return [{ ...f, properties: { ...p, value: was[1], ts: was[0], change_1h: null, over } }];
+  });
+  // Only the last day of satellite passes is kept in detail.
+  const fires = now() - at > 86400 ? [] : state.fires.filter((f) => f.properties.first <= at);
+  for (const [id, data] of Object.entries({ aircraft, ships, trails, gnss, rivers, fires })) map.getSource(id).setData(fc(data));
+  const names = ["quiet", "partial", "alert", "always"], list = [];
+  for (const [code, changes] of Object.entries(doc.alerts)) {
+    const was = changes.findLast(([ts]) => ts <= at);
+    if (was?.[1]) list.push({ entity: code, name: regionNames.get(code) || code, ts: was[0], since: was[1] === 3 ? null : was[0], whole: was[1] >= 2, always: names[was[1]] === "always", level: null, past: true });
+  }
+  drawSirens(list);
+  const high = rivers.filter((f) => f.properties.over > 0).length;
+  for (const layer of LAYERS) if (layer.kind && layer.id !== "airspace") counts[layer.id] = state.events.filter((f) => layerOf(f.properties.kind) === layer.id && f.properties.ts <= at).length;
+  Object.assign(counts, { aircraft: aircraft.length, ships: ships.length, gnss: gnss.length, fires: fires.length, sirens: list.filter((p) => p.whole && !p.always).length,
+    rivers: high ? `${high} high of ${rivers.length}` : rivers.length });
+  for (const id of LIVE_ONLY) counts[id] = "only now";
+  drawCounts(); applyLayers(); drawBar();
+}
+let regionNames = new Map();
+async function goTo(step) {
+  if (step >= lengthOf()) return backToNow();
+  const at = Math.floor(now()) - (lengthOf() - step) * stepOf();
+  const ready = await loadPast();
+  if (state.hours !== past.hours && ready) return; // another window was chosen meanwhile
+  if (!ready) { stopPlaying(); $("time-label").textContent = "The past did not load"; return; }
+  popup?.remove();
+  state.at = at;
+  $("time").value = step;
+  drawPast();
+}
+function backToNow() {
+  stopPlaying();
+  if (!state.at) { drawBar(); return; }
+  state.at = null;
+  drawBar();
+  refresh();
+}
+function stopPlaying() {
+  clearTimeout(past.timer); past.timer = null;
+  $("time-play").textContent = "▶"; $("time-play").setAttribute("aria-label", "Play");
+}
+$("time-play").onclick = async () => {
+  if (past.timer) { stopPlaying(); return; }
+  $("time-play").textContent = "❚❚"; $("time-play").setAttribute("aria-label", "Pause");
+  let step = state.at ? Number($("time").value) : 0;
+  const next = async () => {
+    $("time").value = step;
+    await goTo(step);
+    if (!past.timer) return;
+    // Ask for the coming radar pictures now, so that they do not flicker.
+    for (const f of radar.frames.filter((x) => x.ts > state.at && x.ts < state.at + 8 * stepOf()).slice(0, 8)) new Image().src = f.url;
+    step++;
+    past.timer = setTimeout(next, 140);
+  };
+  past.timer = setTimeout(next, 0);
 };
-$("radar-time").oninput = (e) => { stopRadar(); radar.at = Number(e.target.value); drawRadar(); };
+$("time").oninput = (e) => { stopPlaying(); goTo(Number(e.target.value)); };
+$("time-now").onclick = backToNow;
 
 // ---- controls ----
 function setPanel(closed) {
@@ -789,33 +929,79 @@ function setTab(tab) {
 $("tab-layers").onclick = () => setTab("layers");
 $("tab-events").onclick = () => setTab("events");
 setTab(state.tab);
-for (const layer of LAYERS) {
-  const box = el("input", { type: "checkbox", checked: !state.off.has(layer.id) });
-  box.onchange = () => { state.off[box.checked ? "delete" : "add"](layer.id); save(); applyLayers(); if (layer.id === "radar") { stopRadar(); drawRadar(); } };
-  const swatch = el("span"); swatch.innerHTML = layer.icon; // our own constant, never outside data
-  $("layers").append(el("li", { id: `layer-${layer.id}` }, el("label", {}, box, swatch.firstChild, layer.label,
-    el("span", { className: "count", id: `count-${layer.id}` })),
-  ...(layer.legend ? [el("p", { className: "legend" }, ...layer.legend.map(([name, color]) => {
-    const mark = el("i"); mark.style.background = color;
-    return el("span", {}, mark, name);
-  }))] : []),
-  ...(layer.id === "air" ? [el("div", { id: "air-box" })] : []),
-  ...(layer.id === "radar" ? [el("div", { className: "scale", id: "scale", title: "Reflectivity in dBZ: above 40 heavy rain, above 55 probably hail" })] : [])));
+function choose(id, on) { // a change by hand makes the choice one's own
+  state.off[on ? "delete" : "add"](id);
+  state.view = "mine"; state.mine = [...state.off];
 }
+for (const group of GROUPS) {
+  const all = el("input", { type: "checkbox", id: `all-${group.id}`, ariaLabel: `All of ${group.label}` });
+  all.onchange = () => { for (const id of group.layers) choose(id, all.checked); save(); applyLayers(); };
+  const fold = el("button", { className: "fold" }, el("span", { textContent: group.label }), el("small", { id: `sum-${group.id}` }));
+  fold.onclick = () => { state.folded[state.folded.has(group.id) ? "delete" : "add"](group.id); save(); drawPanel(); };
+  fold.setAttribute("aria-controls", `group-${group.id}`); fold.id = `fold-${group.id}`;
+  const list = el("ul", { id: `group-${group.id}` });
+  $("layers").append(el("li", { className: "layer-group" }, el("div", { className: "head" }, all, fold), list));
+  for (const layer of group.layers.map((id) => LAYERS.find((l) => l.id === id))) {
+    const box = el("input", { type: "checkbox", id: `box-${layer.id}` });
+    box.onchange = () => { choose(layer.id, box.checked); save(); applyLayers(); };
+    const swatch = el("span"); swatch.innerHTML = layer.icon; // our own constant, never outside data
+    list.append(el("li", { id: `layer-${layer.id}` }, el("label", {}, box, swatch.firstChild, layer.label,
+      el("span", { className: "count", id: `count-${layer.id}` })),
+    ...(layer.legend ? [el("p", { className: "legend" }, ...layer.legend.map(([name, color]) => {
+      const mark = el("i"); mark.style.background = color;
+      return el("span", {}, mark, name);
+    }))] : []),
+    ...(layer.id === "air" ? [el("div", { id: "air-box" })] : []),
+    ...(layer.id === "radar" ? [el("div", { className: "scale", id: "scale", title: "Reflectivity in dBZ: above 40 heavy rain, above 55 probably hail" })] : [])));
+  }
+}
+function drawPanel() {
+  for (const layer of LAYERS) {
+    const off = state.off.has(layer.id);
+    $(`box-${layer.id}`).checked = !off;
+    $(`layer-${layer.id}`).classList.toggle("off", off); // its legend would only take room
+  }
+  for (const group of GROUPS) {
+    const here = group.layers.filter((id) => !$(`layer-${id}`).hidden), on = here.filter((id) => !state.off.has(id)).length;
+    const all = $(`all-${group.id}`), folded = state.folded.has(group.id);
+    all.checked = on > 0 && on === here.length; all.indeterminate = on > 0 && on < here.length;
+    $(`sum-${group.id}`).textContent = `${on} of ${here.length}`;
+    $(`group-${group.id}`).hidden = folded;
+    $(`fold-${group.id}`).setAttribute("aria-expanded", String(!folded));
+    all.closest(".layer-group").hidden = !here.length;
+  }
+  for (const button of $("views").children) button.setAttribute("aria-pressed", String(button.value === state.view));
+  $("view-mine").hidden = !state.mine;
+}
+const goPlace = { home: () => goHome(), europe: () => goEurope(), region: () => map.fitBounds([[home[0] - 4.2, home[1] - 2.6], [home[0] + 4.2, home[1] + 2.4]], { padding: 10 }) };
+for (const [id, view] of Object.entries({ ...VIEWS, mine: { label: "Mine", title: "The layers you chose by hand" } })) {
+  const button = el("button", { value: id, id: `view-${id}`, textContent: view.label, title: view.title });
+  button.onclick = () => {
+    state.view = id;
+    state.off = new Set(id === "mine" ? state.mine : LAYERS.map((l) => l.id).filter((l) => !view.on.includes(l)));
+    // Folded away: the groups with nothing on.
+    state.folded = new Set(GROUPS.filter((g) => g.layers.every((l) => state.off.has(l))).map((g) => g.id));
+    save(); applyLayers();
+    if (view.place) goPlace[view.place]();
+  };
+  $("views").append(button);
+}
+if (state.view === "mine" && !state.mine) state.mine = [...state.off];
 for (const [label, hours] of Object.entries(WINDOWS)) {
   const button = el("button", { textContent: label });
   button.setAttribute("aria-pressed", String(hours === state.hours));
   button.onclick = () => {
     state.hours = hours; save();
     for (const b of $("windows").children) b.setAttribute("aria-pressed", String(b === button));
-    refresh();
+    if (state.at) backToNow(); else { drawBar(); refresh(); }
   };
   $("windows").append(button);
 }
 const [south, west, north, east] = config.theatre;
 const goHome = (options) => { const c = circle(home, 160); map.fitBounds([[c[72][0], c[48][1]], [c[24][0], c[0][1]]], { padding: 20, ...options }); };
 $("go-home").onclick = () => goHome();
-$("go-europe").onclick = () => map.fitBounds([[Math.max(west, -12), Math.max(south, 35)], [Math.min(east, 40), Math.min(north, 62)]], { padding: 10 });
+const goEurope = () => map.fitBounds([[Math.max(west, -12), Math.max(south, 35)], [Math.min(east, 40), Math.min(north, 62)]], { padding: 10 });
+$("go-europe").onclick = goEurope;
 $("serious").checked = state.serious;
 $("serious").onchange = (e) => { state.serious = e.target.checked; save(); applyLayers(); };
 $("toggle").onclick = () => setPanel(!state.closed);
@@ -827,7 +1013,8 @@ const tick = () => {
 tick(); setInterval(tick, 5000);
 
 const begin = async () => {
-  addLayers(); setPanel(state.closed);
+  addLayers(); setPanel(state.closed); drawBar();
+  regionNames = new Map((await get("/static/ukraine.json")).features.map((f) => [f.properties.code, f.properties.name]));
   if (!sharedView) goHome({ duration: 0 });
   await refresh();
   setInterval(() => { if (!document.hidden) refresh(); }, REFRESH);
