@@ -15,6 +15,7 @@ services:
       CHAINHOME_RADAR_MAX_GB: ${CHAINHOME_RADAR_MAX_GB:-50}
       CHAINHOME_MESHMONITOR_URL: ${CHAINHOME_MESHMONITOR_URL:-}
       CHAINHOME_MESHMONITOR_TOKEN: ${CHAINHOME_MESHMONITOR_TOKEN:-}
+      CHAINHOME_WINDY_KEY: ${CHAINHOME_WINDY_KEY:-}
     volumes:
       # A Docker volume by default: nothing to prepare on the host.
       # Set CHAINHOME_DATA to a path to use a folder instead, which must belong to user 10001.

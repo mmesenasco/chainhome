@@ -72,6 +72,7 @@ class Config:
     meshmonitor_url: str
     meshmonitor_token: str
     meshmonitor_source: str
+    windy_key: str
 
     @property
     def db_path(self) -> Path:
@@ -109,4 +110,5 @@ class Config:
             meshmonitor_url=_env("MESHMONITOR_URL", "").rstrip("/"),
             meshmonitor_token=_secret("MESHMONITOR_TOKEN"),
             meshmonitor_source=_env("MESHMONITOR_SOURCE", "default"),
+            windy_key=_secret("WINDY_KEY"),
         )
