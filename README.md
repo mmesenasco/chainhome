@@ -104,6 +104,12 @@ weather, fires, air alerts, air pollution and mesh nodes, with rings at 50, 150 
 - A ship is "listed" by the IMO number it declares. That number can be false or mistyped, and being
   "of interest" to one country is not a sanction: open the source before drawing conclusions.
 - Opening an aircraft asks planespotters.net for a photo, which your browser then loads from there.
+- Every card gives the coordinates, the name of the place and links to other maps. The name comes from
+  OpenStreetMap Nominatim, which therefore receives the points you open and the places you search
+  for, at most one a second. Mesh nodes are never sent.
+- The background can be a clear satellite mosaic (Sentinel-2 cloudless 2025 by EOX, 10 m, **non-commercial
+  use only**, CC BY-NC-SA) or a real pass by day from NASA GIBS (30 m close up, 250 m from afar).
+  Your browser loads both from there. A pass comes every few days and shows whatever clouds there were.
 - Your browser loads the background map from [OpenFreeMap](https://openfreemap.org), which
   therefore sees the area you look at. Without it, the page still works with plain borders.
 
@@ -184,6 +190,7 @@ All optional, as environment variables.
 | `CHAINHOME_MESHMONITOR_TOKEN` or `..._TOKEN_FILE` | | Token of a read-only MeshMonitor user (4.13 or later) |
 | `CHAINHOME_MESHMONITOR_SOURCE` | `default` | MeshMonitor source id |
 | `CHAINHOME_EXPOSE_PRIVATE` | `false` | Serve mesh positions through the API |
+| `CHAINHOME_GEOCODER` | `true` | Names of places and search, from OpenStreetMap Nominatim. `false` sends it nothing |
 | `CHAINHOME_LOG_LEVEL` | `INFO` | |
 
 ## API
@@ -206,6 +213,8 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 | `/api/replay?hours=` | Paths, GNSS quality, river levels and air alerts of the last hours, to play back |
 | `/api/lightning?hours=` | Places with lightning: time, latitude, longitude, flashes in five minutes |
 | `/api/clouds` | Satellite pictures of the clouds and where to lay them |
+| `/api/place?lat=&lon=` | Name of the place at a point |
+| `/api/search?q=` | Places with a name |
 | `/api/infrastructure` | Cables, pipelines, platforms, wind farms, military areas and nuclear plants, GeoJSON |
 | `/api/cables/ID` | Owners, length and landing points of a submarine cable |
 | `/api/cities` | Weather now in the cities around home, GeoJSON |
