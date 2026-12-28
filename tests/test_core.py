@@ -124,7 +124,7 @@ def test_api_escapes_and_hides_private_data(db, config):
     async def scenario():
         app = build_app(config, db, [Fake(config, db, None), Secret(config, db, None)])
         async with TestClient(TestServer(app)) as client:
-            page = await (await client.get("/")).text()
+            page = await (await client.get("/status")).text()
             assert "<script>" not in page and "&lt;script&gt;" in page and ">home<" not in page
             events = await (await client.get("/api/events")).json()
             assert [f["properties"]["uid"] for f in events["features"]] == ["1"]
