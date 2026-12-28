@@ -1,0 +1,85 @@
+"""Configuration, read once from environment variables."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+def _env(name: str, default: str) -> str:
+    # An empty value (common in Compose files) means "use the default".
+    return os.environ.get(f"CHAINHOME_{name}", "").strip() or default
+
+
+def _secret(name: str) -> str:
+    """Read NAME, or the file named by NAME_FILE (Docker secrets)."""
+    path = _env(f"{name}_FILE", "")
+    if path:
+        return Path(path).read_text(encoding="utf-8").strip()
+    return _env(name, "")
+
+
+def _bool(name: str, default: str) -> bool:
+    return _env(name, default).lower() in {"1", "true", "yes", "on"}
+
+
+def _bbox(name: str, default: str) -> tuple[float, float, float, float]:
+    parts = tuple(float(p) for p in _env(name, default).split(","))
+    if len(parts) != 4 or parts[0] >= parts[2] or parts[1] >= parts[3]:
+        raise ValueError(f"CHAINHOME_{name} must be south,west,north,east")
+    return parts  # type: ignore[return-value]
+
+
+@dataclass(frozen=True)
+class Config:
+    data_dir: Path
+    host: str
+    port: int
+    log_level: str
+    # Centre of the rings. The default is Tortona town centre, not a home address.
+    lat: float
+    lon: float
+    theatre: tuple[float, float, float, float]
+    omirl_bbox: tuple[float, float, float, float]
+    disabled: frozenset[str]
+    expose_private: bool
+    retention_days: int
+    track_retention_days: int
+    radar_retention_days: int
+    radar_max_gb: float
+    min_free_gb: float
+    meshmonitor_url: str
+    meshmonitor_token: str
+    meshmonitor_source: str
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "chainhome.db"
+
+    @property
+    def radar_dir(self) -> Path:
+        return self.data_dir / "radar"
+
+    @classmethod
+    def from_env(cls) -> Config:
+        return cls(
+            data_dir=Path(_env("DATA_DIR", "/data")),
+            host=_env("HOST", "0.0.0.0"),
+            port=int(_env("PORT", "8080")),
+            log_level=_env("LOG_LEVEL", "INFO").upper(),
+            lat=float(_env("LAT", "44.897")),
+            lon=float(_env("LON", "8.866")),
+            theatre=_bbox("THEATRE_BBOX", "34,-25,72,45"),
+            omirl_bbox=_bbox("OMIRL_BBOX", "44.35,8.6,44.95,9.4"),
+            disabled=frozenset(n.strip() for n in _env("DISABLED", "").split(",") if n.strip()),
+            expose_private=_bool("EXPOSE_PRIVATE", "false"),
+            retention_days=int(_env("RETENTION_DAYS", "730")),
+            track_retention_days=int(_env("TRACK_RETENTION_DAYS", "180")),
+            radar_retention_days=int(_env("RADAR_RETENTION_DAYS", "14")),
+            radar_max_gb=float(_env("RADAR_MAX_GB", "50")),
+            min_free_gb=float(_env("MIN_FREE_GB", "5")),
+            meshmonitor_url=_env("MESHMONITOR_URL", "").rstrip("/"),
+            meshmonitor_token=_secret("MESHMONITOR_TOKEN"),
+            meshmonitor_source=_env("MESHMONITOR_SOURCE", "default"),
+        )

@@ -1,0 +1,105 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "geometry": {
+    "coordinates": [
+     7.790661666666667,
+     43.819035
+    ],
+    "type": "Point"
+   },
+   "id": 247363180,
+   "properties": {
+    "beam": 4,
+    "callsign": "IK6021",
+    "flag": "IT",
+    "kind": "vessel",
+    "length": 18,
+    "mmsi": 247363180,
+    "msg_type": "PositionReport",
+    "name": "ALEA",
+    "position_at": "2026-12-28T11:00:00Z",
+    "seen": "2026-12-28T11:00:00Z",
+    "sog": 0.1,
+    "source": "aishub",
+    "station": "aishub",
+    "to_bow": 8,
+    "to_port": 2,
+    "to_starboard": 2,
+    "to_stern": 10,
+    "type": 37
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     7.59852,
+     43.788893333333334
+    ],
+    "type": "Point"
+   },
+   "id": 319726000,
+   "properties": {
+    "beam": 11,
+    "callsign": "ZCGY6",
+    "cog": 126.4,
+    "destination": "VENTIMIGLIA",
+    "draught": 8,
+    "eta": "12-19 16:00",
+    "flag": "KY",
+    "heading": 224,
+    "imo": 9231896,
+    "kind": "vessel",
+    "length": 53,
+    "mmsi": 319726000,
+    "msg_type": "PositionReport",
+    "name": "ATMOSPHERE",
+    "nav_status": 5,
+    "position_at": "2026-12-28T11:02:55Z",
+    "seen": "2026-12-28T11:02:55Z",
+    "sog": 0,
+    "source": "aishub",
+    "station": "aishub",
+    "to_bow": 21,
+    "to_port": 8,
+    "to_starboard": 3,
+    "to_stern": 32,
+    "type": 36
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     7.599513333333333,
+     43.789343333333335
+    ],
+    "type": "Point"
+   },
+   "id": 254364000,
+   "properties": {
+    "beam": 8,
+    "callsign": "3AHB",
+    "flag": "MC",
+    "kind": "vessel",
+    "length": 14,
+    "mmsi": 254364000,
+    "msg_type": "PositionReport",
+    "name": "ALOHA SPIRIT 4",
+    "position_at": "2026-12-28T11:01:47Z",
+    "seen": "2026-12-28T11:01:47Z",
+    "sog": 0,
+    "source": "aishub",
+    "station": "aishub",
+    "to_bow": 6,
+    "to_port": 6,
+    "to_starboard": 2,
+    "to_stern": 8,
+    "type": 36
+   },
+   "type": "Feature"
+  }
+ ]
+}
