@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 # Around Tortona, and where fast trains that do not stop there do stop.
+OPERATORS = ("Eolo|35612,TIM|3269,Fastweb|12874,Vodafone|30722,WindTre|1267,Iliad|29447,"
+             "Tiscali|8612")
 NEWS_FEEDS = ("Oggi Cronaca|https://www.oggicronaca.it/feed/,"
               "Tortona Oggi|https://www.tortonaoggi.it/feed/,"
               "Radio Gold|https://radiogold.it/feed/,"
@@ -59,6 +61,14 @@ def _profile() -> str:
     return profile
 
 
+def _operators(text: str) -> tuple[tuple[str, int], ...]:
+    """'Name|number' pairs separated by commas; at most twelve."""
+    pairs = [x.split("|") for x in text.split(",") if x.strip()]
+    if any(len(p) != 2 or not p[1].strip().isdigit() for p in pairs):
+        raise ValueError("CHAINHOME_OPERATORS: write Name|AS number, separated by commas")
+    return tuple((name.strip(), int(number)) for name, number in pairs)[:12]
+
+
 def _feeds(text: str) -> tuple[tuple[str, str], ...]:
     """'Name|https://address' pairs separated by commas; at most twelve."""
     pairs = [x.split("|", 1) for x in text.split(",") if x.strip()]
@@ -93,6 +103,7 @@ class Config:
     meshmonitor_source: str
     windy_key: str
     stations: tuple[str, ...]
+    operators: tuple[tuple[str, int], ...]  # name and number of the network
     news_feeds: tuple[tuple[str, str], ...]  # name of the paper, address of its feed
 
     @property
@@ -135,5 +146,6 @@ class Config:
             stations=tuple(n for x in _env(
                 "STATIONS", STATIONS).split(",")
                 if (n := x.strip()))[:16],
+            operators=_operators(_env("OPERATORS", OPERATORS)),
             news_feeds=_feeds(_env("NEWS_FEEDS", NEWS_FEEDS)),
         )

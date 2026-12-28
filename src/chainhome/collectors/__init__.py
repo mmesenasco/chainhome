@@ -10,6 +10,15 @@ from .gdelt import Gdelt
 from .grid import Grid
 from .infrastructure import Infrastructure
 from .ingv import Ingv
+from .internet import (
+    Atlas,
+    Blocked,
+    Cyber,
+    Exchanges,
+    HomeLine,
+    Networks,
+    Services,
+)
 from .ioda import Ioda
 from .lists import AircraftList, ShipLists
 from .meshmonitor import MeshMonitor
@@ -29,6 +38,7 @@ ALL = [
     ArpaRadar, AdsbMilitary, AdsbArea, Gdelt, Ioda, Grid, NoaaScales, Ingv, DpcBulletin, Omirl,
     ArpaRivers, EmiliaRivers, LombardyRivers, Weather, Air,
     Roads, RoadFlow, Rail, Trains, Strikes, Cameras, Webcams, LocalNews,
+    HomeLine, Atlas, Networks, Exchanges, Services, Blocked, Cyber,
     Lightning, Clouds, Fires, Sirens, Easa,
     Infrastructure, OpenWaters, MeshMonitor,
 ]
