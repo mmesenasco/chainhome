@@ -1,0 +1,63 @@
+// A dark map with real relief, in two lights and one accent per theme.
+// Borders, places and roads: OpenFreeMap (OpenStreetMap). Heights: Terrain Tiles on AWS.
+const HEIGHTS = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
+const LIGHT = {
+  day: { land: "#24323F", wood: "#24403B", water: "#12283A", river: "#4C86AB", main: "#6C7F90", minor: "#3D4E5D", motor: "#8496A6", rail: "#8296A8", town: "#8FA1B0", townFill: 0.3, shadow: "#0D161E", shine: "#8FA9B8", accent: "#1A2731", relief: 0.6, text: "#F0F5F8", dim: "#B7C6D1", halo: "#17222C", border: "#8398A8", sky: "#3E6A8A", horizon: "#9CC0D4", fog: "#4A6B80" },
+  night: { land: "#131E30", wood: "#152636", water: "#080F1C", river: "#2F668F", main: "#3D5070", minor: "#24344D", motor: "#566D90", rail: "#5D7391", town: "#F2B95A", townFill: 0.42, shadow: "#02060D", shine: "#4F6B8E", accent: "#0B1424", relief: 0.75, text: "#DCE6F4", dim: "#9DB0CA", halo: "#0B1220", border: "#566C8C", sky: "#0B1220", horizon: "#2F4C75", fog: "#152744" },
+};
+const NAME = ["coalesce", ["get", `name:${(navigator.language || "en").slice(0, 2)}`], ["get", "name:latin"], ["get", "name"]];
+const EMPTY = { type: "geojson", data: { type: "FeatureCollection", features: [] } };
+const NONE = "#000000";
+
+const line = (id, classes, minzoom, width) => ({
+  id, type: "line", source: "osm", "source-layer": "transportation", minzoom,
+  filter: ["all", ["in", ["get", "class"], ["literal", classes]], ["!", ["has", "service"]]], layout: { "line-cap": "round", "line-join": "round" },
+  paint: { "line-color": NONE, "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 7, width * 0.35, 13, width * 2.2] },
+});
+const place = (id, classes, minzoom, size, font) => ({
+  id, type: "symbol", source: "osm", "source-layer": "place", minzoom, maxzoom: 14, filter: ["in", ["get", "class"], ["literal", classes]],
+  layout: { "text-field": NAME, "text-font": [font], "text-size": size, "text-padding": 10, "symbol-sort-key": ["coalesce", ["get", "rank"], 99] }, paint: { "text-color": NONE, "text-halo-width": 1.6 },
+});
+const dem = () => ({ type: "raster-dem", encoding: "terrarium", tileSize: 256, maxzoom: 12, tiles: [HEIGHTS] });
+
+export const style = (tiles) => ({
+  version: 8, glyphs: `${tiles}/fonts/{fontstack}/{range}.pbf`,
+  sources: {
+    osm: { type: "vector", url: `${tiles}/planet` }, relief: dem(), terrain: dem(),
+    picture: { type: "image", url: "/static/blank.png", coordinates: [[-0.01, 0.01], [0.01, 0.01], [0.01, -0.01], [-0.01, -0.01]] },
+    shade: EMPTY, lines: EMPTY, marks: EMPTY, chosen: EMPTY,
+  },
+  layers: [
+    { id: "ground", type: "background", paint: { "background-color": NONE } },
+    { id: "wood", type: "fill", source: "osm", "source-layer": "landcover", filter: ["==", ["get", "class"], "wood"], paint: { "fill-color": NONE, "fill-opacity": 0.75 } },
+    { id: "town", type: "fill", source: "osm", "source-layer": "landuse", filter: ["in", ["get", "class"], ["literal", ["residential", "suburb", "industrial", "commercial"]]], paint: { "fill-color": NONE } },
+    { id: "hills", type: "hillshade", source: "relief", paint: { "hillshade-illumination-direction": 320 } },
+    { id: "water", type: "fill", source: "osm", "source-layer": "water", paint: { "fill-color": NONE } },
+    { id: "river", type: "line", source: "osm", "source-layer": "waterway", minzoom: 7, filter: ["==", ["get", "class"], "river"], layout: { "line-cap": "round" }, paint: { "line-color": NONE } },
+    { id: "picture", type: "raster", source: "picture", paint: { "raster-opacity": 0, "raster-fade-duration": 0 } },
+    { id: "shade", type: "fill", source: "shade", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.3 } },
+    { id: "border", type: "line", source: "osm", "source-layer": "boundary", filter: ["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1]], paint: { "line-color": NONE, "line-width": 1.2 } },
+    line("minor", ["secondary", "tertiary"], 10, 1.1), line("main", ["trunk", "primary"], 8, 1.8), line("motor", ["motorway"], 5, 3), line("rail", ["rail"], 8, 1.7),
+    { id: "lines", type: "line", source: "lines", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": ["interpolate", ["linear"], ["zoom"], 5, 1.5, 12, 5], "line-opacity": 0.85 } },
+    place("towns", ["town"], 8.4, 13, "Noto Sans Regular"), place("cities", ["city"], 4.5, ["interpolate", ["linear"], ["zoom"], 5, 12, 10, 17], "Noto Sans Bold"),
+    { id: "chosen", type: "circle", source: "chosen", paint: { "circle-radius": 22, "circle-color": "#FFFFFF", "circle-opacity": 0.16, "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 2.5 } },
+    { id: "marks", type: "symbol", source: "marks", layout: { "icon-image": ["get", "icon"], "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-rotate": ["get", "turn"], "icon-rotation-alignment": "map", "icon-pitch-alignment": "viewport", "symbol-sort-key": ["-", ["get", "order"]],
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 4, ["*", 0.5, ["get", "size"]], 9, ["*", 0.75, ["get", "size"]], 13, ["get", "size"]] } },
+    { id: "labels", type: "symbol", source: "marks", filter: ["!=", ["get", "label"], ""], layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 14, "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 1.1, "text-justify": "auto", "text-max-width": 12, "symbol-sort-key": ["get", "order"] },
+      paint: { "text-color": "#FFFFFF", "text-halo-color": "#0B1220", "text-halo-width": 2 } },
+  ],
+});
+
+const only = (themes, id) => (themes.includes(id) ? "visible" : "none");
+export function look(map, day, theme) {
+  const c = LIGHT[day ? "day" : "night"], roads = theme === "travel", wet = theme === "water";
+  const set = (layer, props) => Object.entries(props).forEach(([k, v]) => map.setPaintProperty(layer, k, v)), show = (layer, themes) => map.setLayoutProperty(layer, "visibility", only(themes, theme));
+  set("ground", { "background-color": c.land }); set("wood", { "fill-color": c.wood }); set("water", { "fill-color": wet ? (day ? "#2F6F9C" : "#235F8C") : c.water }); set("border", { "line-color": c.border });
+  set("town", { "fill-color": c.town, "fill-opacity": c.townFill });
+  set("hills", { "hillshade-shadow-color": c.shadow, "hillshade-highlight-color": c.shine, "hillshade-accent-color": c.accent, "hillshade-exaggeration": c.relief });
+  set("river", { "line-color": wet ? "#4BA3DF" : c.river, "line-width": ["interpolate", ["linear"], ["zoom"], 7, wet ? 1.6 : 0.8, 12, wet ? 6 : 3] });
+  set("motor", { "line-color": roads ? "#E8A33D" : c.motor }); set("main", { "line-color": roads ? (day ? "#A9B8C6" : "#7C90AE") : c.main }); set("minor", { "line-color": c.minor }); set("rail", { "line-color": roads ? "#B9D0EC" : c.rail });
+  show("minor", ["travel"]); show("main", ["travel", "cover"]); show("rail", ["travel", "cover", "water"]); show("motor", ["travel", "cover", "water", "sky", "land", "sea"]); show("towns", ["travel", "water", "sky", "land", "cover"]);
+  set("towns", { "text-color": c.dim, "text-halo-color": c.halo }); set("cities", { "text-color": c.text, "text-halo-color": c.halo });
+  map.setSky({ "sky-color": c.sky, "horizon-color": c.horizon, "fog-color": c.fog, "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.7, "fog-ground-blend": 0.6 });
+}

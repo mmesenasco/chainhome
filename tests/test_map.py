@@ -6,6 +6,7 @@ import time
 
 from aiohttp.test_utils import TestClient, TestServer
 
+from chainhome.collectors import ALL
 from chainhome.collectors.meshmonitor import MeshMonitor
 from chainhome.db import Batch, Cell, Place, Sample, Track
 from chainhome.web import STATIC, build_app
@@ -35,7 +36,35 @@ def test_page_loads_only_its_own_files(config, db):
     assert "script-src 'self';" in policy and "unsafe-inline" not in policy
     assert response.headers["Cache-Control"] == "no-cache"
     for link in re.findall(r'(?:src|href)="([^"]+)"', page):
-        assert link == "/status" or (STATIC / link.removeprefix("/static/")).is_file(), link
+        page_of_its_own = link in ("/status", "/explore")
+        assert page_of_its_own or (STATIC / link.removeprefix("/static/")).is_file(), link
+
+
+def test_the_guided_view_loads_only_its_own_files(config, db):
+    files = ("explore.js", "explore.css", "themes.js", "relief.js", "vendor/archivo.woff2")
+    [(response, page), *_] = ask(config, db, "/explore", *(f"/static/{f}" for f in files[:4]))
+    policy = response.headers["Content-Security-Policy"]
+    assert "font-src 'self';" in policy
+    assert "https://s3.amazonaws.com/elevation-tiles-prod/;" in policy  # the relief
+    for link in re.findall(r'(?:src|href)="([^"]+)"', page):
+        assert (STATIC / link.removeprefix("/static/")).is_file(), link
+    assert all((STATIC / f).is_file() for f in files)
+
+
+def test_every_stage_names_real_sources_and_is_used():
+    text = (STATIC / "themes.js").read_text("utf-8")
+    script = (STATIC / "explore.js").read_text("utf-8")
+    known = {c.name for c in ALL}
+    stages = re.findall(r"needs: \[([^]]*)\], sources: \[([^]]*)\]", text)
+    assert len(stages) == 22
+    urls = script[script.index("URLS = {"):script.index("const FIXED")]
+    for needs, sources in stages:
+        assert set(re.findall(r'"(\w+)"', sources)) <= known, sources
+        for need in re.findall(r'"(\w+)"', needs):
+            assert re.search(rf"\b{need}: \(\) =>", urls), need
+    names = re.findall(r"^const (\w+) = \{\n  id:", text, re.M)
+    listed = re.findall(r"stages: \[([^]]*)\]", text)
+    assert sorted(names) == sorted(n for group in listed for n in group.split(", "))
 
 
 def test_trails_are_cut_at_gaps_and_stay_private(config, db):
