@@ -53,11 +53,20 @@ also across restarts, and a restart does not repeat a request that is not due ye
 
 ## The map
 
+The buttons at the top of the panel are ready-made views: **Home**, **Military**, **Hazards** and **Networks**
+choose the layers and the area together. Changing a layer by hand makes your own view, kept as "Mine".
+
+The bar at the bottom is one clock for every layer. Drag it, or press play, to see the last hour, 6 hours, day
+or week again: aircraft and ships of interest with their paths, radar, GNSS quality, rivers, air alerts and events.
+Other ships, weather in cities, air pollution and mesh nodes have no stored past, so they disappear while the
+clock is moved back. Radar pictures and fires go back one day. Between two reports an aircraft is drawn as if it
+had flown straight.
+
 The home page shows the weather radar, aircraft, ships, earthquakes, alerts, outages, GNSS quality, river levels,
-weather, air pollution and mesh nodes, with rings at 50, 150 and 300 km from home. The list of sources is at `/status`.
+weather, fires, air alerts, air pollution and mesh nodes, with rings at 50, 150 and 300 km from home. The list of sources is at `/status`.
 
 - The radar picture joins both Arpa Piemonte radars and shows the strongest echo at any height, every
-  5 minutes for the last 3 hours. It is 5 to 20 minutes old. Echoes that do not look like rain are
+  5 minutes. It is 5 to 20 minutes old. Echoes that do not look like rain are
   removed, but some can remain, and rain far away or behind a mountain can be missed. The two blue
   circles are the limit of what the radars see.
 - A river gauge is coloured by its own alert thresholds (attention, guard, danger). The zero of a
@@ -184,6 +193,7 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 | `/api/stations` | Latest value of each river and rain station, its thresholds and its change in an hour, GeoJSON |
 | `/api/here?lat=&lon=&km=&hours=` | What happened around a point, newest first, and what stands there |
 | `/api/now/NAME` | Present state of `fires`, `sirens` or `easa_airspace`, GeoJSON |
+| `/api/replay?hours=` | Paths, GNSS quality, river levels and air alerts of the last hours, to play back |
 | `/api/infrastructure` | Cables, pipelines, platforms, wind farms, military areas and nuclear plants, GeoJSON |
 | `/api/cables/ID` | Owners, length and landing points of a submarine cable |
 | `/api/cities` | Weather now in the cities around home, GeoJSON |

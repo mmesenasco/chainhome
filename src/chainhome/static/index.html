@@ -20,18 +20,20 @@
   <time id="clock"></time>
 </header>
 <p id="offline" role="alert" hidden></p>
-<div id="radar-bar" role="group" aria-label="Radar time" hidden>
-  <button id="radar-play" aria-label="Play">▶</button>
-  <input id="radar-time" type="range" min="0" max="0" value="0" aria-label="Radar picture">
-  <output id="radar-label" for="radar-time"></output>
+<div id="time-bar" role="group" aria-label="Moment shown">
+  <button id="time-play" aria-label="Play">▶</button>
+  <input id="time" type="range" min="0" max="1" value="1" aria-label="Moment shown on the map">
+  <output id="time-label" for="time"></output>
+  <button id="time-now" hidden>Now</button>
 </div>
 <aside id="panel">
   <div class="row">
     <div class="group" id="windows" role="group" aria-label="Time window"></div>
     <div class="group" role="group" aria-label="Go to">
-      <button id="go-home">Home</button><button id="go-europe">Europe</button>
+      <button id="go-home" aria-label="Go home" title="Go home, same layers">⌂</button><button id="go-europe" title="All of Europe, same layers">Europe</button>
     </div>
   </div>
+  <div class="group" id="views" role="group" aria-label="Views"></div>
   <div class="tabs" role="tablist">
     <button id="tab-layers" role="tab" aria-controls="page-layers">Layers</button>
     <button id="tab-events" role="tab" aria-controls="page-events">Events <span id="event-count"></span></button>

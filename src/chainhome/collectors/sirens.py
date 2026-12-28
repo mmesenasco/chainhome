@@ -132,5 +132,15 @@ class Sirens(Collector):
                 uid=f"wide-{start}", kind="air_alert", ts=start, severity=2, lat=49.0, lon=31.4,
                 title="Air alert in most of Ukraine", data={"until": now, "regions": active}))
         batch.samples = [Sample("count/regions", now, active)]
+        # The history of each region, written only when it changes: 0 quiet, 1 partial, 2 alert,
+        # 3 on alert for more than a month.
+        for r in regions():
+            entry = next((t.data for t in batch.snapshot if t.entity == r["code"]), None)
+            value = (0 if entry is None else 3 if entry["always"]
+                     else 2 if entry["whole"] and entry["level"] != "yellow" else 1)
+            key = f"was {r['code']}"
+            if opened.get(key) != value:
+                batch.samples.append(Sample(f"alert/{r['code']}", now, value))
+            still[key] = value
         batch.note = f"{active} of {len(regions())} regions on alert, front line left out"
         return batch, still
