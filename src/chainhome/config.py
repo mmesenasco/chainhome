@@ -63,6 +63,7 @@ class Config:
     enabled: frozenset[str]
     disabled: frozenset[str]
     expose_private: bool
+    geocoder: bool
     retention_days: int
     track_retention_days: int
     radar_retention_days: int
@@ -99,6 +100,7 @@ class Config:
             enabled=_names("ENABLED"),
             disabled=_names("DISABLED"),
             expose_private=_bool("EXPOSE_PRIVATE", "false"),
+            geocoder=_bool("GEOCODER", "true"),
             retention_days=int(_env("RETENTION_DAYS", "730")),
             track_retention_days=int(_env("TRACK_RETENTION_DAYS", "180")),
             radar_retention_days=int(_env("RADAR_RETENTION_DAYS", "5")),

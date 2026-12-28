@@ -41,6 +41,12 @@ button[aria-pressed="true"] { background: var(--text); color: var(--bg); border-
 .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--link); font-weight: 600; }
 #page-layers { overflow-y: auto; min-height: 0; }
 #layers { list-style: none; margin: 0; padding: 8px 14px 12px; }
+#find { display: flex; gap: 6px; padding: 11px 14px 8px; }
+#find input { flex: 1; min-width: 0; font: inherit; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; }
+#find input::placeholder { color: var(--muted); }
+#found { list-style: none; margin: 0; padding: 0 14px; font-size: 13px; color: var(--text-2); max-height: 40%; overflow-y: auto; flex: none; }
+#found:not(:empty) { padding-bottom: 8px; }
+#found button { width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 6px 0; }
 #views { padding: 0 14px 8px; }
 #views button { flex: 1; padding: 4px 5px; font-size: 13px; }
 #layers ul { list-style: none; margin: 0; padding: 0 0 6px 4px; }
@@ -51,13 +57,34 @@ button[aria-pressed="true"] { background: var(--text); color: var(--bg); border-
 #layers .fold small::after { content: "▾"; margin-left: 7px; }
 #layers .fold[aria-expanded="false"] small::after { content: "▸"; }
 #layers .off label { color: var(--text-2); }
-#layers .off .legend, #layers .off .scale, #layers .off #air-box { display: none; }
+#layers .off .scale, #layers .off #air-box { display: none; }
 #layers label { display: flex; align-items: center; gap: 9px; padding: 3px 0; cursor: pointer; }
-#layers .count { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
-#layers .legend { display: flex; flex-wrap: wrap; gap: 1px 11px; margin: 0 0 5px 25px; white-space: nowrap; font-size: 12px; color: var(--muted); }
+#layers .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#layers .off .count { visibility: hidden; }
+#layers .count { flex: none;  margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
 #layers i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
 #layers svg { width: 16px; height: 16px; flex: none; }
 input[type="checkbox"] { accent-color: var(--link); margin: 0; }
+#page-legend { overflow-y: auto; min-height: 0; }
+#legend { list-style: none; margin: 0; padding: 4px 14px 14px; }
+#legend li { padding: 9px 0; border-bottom: 1px solid var(--line); }
+#legend strong { display: flex; align-items: center; gap: 8px; }
+#legend svg { width: 16px; height: 16px; flex: none; }
+#legend p { margin: 2px 0 0 24px; font-size: 13px; color: var(--text-2); }
+#legend .keys { display: flex; flex-wrap: wrap; gap: 2px 13px; margin-top: 5px; color: var(--text); }
+#legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+#ground-bar { position: absolute; z-index: 2; top: 58px; right: 52px; display: flex; gap: 6px; align-items: center; }
+#ground-bar select { background: var(--surface); padding: 5px 7px; }
+#pass { display: flex; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; }
+#pass button { border: 0; background: none; padding: 4px 9px; }
+#pass output { min-width: 80px; text-align: center; font-variant-numeric: tabular-nums; }
+.places button { color: var(--text); font-weight: 600; font-size: 13px; }
+.where { margin-top: 9px; padding-top: 7px; border-top: 1px solid var(--line); }
+.where .place { display: block; color: var(--text); }
+.where .row { padding: 0; margin: 3px 0 0; }
+.where code { font: 13px var(--mono); user-select: all; }
+.where .copy { padding: 1px 7px; font-size: 12px; }
+.where .actions { display: flex; flex-wrap: wrap; gap: 0 14px; }
 .feed { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #feed { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
 #feed button { display: block; width: 100%; text-align: left; background: none; border: 0;
@@ -76,8 +103,8 @@ input[type="checkbox"] { accent-color: var(--link); margin: 0; }
 #time-bar { position: absolute; z-index: 2; bottom: 46px; left: calc(50% + 165px); transform: translateX(-50%);
   display: flex; align-items: center; gap: 10px; padding: 7px 12px; background: var(--surface);
   border: 1px solid var(--line); border-radius: 4px; white-space: nowrap; }
-#time-bar input { width: 260px; accent-color: var(--link); }
-#time-bar output { min-width: 150px; font-variant-numeric: tabular-nums; }
+#time-bar input { width: 230px; accent-color: var(--link); }
+#time-bar output { min-width: 92px; font-variant-numeric: tabular-nums; }
 #time-bar.past { border-color: var(--s1); }
 #time-bar.past output { color: var(--s1); }
 #time-play { width: 34px; }
@@ -140,6 +167,8 @@ body.closed #panel { display: none; }
   body.closed #time-bar { bottom: 74px; }
   #time-bar input { width: 110px; }
   #clock { font-size: 12px; }
+  #ground-bar { top: 56px; }
+  #time-bar select { padding: 2px; }
   h1 { display: none; }
   header { gap: 9px; padding: 0 10px; }
 }

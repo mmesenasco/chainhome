@@ -21,24 +21,32 @@
 </header>
 <p id="offline" role="alert" hidden></p>
 <div id="time-bar" role="group" aria-label="Moment shown">
+  <select id="window" aria-label="How far back"></select>
   <button id="time-play" aria-label="Play">▶</button>
   <input id="time" type="range" min="0" max="1" value="1" aria-label="Moment shown on the map">
   <output id="time-label" for="time"></output>
   <button id="time-now" hidden>Now</button>
 </div>
+<div id="ground-bar" role="group" aria-label="Background">
+  <select id="ground" aria-label="Background of the map">
+    <option value="map">Map</option><option value="satellite">Satellite, clear</option><option value="recent">Satellite, by day</option>
+  </select>
+  <span id="pass" hidden><button id="pass-before" aria-label="Earlier pass">‹</button><output id="pass-day"></output><button id="pass-after" aria-label="Later pass">›</button></span>
+</div>
 <aside id="panel">
-  <div class="row">
-    <div class="group" id="windows" role="group" aria-label="Time window"></div>
-    <div class="group" role="group" aria-label="Go to">
-      <button id="go-home" aria-label="Go home" title="Go home, same layers">⌂</button><button id="go-europe" title="All of Europe, same layers">Europe</button>
-    </div>
-  </div>
+  <form id="find" role="search">
+    <input id="find-text" type="search" placeholder="Find a place, or 44.89, 8.87" aria-label="Find a place or coordinates" autocomplete="off">
+    <button>Find</button>
+  </form>
+  <ul id="found" aria-live="polite"></ul>
   <div class="group" id="views" role="group" aria-label="Views"></div>
   <div class="tabs" role="tablist">
     <button id="tab-layers" role="tab" aria-controls="page-layers">Layers</button>
+    <button id="tab-legend" role="tab" aria-controls="page-legend">Legend</button>
     <button id="tab-events" role="tab" aria-controls="page-events">Events <span id="event-count"></span></button>
   </div>
   <section id="page-layers" role="tabpanel" aria-labelledby="tab-layers"><ul id="layers"></ul></section>
+  <section id="page-legend" role="tabpanel" aria-labelledby="tab-legend"><ul id="legend"></ul></section>
   <section id="page-events" role="tabpanel" aria-labelledby="tab-events" class="feed">
     <div class="row">
       <label><input type="checkbox" id="serious"> Severity 2+</label></div>

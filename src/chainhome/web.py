@@ -6,10 +6,12 @@ import asyncio
 import html
 import json
 import logging
+import re
 import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 import aiohttp
 from aiohttp import web
@@ -36,7 +38,8 @@ CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'"
 TILES = "https://tiles.openfreemap.org"
 MAP_CSP = (
     f"default-src 'none'; script-src 'self'; worker-src 'self' blob:; style-src 'self'; "
-    f"img-src 'self' data: blob: https://t.plnspttrs.net; connect-src 'self' {TILES}; "
+    f"img-src 'self' data: blob: https://t.plnspttrs.net; "
+    f"connect-src 'self' {TILES} https://tiles.maps.eox.at https://gibs.earthdata.nasa.gov; "
     "frame-ancestors 'self'"
 )
 TRAIL_GAP = 1800  # a longer silence starts a new line instead of joining distant points
@@ -168,6 +171,47 @@ async def api_cells(request: web.Request) -> web.Response:
             "properties": {"rated": r["rated"], "degraded": r["degraded"]},
         })
     return web.json_response({"type": "FeatureCollection", "features": features})
+
+
+NOMINATIM = "https://nominatim.openstreetmap.org/"
+TURN = web.AppKey("turn", asyncio.Lock)
+
+
+async def _nominatim(request: web.Request, path: str, params: dict[str, str]) -> Any:
+    """One question a second at most, as the service asks, and each answer kept for a month."""
+    if not request.app[CONFIG].geocoder:
+        raise web.HTTPNotFound(text="the geocoder is switched off")
+    language = request.query.get("lang", "en")
+    if not re.fullmatch(r"[a-z]{2}", language):
+        language = "en"
+    url = f"{NOMINATIM}{path}?" + urlencode(
+        params | {"format": "jsonv2", "accept-language": language})
+    if url not in request.app[ASKED]:
+        async with request.app[TURN]:
+            doc = await ask(request.app, url, 30 * 86400)
+            await asyncio.sleep(1.1)
+            return doc
+    return await ask(request.app, url, 30 * 86400)
+
+
+async def api_place(request: web.Request) -> web.Response:
+    """The name of the place at a point, from OpenStreetMap."""
+    lat, lon = _number(request, "lat", -90, 90), _number(request, "lon", -180, 180)
+    doc = await _nominatim(request, "reverse", {
+        "lat": f"{lat:.5f}", "lon": f"{lon:.5f}", "zoom": "17"}) or {}
+    return web.json_response({"name": doc.get("display_name")})
+
+
+async def api_search(request: web.Request) -> web.Response:
+    """Places with a name, the likeliest first."""
+    words = request.query.get("q", "").strip()
+    if not 2 <= len(words) <= 120:
+        raise web.HTTPBadRequest(text="q must have 2 to 120 characters")
+    found = await _nominatim(request, "search", {"q": words, "limit": "6"})
+    if found is None:
+        raise web.HTTPBadGateway(text="the geocoder does not answer")
+    return web.json_response([{"name": p["display_name"], "lat": float(p["lat"]),
+                               "lon": float(p["lon"])} for p in found])
 
 
 GAUGES = ("arpa_rivers", "omirl", "emilia_rivers", "lombardy_rivers")  # most direct first
@@ -441,6 +485,7 @@ async def api_config(request: web.Request) -> web.Response:
     c = request.app[CONFIG]
     return web.json_response({
         "version": __version__, "home": [c.lon, c.lat], "theatre": c.theatre, "tiles": TILES,
+        "geocoder": c.geocoder,
     })
 
 
@@ -535,12 +580,14 @@ def build_app(
     app = web.Application()
     app[CONFIG], app[DB], app[COLLECTORS] = config, db, collectors
     app[SESSION], app[ASKED] = session, {}
+    app[TURN] = asyncio.Lock()
     app.on_response_prepare.append(_revalidate)
     app.add_routes([
         web.get("/", index), web.get("/status", status_page), web.get("/api/config", api_config),
         web.get("/api/trails", api_trails), web.get("/api/cells", api_cells),
         web.get("/api/stations", api_stations),
         web.get("/api/infrastructure", api_infrastructure), web.get("/api/here", api_here),
+        web.get("/api/place", api_place), web.get("/api/search", api_search),
         web.get("/api/now/{source}", api_now), web.get("/api/replay", api_replay),
         web.get("/api/lightning", api_lightning), web.get("/api/clouds", api_clouds),
         web.get(r"/api/clouds/{ts:\d+}.png", api_clouds_frame),
