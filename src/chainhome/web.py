@@ -239,6 +239,20 @@ async def api_air(request: web.Request) -> web.Response:
     })
 
 
+NOW = ("fires", "sirens", "easa_airspace")
+
+
+async def api_now(request: web.Request) -> web.Response:
+    """The present state of a source that has one."""
+    source = request.match_info["source"]
+    if source not in NOW:
+        raise web.HTTPNotFound(text=f"one of {', '.join(NOW)}")
+    return web.json_response({"type": "FeatureCollection", "features": [
+        _feature(r, json.loads(r["data"]) | {"entity": r["entity"], "ts": r["ts"]})
+        for r in request.app[DB].rows("SELECT * FROM snapshot WHERE source=?", (source,))
+    ]})
+
+
 def _marine(app: web.Application) -> Path:
     return app[CONFIG].data_dir / "infrastructure.json"
 
@@ -487,6 +501,7 @@ def build_app(
         web.get("/api/trails", api_trails), web.get("/api/cells", api_cells),
         web.get("/api/stations", api_stations),
         web.get("/api/infrastructure", api_infrastructure), web.get("/api/here", api_here),
+        web.get("/api/now/{source}", api_now),
         web.get(r"/api/cables/{id:[a-z0-9-]+}", api_cable),
         web.get("/api/cities", api_cities), web.get("/api/air", api_air),
         web.get("/api/air/{key}.png", api_air_picture), web.get("/api/radar", api_radar),

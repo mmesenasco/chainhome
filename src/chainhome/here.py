@@ -42,7 +42,17 @@ def look(db: Database, lat: float, lon: float, km: float, since: int, until: int
                      "AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?", (since, until, *box)):
         if r["source"] not in hidden and (d := away(r)) <= km:
             items.append({"ts": r["ts"], "kind": r["kind"], "title": r["title"], "km": d,
-                          "severity": r["severity"], "lat": r["lat"], "lon": r["lon"]})
+                          "severity": r["severity"], "lat": r["lat"], "lon": r["lon"],
+                          "uid": r["uid"]})
+    # The name of an event is that of the source and the day it began.
+    told = {i["uid"][:-11] for i in items if i["kind"] == "heat"}
+    for r in db.rows("SELECT * FROM snapshot WHERE source='fires' AND ts BETWEEN ? AND ? "
+                     "AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?", (since, until, *box)):
+        if r["entity"] not in told and (d := away(r)) <= km:
+            data = json.loads(r["data"])
+            what = "Familiar heat source" if data["familiar"] else "New heat source"
+            items.append({"ts": r["ts"], "kind": "heat", "title": f"{what}, {data['mw']:g} MW",
+                          "km": d, "severity": 0, "lat": r["lat"], "lon": r["lon"]})
     # These have no exact place: they count for the whole country, or for everyone.
     wide: dict[tuple, dict[str, Any]] = {}
     for r in db.rows("SELECT * FROM events WHERE ts BETWEEN ? AND ? AND severity > 0 AND kind IN "
