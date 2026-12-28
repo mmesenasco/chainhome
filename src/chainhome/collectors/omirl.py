@@ -6,15 +6,34 @@ This is the API behind the public OMIRL map, not a documented service: it may ch
 from __future__ import annotations
 
 import json
+import logging
 import time
+from dataclasses import replace
+from typing import Any
 
 from ..collector import Collector, parse_utc
 from ..db import Batch, Place, Sample
 from ..geo import inside
 
+log = logging.getLogger("chainhome")
+
 API = "https://omirl.regione.liguria.it/Omirl/rest/stations"
+CHARTS = "https://omirl.regione.liguria.it/Omirl/rest/charts"
 SENSORS = {"Idro": "level_m", "Pluvio": "rain_mm"}
 MAX_AGE = 3 * 3600  # some stations keep showing a value from months ago
+
+
+THRESHOLDS = {"Soglia Gialla": 0, "Soglia Arancione": 1, "Soglia Rossa": 2}
+def read_thresholds(doc: dict[str, Any]) -> list[float | None]:
+    found: list[float | None] = [None, None, None]
+    for line in doc.get("horizontalLines") or []:
+        if line["name"] in THRESHOLDS:
+            found[THRESHOLDS[line["name"]]] = line["value"]
+    return found if any(v is not None for v in found) else []
+
+
+PER_RUN = 4  # the answer with the thresholds of one gauge weighs 1 MB
+KEEP = 30 * 86400
 
 
 class Omirl(Collector):
@@ -29,7 +48,32 @@ class Omirl(Collector):
         for sensor in SENSORS:
             _, body, _ = await self.get(f"{API}/{sensor}")
             docs[sensor] = json.loads(body)
-        return self.build(docs, int(time.time()))
+        now = int(time.time())
+        batch = self.build(docs, now)
+        await self.thresholds(batch, now)
+        return batch
+
+    async def thresholds(self, batch: Batch, now: int) -> None:
+        """Learn the alert levels a few gauges at a time, and refresh them once a month."""
+        known: dict[str, Any] = json.loads(self.db.get_state("omirl.thresholds") or "{}")
+        asked = 0
+        for i, place in enumerate(batch.places):
+            kind, code = place.series.split("/")[:2]
+            if kind != "level_m":
+                continue
+            if asked < PER_RUN and now - known.get(code, {"ts": 0})["ts"] > KEEP:
+                asked += 1
+                try:
+                    _, body, _ = await self.get(
+                        f"{CHARTS}/{code}/Idro", headers={"Accept": "application/json"})
+                    known[code] = {"ts": now, "at": read_thresholds(json.loads(body)),
+                                   "river": json.loads(body).get("river") or ""}
+                except Exception as exc:  # the levels are worth keeping without them
+                    log.info("omirl: no thresholds for %s: %s", code, type(exc).__name__)
+            if code in known:
+                batch.places[i] = replace(place, data={
+                    "river": known[code]["river"], "thresholds": known[code]["at"]})
+        self.db.set_state("omirl.thresholds", json.dumps(known))
 
     def build(self, docs: dict[str, list[dict]], now: int) -> Batch:
         batch = Batch()

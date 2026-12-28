@@ -11,9 +11,11 @@ from .meshmonitor import MeshMonitor
 from .noaa import NoaaScales
 from .omirl import Omirl
 from .openwaters import OpenWaters
+from .rivers import ArpaRivers, EmiliaRivers, LombardyRivers
+from .weather import Air, Weather
 
 ALL = [
     AircraftList, ShipLists,
     ArpaRadar, AdsbMilitary, AdsbArea, Gdelt, Ioda, NoaaScales, Ingv, DpcBulletin, Omirl,
-    OpenWaters, MeshMonitor,
+    ArpaRivers, EmiliaRivers, LombardyRivers, Weather, Air, OpenWaters, MeshMonitor,
 ]

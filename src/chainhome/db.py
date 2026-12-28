@@ -39,7 +39,8 @@ CREATE TABLE IF NOT EXISTS reference (
   PRIMARY KEY (source, key)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS places (
   source TEXT NOT NULL, series TEXT NOT NULL, name TEXT NOT NULL,
-  lat REAL NOT NULL, lon REAL NOT NULL, PRIMARY KEY (source, series)) WITHOUT ROWID;
+  lat REAL NOT NULL, lon REAL NOT NULL, data TEXT NOT NULL DEFAULT '{}',
+  PRIMARY KEY (source, series)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS source_status (
   source TEXT PRIMARY KEY, last_attempt INTEGER, last_ok INTEGER, data_ts INTEGER,
   failures INTEGER NOT NULL DEFAULT 0, error TEXT, note TEXT);
@@ -74,6 +75,7 @@ class Place:
     name: str
     lat: float
     lon: float
+    data: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -116,6 +118,9 @@ class Database:
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.execute("PRAGMA synchronous=NORMAL")
         self.conn.executescript(SCHEMA)
+        columns = {r["name"] for r in self.conn.execute("PRAGMA table_info(places)")}
+        if "data" not in columns:  # databases made by 0.2 to 0.4
+            self.conn.execute("ALTER TABLE places ADD COLUMN data TEXT NOT NULL DEFAULT '{}'")
 
     def close(self) -> None:
         self.conn.close()
@@ -153,8 +158,9 @@ class Database:
                 [(source, c.ts, c.cell, c.total, c.degraded, c.rated) for c in batch.cells],
             )
             self.conn.executemany(
-                "INSERT OR REPLACE INTO places VALUES (?,?,?,?,?)",
-                [(source, p.series, p.name, p.lat, p.lon) for p in batch.places],
+                "INSERT OR REPLACE INTO places VALUES (?,?,?,?,?,?)",
+                [(source, p.series, p.name, p.lat, p.lon,
+                  json.dumps(p.data, ensure_ascii=False)) for p in batch.places],
             )
             if batch.snapshot is not None:
                 self.conn.execute("DELETE FROM snapshot WHERE source=?", (source,))
@@ -205,9 +211,15 @@ class Database:
     def rows(self, sql: str, params: Iterable[Any] = ()) -> list[sqlite3.Row]:
         return self.conn.execute(sql, tuple(params)).fetchall()
 
-    def prune(self, retention_days: int, track_retention_days: int, now: int | None = None) -> None:
+    def prune(
+        self, retention_days: int, track_retention_days: int, now: int | None = None,
+        sample_days: dict[str, int] | None = None,
+    ) -> None:
         now = now or int(time.time())
         with self.conn:
+            for source, days in (sample_days or {}).items():
+                self.conn.execute("DELETE FROM samples WHERE source=? AND ts < ?",
+                                  (source, now - days * 86400))
             for table in ("events", "samples"):
                 self.conn.execute(
                     f"DELETE FROM {table} WHERE ts < ?", (now - retention_days * 86400,)

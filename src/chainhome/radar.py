@@ -188,13 +188,14 @@ def column_maximum(path: Path, grid: Grid) -> np.ndarray:
     return out
 
 
-def png(dbz: np.ndarray) -> bytes:
-    """An indexed PNG: colour 0 is transparent, the others follow SCALE."""
-    limits = np.array([limit for limit, _ in SCALE], np.float32)
+def png(dbz: np.ndarray, scale: list | None = None) -> bytes:
+    """An indexed PNG: colour 0 is transparent, the others follow the scale."""
+    scale = scale or SCALE
+    limits = np.array([limit for limit, _ in scale], np.float32)
     index = np.where(np.isfinite(dbz), np.searchsorted(limits, dbz, side="right"), 0)
     rows = np.zeros((dbz.shape[0], dbz.shape[1] + 1), np.uint8)  # first byte: no PNG filter
     rows[:, 1:] = index
-    palette = bytes(3) + b"".join(bytes(c) for _, c in SCALE)
+    palette = bytes(3) + b"".join(bytes(c) for _, c in scale)
 
     def chunk(kind: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + kind + data + struct.pack(
