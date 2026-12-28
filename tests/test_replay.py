@@ -75,3 +75,12 @@ def test_every_layer_is_in_one_group_and_views_name_real_layers():
     named = {x for part in re.findall(r"on: \[(.*?)\]", views)
              for x in re.findall(r'"(\w+)"', part)}
     assert named <= set(layers)
+    short = APP.split("const SHORT = {")[1].split("};")[0]
+    assert sorted(re.findall(r'(\w+): "', short)) == sorted(layers)
+
+
+def test_every_line_of_a_legend_can_filter():
+    block = APP.split("const LAYERS = [")[1].split("// How the panel lists")[0]
+    entry = r'\["[^"]+", (?:"#\w+"|[A-Z][\w.]*(?:\[\d\])?)'
+    assert len(re.findall(entry + ", ", block)) > 25
+    assert not re.findall(entry + r"\]", block)  # a colour without its test

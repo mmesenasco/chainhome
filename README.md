@@ -59,8 +59,13 @@ also across restarts, and a restart does not repeat a request that is not due ye
 
 ## The map
 
-The buttons at the top of the panel are ready-made views: **Home**, **Military**, **Hazards** and **Networks**
-choose the layers and the area together. Changing a layer by hand makes your own view, kept as "Mine".
+The panel lists the layers in groups. A folded group says in words what it shows and which source does not
+answer. The arrow beside a layer explains it and shows its colours, which are also filters: switch one off to
+hide, for example, only transport aircraft or rivers without thresholds. Filters change the map, not the counts.
+
+The presets **Home**, **Military**, **Hazards** and **Networks** choose the layers and the area together. What you
+change by hand is kept with that preset; colours switched off count for all of them. "Undo changes" brings
+back the original.
 
 The bar at the bottom is one clock for every layer. Drag it, or press play, to see the last hour, 6 hours, day
 or week again: aircraft and ships of interest with their paths, radar, GNSS quality, rivers, air alerts and events.
