@@ -4,7 +4,7 @@ Self-hosted early-warning radar built on open sources: it watches Europe and get
 closer an event is to home. Named after [Chain Home](https://en.wikipedia.org/wiki/Chain_Home),
 the British radar network of 1940.
 
-**Status: 0.2.** It records data, shows it on a map and tells whether each source is alive. The alert
+**Status: 0.3.** It records data, shows it on a map and tells whether each source is alive. The alert
 rules and the TAK bridge come next: they need a few weeks of history to know what "unusual" means.
 
 This is a personal project, built first for Tortona, in north-west Italy. It is shared because much
@@ -41,9 +41,13 @@ also across restarts, and a restart does not repeat a request that is not due ye
 
 ## The map
 
-The home page shows aircraft, ships, earthquakes, alerts, outages, GNSS quality, river levels and
+The home page shows the weather radar, aircraft, ships, earthquakes, alerts, outages, GNSS quality, river levels and
 mesh nodes, with rings at 50, 150 and 300 km from home. The list of sources is at `/status`.
 
+- The radar picture joins both Arpa Piemonte radars and shows the strongest echo at any height, every
+  5 minutes for the last 3 hours. It is 5 to 20 minutes old. Echoes that do not look like rain are
+  removed, but some can remain, and rain far away or behind a mountain can be missed. The two blue
+  circles are the limit of what the radars see.
 - News of violence is off by default: a machine classifies it, and it is often wrong.
 - An outage marker stands for the whole country, not for a place.
 - Your browser loads the background map from [OpenFreeMap](https://openfreemap.org), which
@@ -138,6 +142,7 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 | `/api/events?source=&since=&min_severity=` | Events as GeoJSON |
 | `/api/trails?source=&since=` | Their paths in the last 24 hours at most, GeoJSON |
 | `/api/cells?since=` | GNSS quality per 0.5° cell, GeoJSON |
+| `/api/radar?hours=` | Radar pictures of the last hours (24 at most) and where to lay them |
 | `/api/stations` | Latest value of each river and rain station, and its change in an hour, GeoJSON |
 | `/api/tracks?source=&since=` | Last position of each aircraft or node, GeoJSON |
 | `/api/samples?source=` | Series of a source; add `&series=` for its values |
