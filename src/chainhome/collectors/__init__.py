@@ -10,7 +10,7 @@ from .easa import Easa
 from .europe import Emsc, Navarea, Sigmet, TravelAdvice
 from .exposed import FloodZones
 from .fires import Fires
-from .forecast import RainForecast
+from .forecast import RainForecast, Wind
 from .gdelt import Gdelt
 from .grid import Grid
 from .infrastructure import Infrastructure
@@ -51,7 +51,7 @@ ALL = [
     HomeLine, Atlas, Networks, Exchanges, Services, Blocked, Cyber,
     CloudflareRadar, Telecom,
     Emsc, Sigmet, Navarea, TravelAdvice,
-    PowerCuts, Seismograph, ArpaRain, RainForecast, FloodZones, MeteoAlarm, Emergencies,
+    PowerCuts, Seismograph, ArpaRain, RainForecast, Wind, FloodZones, MeteoAlarm, Emergencies,
     Lightning, Clouds, Fires, Sirens, Easa,
     Infrastructure, OpenWaters, MeshMonitor,
 ]

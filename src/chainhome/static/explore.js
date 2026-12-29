@@ -4,6 +4,7 @@ import * as maplibregl from "./vendor/maplibre-gl.mjs";
 import { choice, dayNow, style, look } from "./relief.js";
 import { dayAt } from "./past.js";
 import { TONES, picture, trainFeatures } from "./symbols.js";
+import { compass, windBox, windOn } from "./wind.js";
 import { L, LOCALE, THEMES, around, clock, compared, km, setCentre, setClock, when } from "./themes.js";
 
 const now = () => Date.now() / 1000;
@@ -30,7 +31,7 @@ const SPAN = 48 * 3600, URLS = {
   events: () => `/api/events?since=${Math.floor(now() - SPAN)}&limit=8000`, running: () => "/api/trains", boards: () => "/api/now/trains", cameras: () => "/api/now/cameras", webcams: () => "/api/now/webcams", mine: () => "/api/now/my_webcams",
   stations: () => "/api/stations", cities: () => "/api/cities", replay: () => "/api/replay?hours=24", radarDay: () => "/api/radar?hours=24", radar: () => "/api/radar?hours=3", clouds: () => "/api/clouds", lightning: () => "/api/lightning", planes: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_area`,
   military: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_military`, cells: () => `/api/cells?since=${Math.floor(now() - 86400)}`, fires: () => "/api/now/fires", air: () => "/api/air", ships: () => "/api/ships",
-  infrastructure: () => "/api/infrastructure", sirens: () => "/api/now/sirens", ukraine: () => "/static/ukraine.json", airspace: () => "/api/now/easa_airspace", grid: () => `/api/samples?source=grid&series=mean&since=${Math.floor(now() - 3600)}`, news: () => "/api/now/local_news", line: () => "/api/now/home_line", atlas: () => "/api/now/atlas", networks: () => "/api/now/networks", exchanges: () => "/api/now/exchanges", online: () => "/api/now/services", blocked: () => "/api/now/blocked", cloudflare: () => "/api/now/cf_radar", sigmet: () => "/api/now/sigmet", navarea: () => "/api/now/navarea", travel: () => "/api/now/travel_advice", normal: () => "/api/normal", airliners: () => "/api/now/overhead", cuts: () => "/api/now/power_cuts", forecast: () => "/api/now/rain_forecast", meteoalarm: () => "/api/now/meteoalarm", emergencies: () => "/api/now/emergencies", flood: () => "/api/flood", tremor: () => `/api/samples?source=seismograph&series=strength&since=${Math.floor(now() - 3600)}`, seveso: () => "/static/seveso.json", countries: () => "/static/countries.json", cyber: () => `/api/events?source=cyber&since=${Math.floor(now() - 14 * 86400)}`, status: () => "/api/status",
+  infrastructure: () => "/api/infrastructure", sirens: () => "/api/now/sirens", ukraine: () => "/static/ukraine.json", airspace: () => "/api/now/easa_airspace", grid: () => `/api/samples?source=grid&series=mean&since=${Math.floor(now() - 3600)}`, news: () => "/api/now/local_news", line: () => "/api/now/home_line", atlas: () => "/api/now/atlas", networks: () => "/api/now/networks", exchanges: () => "/api/now/exchanges", online: () => "/api/now/services", blocked: () => "/api/now/blocked", cloudflare: () => "/api/now/cf_radar", sigmet: () => "/api/now/sigmet", navarea: () => "/api/now/navarea", travel: () => "/api/now/travel_advice", normal: () => "/api/normal", airliners: () => "/api/now/overhead", cuts: () => "/api/now/power_cuts", forecast: () => "/api/now/rain_forecast", breeze: () => "/api/now/wind", meteoalarm: () => "/api/now/meteoalarm", emergencies: () => "/api/now/emergencies", flood: () => "/api/flood", tremor: () => `/api/samples?source=seismograph&series=strength&since=${Math.floor(now() - 3600)}`, seveso: () => "/static/seveso.json", countries: () => "/static/countries.json", cyber: () => `/api/events?source=cyber&since=${Math.floor(now() - 14 * 86400)}`, status: () => "/api/status",
 };
 const FIXED = new Set(["infrastructure", "ukraine", "countries", "flood", "seveso"]), memory = new Map();
 let home, base, config, spot = null; // home: the centre of everything shown; spot: another place, if one was searched
@@ -125,6 +126,15 @@ function paint(map, doc, theme, samePicture) {
   const shown = doc.picture;
   map.setPaintProperty("picture", "raster-opacity", shown ? shown.opacity : 0);
   if (!samePicture) map.getSource("picture").updateImage(shown ? { url: shown.frames.at(-1).url, coordinates: shown.corners } : BLANK);
+}
+let gusts = null; // the animated wind, made when it is first wanted
+function blow(doc) {
+  if (!doc?.wind) { gusts?.close(); return; }
+  if (!gusts) {
+    gusts = windBox(map, windOn(map, "border"), { slider: L("Ora del vento", "Hour of the wind"), play: L("Fai scorrere le prossime ore", "Play the next hours"), pause: L("Ferma", "Pause"), title: (ts) => L(`Vento delle ${clock(ts)}`, `Wind at ${clock(ts)}`), here: (kmh, from) => L(`${kmh} km/h da ${{ W: "O", NW: "NO", SW: "SO" }[compass(from)] || compass(from)}`, `${kmh} km/h from ${compass(from)}`) });
+    document.body.append(gusts.box);
+  }
+  gusts.open().catch((error) => console.warn(error));
 }
 const travelTime = (ms) => (calm.matches ? 0 : ms);
 
@@ -285,6 +295,7 @@ async function showStage(move) {
   view.docs = theme.stages.map((s) => build(s, data));
   stages();
   paint(map, view.docs[stage], theme);
+  blow(view.docs[stage]);
   if (move || $("player").hidden) player(theme.stages[stage]);
   if (move) frame();
 }

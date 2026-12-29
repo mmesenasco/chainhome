@@ -46,7 +46,7 @@ def test_page_loads_only_its_own_files(config, db):
 
 
 def test_the_guided_view_loads_only_its_own_files(config, db):
-    files = ("explore.js", "explore.css", "themes.js", "relief.js", "symbols.js",
+    files = ("explore.js", "explore.css", "themes.js", "relief.js", "symbols.js", "wind.js",
              "vendor/archivo.woff2")
     [(response, page), *_] = ask(config, db, "/explore", *(f"/static/{f}" for f in files[:4]))
     policy = response.headers["Content-Security-Policy"]
@@ -62,7 +62,7 @@ def test_every_stage_names_real_sources_and_is_used():
     script = (STATIC / "explore.js").read_text("utf-8")
     known = {c.name for c in ALL}
     stages = re.findall(r"needs: \[([^]]*)\], sources: \[([^]]*)\]", text)
-    assert len(stages) == 36  # one of them makes the three of the news
+    assert len(stages) == 37  # one of them makes the three of the news
     urls = script[script.index("URLS = {"):script.index("const FIXED")]
     for needs, sources in stages:
         assert set(re.findall(r'"(\w+)"', sources)) <= known, sources
@@ -79,7 +79,7 @@ def test_presets_name_real_layers():
     layers = re.findall(r'^  \{ id: "(\w+)", label: "[^"]+", about:', text, re.M)
     views = text[text.index("const VIEWS = {"):text.index("const BANDS")]
     names = re.findall(r"^  (\w+): \{ label:", views, re.M)
-    assert names == ["alert", "transport", "weather", "networks", "military", "radar"]
+    assert names == ["alert", "transport", "weather", "wind", "networks", "military", "radar"]
     for wanted in re.findall(r"on: \[([^]]+)\]", views):
         assert set(re.findall(r'"(\w+)"', wanted)) <= set(layers)
     groups = text[text.index("const GROUPS = ["):text.index("const SHORT = {")]

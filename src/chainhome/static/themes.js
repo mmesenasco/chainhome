@@ -197,6 +197,19 @@ const rain = {
   },
 };
 const hourOf = (ts) => clock(ts) + (new Date(ts * 1000).toDateString() === new Date(now() * 1000).toDateString() ? "" : L(" di domani", " tomorrow"));
+const FROM = [L("nord", "north"), L("nord-est", "north-east"), L("est", "east"), L("sud-est", "south-east"), L("sud", "south"), L("sud-ovest", "south-west"), L("ovest", "west"), L("nord-ovest", "north-west")];
+const breeze = {
+  id: "wind", name: L("Vento", "Wind"), italian: true, needs: ["breeze", "forecast"], sources: ["wind"], view: (d, home) => around(home, 240),
+  build(d) {
+    const hours = centre ? [] : (list(d.breeze)[0]?.properties.hours || []).filter((h) => h.ts > now() - 1800), [first] = hours, most = hours.reduce((m, h) => (h.kmh > (m?.kmh ?? -1) ? h : m), null);
+    const gust = (list(d.forecast).find((f) => f.properties.entity === "home")?.properties.hours || []).filter((h) => h.ts > now() && h.ts < now() + 12 * HOUR).reduce((m, h) => ((h.gust || 0) > (m?.gust ?? 0) ? h : m), null);
+    const said = (h) => L(`${number(h.kmh)} km/h ${h.kmh < 2 ? "" : `da ${FROM[Math.round(h.from / 45) % 8]}`}`, `${number(h.kmh)} km/h ${h.kmh < 2 ? "" : `from the ${FROM[Math.round(h.from / 45) % 8]}`}`).trim(), tone = (v) => (v >= 60 ? "bad" : v >= 40 ? "mid" : "theme"), items = [];
+    if (first) items.push({ tone: tone(first.kmh), title: first.kmh < 6 ? L("Vento quasi assente a casa", "Hardly any wind at home") : L("Vento a casa", "Wind at home"), detail: `${said(first)}, ${when(first.ts)}` });
+    if (most && most !== first) items.push({ tone: tone(most.kmh), title: L("Il più forte nelle prossime 12 ore", "The strongest in the next 12 hours"), detail: `${said(most)}, ${when(most.ts)}` });
+    if (gust && !centre) items.push({ tone: gust.gust >= 60 ? "mid" : "theme", title: L("Raffiche", "Gusts"), detail: L(`Fino a ${number(gust.gust)} km/h, ${when(gust.ts)}`, `Up to ${number(gust.gust)} km/h, ${when(gust.ts)}`) });
+    return { marks: [], items, wind: Boolean(list(d.breeze).length), brief: first ? `${number(first.kmh)} km/h` : "", empty: L("Nessuna previsione recente.", "No recent forecast."), more: L("I tratti si muovono con il vento e i colori ne indicano la forza. È il modello italiano ICON-2I, a dieci metri da terra.", "The grains move with the wind and the colours are its strength. It is the Italian model ICON-2I, ten metres above the ground.") };
+  },
+};
 const coming = {
   id: "coming", name: L("Pioggia in arrivo", "Rain to come"), italian: true, needs: ["forecast", "stations"], sources: ["rain_forecast", "arpa_rain"], view: (d, home) => around(home, 48),
   build(d, home) {
@@ -617,7 +630,7 @@ const ICONS = {
 export const THEMES = [
   { id: "news", name: L("Notizie", "News"), about: L("Che cosa scrivono i giornali della zona, paese per paese.", "What the local papers write, town by town."), color: "#EDE3CB", stages: [facts, services, town] },
   { id: "travel", name: L("Viaggiare", "Travel"), about: L("Strade e treni in zona, prima di partire.", "Roads and trains nearby, before you leave."), color: "#FFB84D", stages: [roads, trains, roadCameras, strikes] },
-  { id: "water", name: L("Pioggia e fiumi", "Rain and rivers"), about: L("Meteo, fiumi e allerte, qui intorno.", "From the sky to the rivers, following the water."), color: "#74C2F0", stages: [rain, coming, rivers, warnings, waterCameras] },
+  { id: "water", name: L("Pioggia e fiumi", "Rain and rivers"), about: L("Meteo, fiumi e allerte, qui intorno.", "From the sky to the rivers, following the water."), color: "#74C2F0", stages: [rain, coming, breeze, rivers, warnings, waterCameras] },
   { id: "sky", name: L("Sopra di noi", "Above us"), about: L("Chi vola adesso, da qui all’Europa.", "Who is flying now, from here to Europe."), color: "#B7ADFF", stages: [overhead, forces, satnav, aloft] },
   { id: "land", name: L("Terra e aria", "Land and air"), about: L("Terremoti, incendi e qualità dell’aria.", "What moves, what burns and what we breathe."), color: "#FFA184", stages: [quakes, fires, air] },
   { id: "sea", name: L("Il mare", "The sea"), about: L("Navi, cavi sottomarini e avvisi nel mare più vicino.", "The nearest sea, above and below."), color: "#66D6CD", stages: [traffic, watched, cables, notices, harbour] },

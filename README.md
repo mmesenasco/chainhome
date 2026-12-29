@@ -49,6 +49,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `seismograph` | Shaking of the ground at the nearest station, a minute after it happens | 5 min | INGV, CC BY 4.0; about 25 MB a day. One station cannot tell a quake from a blast or from works nearby |
 | `arpa_rain` | Rain fallen in 24 hours at 300 gauges, against the official thresholds | 30 min | Arpa Piemonte, CC BY 4.0; about an hour and a half late |
 | `rain_forecast` | Rain and gusts of the next 24 hours at home, and rain over the valleys upstream of Tortona | every 3 h | ICON-2I RUC of ItaliaMeteo, CC BY 4.0; only the rows around home are downloaded |
+| `wind` | Wind at ten metres over the whole of Italy, every hour for the next twelve, for the animated map | every 3 h | ICON-2I RUC of ItaliaMeteo, CC BY 4.0; about 240 MB a day |
 | `flood_zones` | Zones that a flood can reach, within 50 km | 30 days | ISPRA IdroGEO, CC BY 4.0; whether home is in one is worked out here and sent to nobody |
 | `meteoalarm` | Countries of Europe with an orange or red weather warning | 2 h | MeteoAlarm, CC BY 4.0 |
 | `emergencies` | Orange and red disasters of the world, and maps asked of Copernicus | 1 h | GDACS; Copernicus Emergency Management Service |
@@ -143,6 +144,7 @@ The presets choose the layers and the area together:
 - **Transport**: aircraft, trains, ships, road incidents, traffic speed and motorway cameras.
 - **Weather**: radar, lightning, clouds, cities, rain gauges, rivers, warnings and weather webcams. Air pollution covers the
   whole map, so it is off until you want it.
+- **Wind**: grains that move with the wind, and its strength in colours, hour by hour for the next twelve.
 - **Networks**: Internet and electricity.
 - **Military**: aircraft, ships, jamming and air alerts over Europe.
 
@@ -336,6 +338,7 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 | `/api/infrastructure` | Cables, pipelines, platforms, wind farms, military areas and nuclear plants, GeoJSON |
 | `/api/cables/ID` | Owners, length and landing points of a submarine cable |
 | `/api/cities` | Weather now in the cities around home, GeoJSON |
+| `/api/wind` | Hours of wind there are, and how to read their files |
 | `/api/flood` | Map of the zones that a flood can reach, where to lay it, and the level at home |
 | `/api/air` | Pictures of air pollution, where to lay them and the values at home |
 | `/api/tracks?source=&since=` | Last position of each aircraft or node, GeoJSON |
