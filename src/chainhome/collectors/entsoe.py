@@ -1,0 +1,207 @@
+"""Electricity in Italy from the ENTSO-E Transparency Platform: use, sources, exchanges, price.
+
+It needs a free token. The token travels in the address of each request, so an error is always
+told in our own words: those of aiohttp repeat the address, and would show it on the status page.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import re
+import time
+import xml.etree.ElementTree as ET
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from typing import Any
+
+import aiohttp
+
+from ..collector import Collector, RateLimited, parse_utc, retry_after
+from ..db import Batch, Event, Sample, Track
+
+API = "https://web-api.tp.entsoe.eu/api"
+ITALY, NORTH = "10YIT-GRTN-----B", "10Y1001A1001A73I"
+NEIGHBOURS = {  # and the Italian zone at the other end of the line
+    "FR": ("10YFR-RTE------C", NORTH), "CH": ("10YCH-SWISSGRIDZ", NORTH),
+    "AT": ("10YAT-APG------L", NORTH), "SI": ("10YSI-ELES-----O", NORTH),
+}
+KINDS = {
+    "B01": "biomass", "B02": "coal", "B03": "gas", "B04": "gas", "B05": "coal", "B06": "oil",
+    "B07": "oil", "B08": "coal", "B09": "geothermal", "B10": "pumped", "B11": "hydro",
+    "B12": "hydro", "B13": "sea", "B14": "nuclear", "B15": "other", "B16": "solar",
+    "B17": "waste", "B18": "wind", "B19": "wind", "B20": "other", "B25": "battery",
+}
+CLEAN = {"biomass", "geothermal", "hydro", "sea", "solar", "wind"}
+SPAN = 30 * 3600  # figures come one or two hours late, sometimes more
+STEP = {"PT15M": 900, "PT30M": 1800, "PT60M": 3600, "PT1H": 3600}
+# Use so far below the forecast, for two readings on end, is not a mild day: something is off.
+MISSING = 0.75
+CENTRE = (42.5, 12.5)
+
+
+def bare(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def child(node: ET.Element, *names: str) -> ET.Element | None:
+    for name in names:
+        found = next((c for c in node if bare(c.tag) == name), None)
+        if found is None:
+            return None
+        node = found
+    return node
+
+
+def text(node: ET.Element, *names: str) -> str:
+    found = child(node, *names)
+    return (found.text or "").strip() if found is not None else ""
+
+
+def series(body: bytes) -> Iterator[tuple[ET.Element, dict[int, float]]]:
+    """Every series of a document, with its values by time. Nothing, if there are no data."""
+    if re.search(rb"<!(DOCTYPE|ENTITY)", body[:2000]):
+        raise ValueError("unexpected document")
+    root = ET.fromstring(body)  # noqa: S314
+    if bare(root.tag).startswith("Acknowledgement"):
+        why = next((text(n, "text") for n in root if bare(n.tag) == "Reason"), "")
+        if "No matching data" in why:
+            return
+        raise ValueError(f"ENTSO-E: {why[:120] or 'request refused'}")
+    for one in (n for n in root if bare(n.tag) == "TimeSeries"):
+        values: dict[int, float] = {}
+        # In a curve of type A03 a point stands until the next one: those left out are equal.
+        held = text(one, "curveType") == "A03"
+        for period in (n for n in one if bare(n.tag) == "Period"):
+            start = parse_utc(text(period, "timeInterval", "start").replace("Z", "+00:00"))
+            end = parse_utc(text(period, "timeInterval", "end").replace("Z", "+00:00"))
+            step = STEP[text(period, "resolution")]
+            points = {int(text(p, "position")): float(text(p, "quantity") or text(
+                p, "price.amount")) for p in period if bare(p.tag) == "Point"}
+            last = None
+            for i in range(1, (end - start) // step + 1):
+                last = points.get(i, last if held else None)
+                if last is not None:
+                    values[start + (i - 1) * step] = last
+        yield one, values
+
+
+def total(body: bytes) -> dict[int, float]:
+    out: dict[int, float] = {}
+    for _, values in series(body):
+        out.update(values)
+    return out
+
+
+def generation(body: bytes) -> dict[str, dict[int, float]]:
+    out: dict[str, dict[int, float]] = {}
+    for one, values in series(body):
+        kind = KINDS.get(text(one, "MktPSRType", "psrType"), "other")
+        # What a plant takes, as pumps do at night, is a series of its own: it has only a buyer.
+        sign = -1 if child(one, "outBiddingZone_Domain.mRID") is not None else 1
+        mine = out.setdefault(kind, {})
+        for ts, v in values.items():
+            mine[ts] = mine.get(ts, 0) + sign * v
+    return out
+
+
+class Entsoe(Collector):
+    name = "entsoe"
+    interval = 1800  # 12 requests each time; the limit is 400 a minute
+    max_data_age = 6 * 3600
+    attribution = "ENTSO-E Transparency Platform"
+    local = True
+
+    def enabled(self) -> bool:
+        return super().enabled() and bool(self.config.entsoe_token)
+
+    async def ask(self, since: int, until: int, **what: str) -> bytes:
+        times = {k: datetime.fromtimestamp(t, UTC).strftime("%Y%m%d%H00")
+                 for k, t in (("periodStart", since), ("periodEnd", until))}
+        try:
+            async with self.session.get(API, params={
+                    "securityToken": self.config.entsoe_token, **what, **times}) as resp:
+                if resp.status == 429:
+                    raise RateLimited(retry_after(resp.headers))
+                body = await resp.read()
+                status = resp.status
+        except (aiohttp.ClientError, TimeoutError) as exc:
+            raise RuntimeError(f"ENTSO-E does not answer: {type(exc).__name__}") from None
+        if status == 401:
+            raise RuntimeError("ENTSO-E refuses the token: check CHAINHOME_ENTSOE_TOKEN")
+        if status != 200 and b"Acknowledgement" not in body[:300]:
+            raise RuntimeError(f"ENTSO-E answers {status}")
+        return body
+
+    async def collect(self) -> Batch:
+        now = int(time.time())
+        since, until = now - SPAN, now + 3600
+        used = {"documentType": "A65", "outBiddingZone_Domain": ITALY}
+        docs = {
+            "load": await self.ask(since, until, processType="A16", **used),
+            "plan": await self.ask(since, now + 86400, processType="A01", **used),
+            "made": await self.ask(since, until, documentType="A75", processType="A16",
+                                   in_Domain=ITALY),
+            "price": await self.ask(since, now + 86400, documentType="A44", in_Domain=NORTH,
+                                    out_Domain=NORTH),
+        }
+        for code, (abroad, zone) in NEIGHBOURS.items():
+            docs[f"in/{code}"] = await self.ask(since, until, documentType="A11",
+                                                out_Domain=abroad, in_Domain=zone)
+            docs[f"out/{code}"] = await self.ask(since, until, documentType="A11",
+                                                 out_Domain=zone, in_Domain=abroad)
+            await asyncio.sleep(0)
+        return self.build(docs, now)
+
+    def build(self, docs: dict[str, bytes], now: int) -> Batch:
+        load, plan, price = (total(docs[k]) for k in ("load", "plan", "price"))
+        made = generation(docs["made"])
+        if not load:
+            raise ValueError("ENTSO-E has no recent figures for Italy")
+        batch = Batch(data_ts=max(load))
+        for key, rows in (("load", load), ("plan", plan), ("price/north", price)):
+            batch.samples += [Sample(key, t, round(v, 2)) for t, v in rows.items()]
+        for kind, rows in made.items():
+            batch.samples += [Sample(f"made/{kind}", t, round(v, 1)) for t, v in rows.items()]
+        abroad: dict[str, float] = {}
+        for code in NEIGHBOURS:
+            come, gone = total(docs[f"in/{code}"]), total(docs[f"out/{code}"])
+            net = {t: come.get(t, 0) - gone.get(t, 0) for t in come.keys() | gone.keys()}
+            batch.samples += [Sample(f"from/{code}", t, round(v, 1)) for t, v in net.items()]
+            if net:
+                abroad[code] = round(net[max(net)])
+        at = max(load)
+        data: dict[str, Any] = {"load": round(load[at]), "from": abroad}
+        # The last moment told by most kinds of plant: some are later than others.
+        told = [t for rows in made.values() for t in rows]
+        if told:
+            full = max(t for t in set(told) if told.count(t) >= 0.8 * len(made))
+            mix = {k: round(rows[full]) for k, rows in made.items() if rows.get(full)}
+            supply = sum(v for v in mix.values() if v > 0)
+            data |= {"mix": mix, "mix_ts": full, "clean": round(
+                100 * sum(v for k, v in mix.items() if k in CLEAN and v > 0) / supply)
+                if supply else None}
+        if plan_now := self.planned(plan, at):
+            data["plan"] = round(plan_now)
+        now_price = [t for t in price if t <= now]
+        if now_price:
+            data["price"] = round(price[max(now_price)], 1)
+        ahead = {t: v for t, v in price.items() if t >= now - now % 3600}
+        if ahead:
+            low = min(ahead, key=lambda t: (ahead[t], t))
+            data |= {"cheapest": low, "cheapest_price": round(ahead[low], 1)}
+        batch.snapshot = [Track("italy", at, *CENTRE, data)]
+        last = sorted(load)[-2:]
+        if len(last) == 2 and all((p := self.planned(plan, t)) and load[t] < MISSING * p
+                                  for t in last):
+            batch.events.append(Event(
+                uid=f"load-{datetime.fromtimestamp(at, UTC):%Y%m%d}", kind="power_missing",
+                ts=last[0], severity=2, lat=CENTRE[0], lon=CENTRE[1],
+                title=f"Italy uses {100 - 100 * load[at] / plan_now:.0f}% less electricity "
+                      "than forecast", data={"load": round(load[at]), "plan": round(plan_now)}))
+        batch.note = f"Italy uses {load[at] / 1000:.1f} GW"
+        return batch
+
+    @staticmethod
+    def planned(plan: dict[int, float], ts: int) -> float:
+        """The forecast in force at a time: it may have longer steps than the readings."""
+        return next((plan[t] for t in range(ts - ts % 900, ts - 3600, -900) if t in plan), 0)

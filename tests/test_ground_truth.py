@@ -262,3 +262,6 @@ def test_the_list_of_dangerous_plants():
     assert len(plants) > 900
     assert all(35 < p["geometry"]["coordinates"][1] < 48 for p in plants)
     assert len({p["properties"]["id"] for p in plants}) == len(plants)
+    # The pole of Spinetta Marengo, not the namesake at Castellazzo that a search had found.
+    arkema = next(p for p in plants if p["properties"]["id"] == "NA031")
+    assert arkema["properties"]["exact"] and arkema["geometry"]["coordinates"] == [8.668, 44.8837]
