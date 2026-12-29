@@ -36,6 +36,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `rail` | Railway lines stopped or slowed, with the cause, all of Italy | 10 min | Official RSS feed of RFI; a notice names stations or only the line, and is placed by name |
 | `trains` | Departures, delays and cancellations at eleven stations, and from these the estimated position of trains | 10 min | Boards of RFI, about 200 kB each, some 350 MB a day in all; choose the stations with `CHAINHOME_STATIONS` |
 | `strikes` | Strikes in transport: national ones and those of the regions around Tortona | 6 h | Calendar of the ministry (MIT) |
+| `home_station` | Temperature, humidity, wind, rain and pressure of your own weather station | 5 min | Through Weather Underground; off until you set key and station |
 | `forecasts` | Rain or a storm within the hour, rain in the day, a wave down the Scrivia: written before, judged after | 2.5 min | Worked out here; needs the radar of Arpa Piemonte |
 | `week` | The next 48 hours and seven days at home: temperature, rain, snow, fog, wind, sun | 60 min | One request an hour to Open-Meteo |
 | `thermometers` | Temperature, humidity, pressure and lying snow measured in Liguria and on the Apennines | 20 min | Arpa Piemonte does not publish today's temperatures to everybody |
@@ -381,6 +382,8 @@ All optional, as environment variables.
 | `CHAINHOME_MY_WEBCAMS` | | Webcams of your own choice, separated by `;` and at most 40: `Name\|latitude\|longitude\|address of the picture\|owner\|page`. The picture opens in the browser from the owner's site and is never copied. Ask the owner first if others will see your map |
 | `CHAINHOME_WINDY_KEY` or `..._KEY_FILE` | | Free key for the Webcams API, from [api.windy.com](https://api.windy.com/keys) |
 | `CHAINHOME_FLYITALY_KEY` or `..._KEY_FILE` | | Free key for a second network of aircraft receivers, from [flyitalyadsb.com](https://flyitalyadsb.com/data/api/) |
+| `CHAINHOME_WUNDERGROUND_KEY` or `..._KEY_FILE` | | Free for who sends a station to Weather Underground: [Member settings, API keys](https://www.wunderground.com/member/api-keys) |
+| `CHAINHOME_WUNDERGROUND_STATION` | | The ID of your station there |
 | `CHAINHOME_TOMTOM_KEY` or `..._KEY_FILE` | | Free key for traffic, from [my.tomtom.com](https://my.tomtom.com); the Traffic API and the Routing API are needed. Give it to nobody: with a key others can use up your readings |
 | `CHAINHOME_TRIPS` | Milano, Genova, Alessandria, Piacenza | Where you usually drive to, for the travel times: `Name\|latitude\|longitude`, separated by commas, at most six |
 | `CHAINHOME_SETTINGS` | `true` | `false` closes the page of the settings to changes |

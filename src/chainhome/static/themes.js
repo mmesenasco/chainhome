@@ -206,7 +206,7 @@ const SKY = (code) => (code == null ? "" : code <= 1 ? L("sereno", "clear") : co
   : code <= 67 ? L("pioggia", "rain") : code <= 77 ? L("neve", "snow") : code <= 82 ? L("rovesci", "showers") : code <= 86 ? L("rovesci di neve", "snow showers") : L("temporale", "thunderstorm"));
 const reaches = (radar, home) => Boolean(radar?.active && inside([radar.corners[3], radar.corners[1]], home));
 const rain = {
-  id: "rain", name: L("Che tempo fa", "Right now"), replay: true, needs: ["radar", "clouds", "lightning", "cities", "week"], sources: ["arpa_radar", "clouds", "weather"],
+  id: "rain", name: L("Che tempo fa", "Right now"), replay: true, needs: ["radar", "clouds", "lightning", "cities", "week", "station"], sources: ["arpa_radar", "clouds", "weather"],
   view: (d, home) => around(home, reaches(d.radar, home) ? 110 : 600),
   build(d, home) {
     const radar = reaches(d.radar, home) && d.radar.frames.length ? d.radar : null, pictures = radar || (d.clouds?.frames?.length ? d.clouds : null);
@@ -217,7 +217,9 @@ const rain = {
     const items = [];
     const [here] = near(list(d.cities), home, 30).filter((x) => x.p.temp != null && now() - x.p.ts < 3 * HOUR);
     const [hour] = moment == null && weekOf(d)?.hours.filter((h) => h.ts > now() - HOUR) || [], later = hour && weekOf(d).hours.find((h) => h.ts >= hour.ts + 3 * HOUR), trend = later ? later.pressure - hour.pressure : 0;
-    if (hour) items.push({ tone: "theme", title: `${number(hour.temp)}°, ${SKY(hour.code)}`, detail: [Math.abs(hour.feels - hour.temp) >= 2 ? L(`Percepiti ${number(hour.feels)}°`, `Feels like ${number(hour.feels)}°`) : "", L(`umidità ${number(hour.humidity)}%`, `humidity ${number(hour.humidity)}%`), hour.visibility < 5000 ? L(`visibilità ${hour.visibility < 1000 ? `${number(Math.round(hour.visibility / 50) * 50)} m` : `${number(hour.visibility / 1000, 1)} km`}`, `visibility ${number(hour.visibility / 1000, 1)} km`) : "", L(`pressione ${Math.round(hour.pressure)} hPa${trend >= 1 ? ", in salita" : trend <= -1 ? ", in calo" : ""}`, `pressure ${Math.round(hour.pressure)} hPa${trend >= 1 ? ", rising" : trend <= -1 ? ", falling" : ""}`)].filter(Boolean).map((v, i) => (i ? v : upper(v))).join(", ") });
+    const own = ownStation(d);
+    if (own?.temp != null) items.push({ tone: "theme", title: L(`${number(own.temp, 1)}° misurati a casa`, `${number(own.temp, 1)}° measured at home`), detail: [L(`Umidità ${number(own.humidity ?? 0)}%`, `Humidity ${number(own.humidity ?? 0)}%`), own.wind == null ? "" : own.wind < 2 ? L("niente vento", "no wind") : L(`vento ${number(own.wind)} km/h`, `wind ${number(own.wind)} km/h`), own.today ? L(`oggi ${number(own.today, 1)} mm di pioggia`, `${number(own.today, 1)} mm of rain today`) : "", clock(own.ts)].filter(Boolean).join(", ") });
+    if (hour) items.push({ tone: "theme", title: own?.temp != null ? upper(SKY(hour.code)) : `${number(hour.temp)}°, ${SKY(hour.code)}`, detail: [Math.abs(hour.feels - hour.temp) >= 2 ? L(`Percepiti ${number(hour.feels)}°`, `Feels like ${number(hour.feels)}°`) : "", L(`umidità ${number(hour.humidity)}%`, `humidity ${number(hour.humidity)}%`), hour.visibility < 5000 ? L(`visibilità ${hour.visibility < 1000 ? `${number(Math.round(hour.visibility / 50) * 50)} m` : `${number(hour.visibility / 1000, 1)} km`}`, `visibility ${number(hour.visibility / 1000, 1)} km`) : "", L(`pressione ${Math.round(hour.pressure)} hPa${trend >= 1 ? ", in salita" : trend <= -1 ? ", in calo" : ""}`, `pressure ${Math.round(hour.pressure)} hPa${trend >= 1 ? ", rising" : trend <= -1 ? ", falling" : ""}`)].filter(Boolean).map((v, i) => (i ? v : upper(v))).join(", ") });
     else if (here) items.push({ tone: "theme", title: `${number(here.p.temp)}°${SKY(here.p.code) ? `, ${SKY(here.p.code)}` : ""}`, detail: [here.p.name, here.p.wind == null ? "" : L(`vento ${number(here.p.wind)} km/h`, `wind ${number(here.p.wind)} km/h`), here.p.gusts > 40 ? L(`raffiche ${number(here.p.gusts)}`, `gusts ${number(here.p.gusts)}`) : "",
       here.p.station ? L("misurato all’aeroporto", "measured at the airport") : L("valore stimato", "calculated"), clock(here.p.ts)].filter(Boolean).map((v, i) => (i ? v : upper(v))).join(", ") });
     if (wet != null) items.push({ tone: wet ? "theme" : "ok", title: wet ? L("Pioggia o neve entro 30 km", "Rain or snow within 30 km") : L("Niente pioggia entro 30 km", "No rain within 30 km"), detail: L(`Radar meteo delle ${clock(last.ts)}`, `Weather radar at ${clock(last.ts)}`) });
@@ -234,6 +236,7 @@ const hourOf = (ts) => clock(ts) + (new Date(ts * 1000).toDateString() === new D
 // ---- the weather of home: the week ahead, and what thermometers read nearby ----
 const weekOf = (d) => (centre ? null : list(d.week)[0]?.properties);
 const warmth = (t) => (t <= 0 ? "#8FB4FF" : t <= 10 ? "#7FD6EA" : t <= 20 ? "#7BDC9E" : t <= 30 ? "#FFC55C" : "#FF7A66");
+const ownStation = (d) => { const [f] = centre || moment != null ? [] : list(d.station); return f && now() - f.properties.ts < HOUR ? f.properties : null; };
 const shortDay = (ts) => (sameDay(ts, 0) ? L("oggi", "today") : sameDay(ts, 1) ? L("domani", "tomorrow") : new Date(ts * 1000).toLocaleDateString(LOCALE, { weekday: "long" }));
 // What a forecast hides in its numbers: ice, fog, snow, heat.
 function dangers(week) {
@@ -246,9 +249,9 @@ function dangers(week) {
   return out;
 }
 // One line for the first page.
-export function skyline(week) {
+export function skyline(week, own) {
   const hour = week.hours.find((h) => h.ts > now() - HOUR), next = week.days.find((x) => sameDay(x.ts, 1));
-  return [hour && `${number(hour.temp)}°, ${SKY(hour.code)}.`, next && L(`Domani ${SKY(next.code)}, da ${number(next.min)}° a ${number(next.max)}°.`, `Tomorrow ${SKY(next.code)}, ${number(next.min)}° to ${number(next.max)}°.`)].filter(Boolean).join(" ");
+  return [hour && `${number(own?.temp ?? hour.temp)}°, ${SKY(hour.code)}.`, next && L(`Domani ${SKY(next.code)}, da ${number(next.min)}° a ${number(next.max)}°.`, `Tomorrow ${SKY(next.code)}, ${number(next.min)}° to ${number(next.max)}°.`)].filter(Boolean).join(" ");
 }
 const ahead = {
   id: "week", name: L("Prossimi giorni", "Next days"), needs: ["week"], sources: ["week"], reach: 5, view: (d, home) => around(home, 60),
@@ -269,18 +272,20 @@ const ahead = {
   },
 };
 const warmthNearby = {
-  id: "temperatures", name: L("Temperature e neve", "Temperatures and snow"), needs: ["thermometers", "cities", "week"], sources: ["thermometers", "weather"], view: (d, home) => around(home, 62),
+  id: "temperatures", name: L("Temperature e neve", "Temperatures and snow"), needs: ["thermometers", "cities", "week", "station"], sources: ["thermometers", "weather", "home_station"], view: (d, home) => around(home, 62),
   build(d, home) {
     const real = near(list(d.thermometers).filter((f) => now() - f.properties.ts < 3 * HOUR), home, 80), towns = near(list(d.cities).filter((f) => f.properties.temp != null && now() - f.properties.ts < 3 * HOUR), home, 130), warm = real.filter((x) => x.p.temp != null), snowy = real.filter((x) => x.p.snow >= 1).sort((a, b) => b.p.snow - a.p.snow);
     const rows = (p) => [[L("Umidità", "Humidity"), p.humidity == null ? null : `${number(p.humidity)}%`], [L("Pressione", "Pressure"), p.pressure == null ? null : `${Math.round(p.pressure)} hPa`], [L("Neve al suolo", "Snow on the ground"), p.snow >= 1 ? `${number(p.snow)} cm` : null], [L("Quota", "Height"), p.alt == null ? null : `${number(p.alt)} m`], [L("Misurato", "Measured"), when(p.ts)]].filter((r) => r[1]);
     const mark = (x) => ({ id: `temp-${x.p.entity}`, at: x.at, shape: "dot", tone: x.p.temp == null ? "quiet" : warmth(x.p.temp), size: 0.9, label: x.p.temp == null ? `${number(x.p.snow)} cm` : `${number(x.p.temp)}°`, title: x.p.name || x.p.entity, detail: `${x.p.temp == null ? "" : `${number(x.p.temp, 1)}°, `}${away(x.d)}`, rows: rows(x.p), note: x.p.layer || x.p.station ? "" : L("Valore calcolato da un modello, non misurato.", "Worked out by a model, not measured.") });
     const items = [], told = (x, title, detail) => items.push({ ...mark(x), title, detail }), low = warm.reduce((m, x) => (x.p.temp < (m?.p.temp ?? 99) ? x : m), null), [close] = warm, [hour] = weekOf(d)?.hours.filter((h) => h.ts > now() - HOUR) || [];
-    if (hour) items.push({ tone: warmth(hour.temp), title: L(`A casa circa ${number(hour.temp)}°`, `About ${number(hour.temp)}° at home`), detail: [L(`Umidità ${number(hour.humidity)}%`, `Humidity ${number(hour.humidity)}%`), hour.freezing ? L(`zero termico a ${number(hour.freezing)} m`, `freezing level at ${number(hour.freezing)} m`) : "", L("stima di un modello", "worked out by a model")].filter(Boolean).join(", ") });
+    const own = ownStation(d);
+    if (own?.temp != null) items.push({ tone: warmth(own.temp), title: L(`A casa ${number(own.temp, 1)}°`, `${number(own.temp, 1)}° at home`), detail: L(`Misurati dalla tua stazione, ${when(own.ts)}`, `Measured by your station, ${when(own.ts)}`) });
+    else if (hour) items.push({ tone: warmth(hour.temp), title: L(`A casa circa ${number(hour.temp)}°`, `About ${number(hour.temp)}° at home`), detail: [L(`Umidità ${number(hour.humidity)}%`, `Humidity ${number(hour.humidity)}%`), hour.freezing ? L(`zero termico a ${number(hour.freezing)} m`, `freezing level at ${number(hour.freezing)} m`) : "", L("stima di un modello", "worked out by a model")].filter(Boolean).join(", ") });
     if (close) told(close, L(`Misurati ${number(close.p.temp, 1)}° a ${close.p.name}`, `${number(close.p.temp, 1)}° measured at ${close.p.name}`), `${upper(away(close.d))}, ${when(close.p.ts)}`);
     if (low && low !== close) told(low, L(`Il più freddo: ${number(low.p.temp, 1)}°`, `The coldest: ${number(low.p.temp, 1)}°`), `${low.p.name}, ${number(low.p.alt)} m`);
     if (snowy.length) told(snowy[0], L(`Neve al suolo: fino a ${number(snowy[0].p.snow)} cm`, `Snow on the ground: up to ${number(snowy[0].p.snow)} cm`), snowy.slice(0, 4).map((x) => `${x.p.name} ${number(x.p.snow)} cm`).join(", "));
     else if (real.some((x) => x.p.snow != null)) items.push({ tone: "ok", title: L("Niente neve al suolo", "No snow on the ground"), detail: L("Nelle stazioni dell’Appennino ligure", "At the stations of the Ligurian Apennines") });
-    return { marks: [...real.map(mark), ...towns.map(mark)], items, brief: hour ? `${number(hour.temp)}°` : close ? `${number(close.p.temp)}°` : "", empty: L("Nessun termometro con dati recenti.", "No thermometer with recent data."), legend: [["#8FB4FF", L("sotto zero", "below zero")], ["#7FD6EA", "0–10°"], ["#7BDC9E", "10–20°"], ["#FFC55C", "20–30°"], ["#FF7A66", L("oltre 30°", "above 30°")]],
+    return { marks: [...real.map(mark), ...towns.map(mark)], items, brief: own?.temp != null ? `${number(own.temp, 1)}°` : hour ? `${number(hour.temp)}°` : close ? `${number(close.p.temp)}°` : "", empty: L("Nessun termometro con dati recenti.", "No thermometer with recent data."), legend: [["#8FB4FF", L("sotto zero", "below zero")], ["#7FD6EA", "0–10°"], ["#7BDC9E", "10–20°"], ["#FFC55C", "20–30°"], ["#FF7A66", L("oltre 30°", "above 30°")]],
       more: L("I numeri vicino all’Appennino sono misure della rete ligure; per le città valgono gli aeroporti o una stima.", "Numbers near the Apennines are measured by the network of Liguria; for cities they come from airports or a model.") };
   },
 };

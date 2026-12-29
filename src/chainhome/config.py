@@ -178,6 +178,8 @@ class Config:
     windy_key: str
     my_webcams: tuple[Webcam, ...]
     cloudflare_token: str
+    wunderground_key: str
+    wunderground_station: str
     flyitaly_key: str
     entsoe_token: str
     tomtom_key: str
@@ -230,6 +232,8 @@ class Config:
             my_webcams=_webcams(_env("MY_WEBCAMS", "")),
             windy_key=_secret("WINDY_KEY"),
             cloudflare_token=_secret("CLOUDFLARE_TOKEN"),
+            wunderground_key=_secret("WUNDERGROUND_KEY"),
+            wunderground_station=_env("WUNDERGROUND_STATION", ""),
             flyitaly_key=_secret("FLYITALY_KEY"),
             entsoe_token=_secret("ENTSOE_TOKEN"),
             tomtom_key=_secret("TOMTOM_KEY"),
