@@ -72,7 +72,7 @@ Bundled in src/chainhome/static:
 
 Bundled in src/chainhome:
 - static/ukraine.json, from Natural Earth (public domain)
-- airfields.json, from OurAirports (public domain)
+- airfields.json and airports.json, from OurAirports (public domain)
 - ports.json, from UN/LOCODE (UNECE) through https://github.com/datasets/un-locode, PDDL
 
 ---

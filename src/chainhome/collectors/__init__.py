@@ -1,6 +1,6 @@
 """All collectors, in the order they are shown."""
 
-from .adsb import AdsbArea, AdsbMilitary
+from .adsb import AdsbArea, AdsbMilitary, Overhead
 from .arpa_radar import ArpaRadar
 from .cameras import Cameras, Webcams
 from .cloudflare import CloudflareRadar
@@ -38,7 +38,8 @@ from .weather import Air, Weather
 
 ALL = [
     AircraftList, ShipLists,
-    ArpaRadar, AdsbMilitary, AdsbArea, Gdelt, Ioda, Grid, NoaaScales, Ingv, DpcBulletin, Omirl,
+    ArpaRadar, AdsbMilitary, AdsbArea, Overhead,
+    Gdelt, Ioda, Grid, NoaaScales, Ingv, DpcBulletin, Omirl,
     ArpaRivers, EmiliaRivers, LombardyRivers, Weather, Air,
     Roads, RoadFlow, Rail, Trains, Strikes, Cameras, Webcams, LocalNews,
     HomeLine, Atlas, Networks, Exchanges, Services, Blocked, Cyber,
