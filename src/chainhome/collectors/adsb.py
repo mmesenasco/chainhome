@@ -1,4 +1,5 @@
-"""Aircraft from adsb.lol: military traffic over the theatre, all traffic around home.
+"""Aircraft from adsb.lol, and from FlyItalyADSB with a free key: military traffic over the theatre,
+all traffic around home, and with the key the airliners passing overhead.
 
 The "military" list also holds state aircraft: fire brigade, police and government flights.
 
@@ -6,6 +7,11 @@ adsb.lol allows 500 requests a day per address. The two collectors use 120 + 262
 around home, where a rescue flight lasts twenty minutes, than over Europe. The rest leaves
 room for checks by hand and for other programs at home. Do not shorten the intervals without
 changing that sum: a test enforces it.
+
+FlyItalyADSB allows 300,000 requests a month per key. With a key each collector runs more often on
+that network and asks adsb.lol only when its own time has come, so the sum above does not change.
+Two networks hear more than one, but a count is only stored when both have answered: otherwise it
+would rise and fall with the networks and not with the sky.
 
 The navigation-quality rule follows God's Eye View (MIT, Copyright (c) 2026 Bilawal Sidhu),
 src/layers/gnss/model.js: NIC below 7 or NACp below 8 on ADS-B version 1 or 2. It marks low
@@ -16,16 +22,20 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from collections import deque
 from functools import cache
 from pathlib import Path
 from typing import Any
 
-from ..collector import Collector
+import aiohttp
+
+from ..collector import Collector, RateLimited
 from ..db import Batch, Cell, Event, Sample, Track
 from ..geo import cell, distance_km, inside
 
 API = "https://api.adsb.lol/v2"
+FLYITALY = "https://api.flyitalyadsb.com/v2"
 EMERGENCY = {"7500": "hijacking", "7600": "radio failure", "7700": "general emergency"}
 
 # ICAO type designators that point to one military role. Business jets (GLF5, CL60, GLEX, B350) are
@@ -159,6 +169,8 @@ def navigation_quality(ac: dict[str, Any]) -> bool | None:
     if not isinstance(ac.get("alt_baro"), int | float):  # "ground" or missing
         return None
     nic, nacp = ac.get("nic"), ac.get("nac_p")
+    if ac["type"] == "mlat" and not nic:  # worked out on the ground: it says nothing of the GPS
+        return None
     if nic is None and nacp is None:
         return None
     if nacp is not None and nacp < 8:
@@ -179,32 +191,143 @@ def emergency(ac: dict[str, Any], ts: int) -> Event | None:
     )
 
 
-class AdsbMilitary(Collector):
+Seen = tuple[dict[str, Any], int]  # an aircraft, and when its network answered
+
+
+def merge(bodies: tuple[bytes, ...]) -> tuple[list[Seen], int]:
+    """Every aircraft once, from the network that saw its position last."""
+    best: dict[str, tuple[float, dict[str, Any], int]] = {}
+    newest = 0
+    for body in bodies:
+        aircraft, now = parse(body)
+        newest = max(newest, now)
+        for ac in aircraft:
+            ac["hex"] = ac["hex"].lower()
+            fresh = now - (ac.get("seen_pos") or 0) if has_position(ac) else 0
+            other = best.get(ac["hex"])
+            if other and other[0] >= fresh:
+                fresh, winner, at = other
+                loser = ac
+            else:
+                winner, at, loser = ac, now, other[1] if other else {}
+            # Who it is does not change: what one network does not know, the other may.
+            for key in ("flight", "r", "t", "desc", "ownOp", "category"):
+                if not winner.get(key) and loser.get(key):
+                    winner[key] = loser[key]
+            if flags := (winner.get("dbFlags") or 0) | (loser.get("dbFlags") or 0):
+                winner["dbFlags"] = flags
+            best[ac["hex"]] = (fresh, winner, at)
+    return [(ac, at) for _, ac, at in best.values()], newest
+
+
+class FlyItaly(Collector):
+    """What the collectors that use the key have in common."""
+
+    async def flyitaly(self, path: str, **params: str) -> bytes:
+        try:
+            _, body, _ = await self.get(f"{FLYITALY}/{path}", params=params,
+                                        headers={"X-Api-Key": self.config.flyitaly_key})
+        except aiohttp.ClientResponseError as exc:
+            if exc.status in (401, 403):  # said plainly, never with the key in it
+                raise PermissionError(f"FlyItalyADSB refuses the request ({exc.status}): "
+                                      "check the key") from None
+            raise RuntimeError(f"FlyItalyADSB answers {exc.status}") from None
+        return body
+
+
+class _Adsb(FlyItaly):
+    attribution = "adsb.lol contributors, ODbL 1.0; FlyItalyADSB (flyitalyadsb.com), CC BY-SA 4.0"
+    interval_with_key: int
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.set_pace()
+
+    def set_pace(self) -> None:
+        """The faster pace is for FlyItalyADSB: without it there would be nobody to ask."""
+        fast = self.config.flyitaly_key and self.due("flyitaly", time.time())
+        self.interval = self.interval_with_key if fast else type(self).interval
+
+    def due(self, network: str, now: float) -> bool:
+        return now >= float(self.db.get_state(f"{self.name}.{network}") or 0)
+
+    def ask_again(self, network: str, when: float) -> None:
+        # Kept in the database: a restart must not add requests.
+        self.db.set_state(f"{self.name}.{network}", str(int(when)))
+
+    async def ask(self, lol: str, fly: str) -> tuple[list[bytes], bool, str]:
+        """The answers, whether every network in use has given one, and what went wrong."""
+        now, bodies, problems, full = time.time(), [], [], True
+        limited: RateLimited | None = None
+        key = bool(self.config.flyitaly_key)
+        if key and self.due("flyitaly", now):
+            try:
+                bodies.append(await self.flyitaly(fly))
+                json.loads(bodies[-1])["ac"]  # half an answer is no answer
+            except PermissionError as exc:
+                self.ask_again("flyitaly", now + 3600)
+                problems.append(str(exc))
+            except RateLimited as exc:
+                self.ask_again("flyitaly", now + exc.seconds)
+                full, limited = False, exc
+                problems.append("FlyItalyADSB asks to wait")
+            except (aiohttp.ClientError, TimeoutError, RuntimeError, ValueError, KeyError) as exc:
+                bodies, full = [], False
+                problems.append(f"FlyItalyADSB: {type(exc).__name__} {exc}"[:120])
+        elif key:
+            problems.append("FlyItalyADSB: waiting after a refusal")
+        if not key or self.due("adsb_lol", now):
+            spacing = type(self).interval
+            try:
+                self.ask_again("adsb_lol", now + spacing - 5)
+                _, body, _ = await self.get(f"{API}/{lol}")
+                json.loads(body)["ac"]
+                bodies.append(body)
+            except RateLimited as exc:
+                self.ask_again("adsb_lol", now + max(exc.seconds, spacing))
+                full, limited = False, exc
+                problems.append("adsb.lol asks to wait")
+            except (aiohttp.ClientError, TimeoutError, ValueError, KeyError) as exc:
+                full = False
+                problems.append(f"adsb.lol: {type(exc).__name__} {exc}"[:120])
+        else:
+            full = False
+        self.set_pace()
+        if not bodies:
+            if limited and not key:
+                raise limited
+            raise RuntimeError("; ".join(problems) or "no network to ask now")
+        return bodies, full, "; ".join(problems)
+
+
+class AdsbMilitary(_Adsb):
     name = "adsb_military"
     interval = 720
+    interval_with_key = 360
     max_data_age = 2400
-    attribution = "adsb.lol contributors, ODbL 1.0"
 
     async def collect(self) -> Batch:
-        _, body, _ = await self.get(f"{API}/mil")
-        return self.build(body)
+        bodies, full, problems = await self.ask("mil", "mil")
+        batch = self.build(*bodies, full=full)
+        batch.note += f"; {problems}" if problems else ""
+        return batch
 
-    def build(self, body: bytes) -> Batch:
-        aircraft, now = parse(body)
+    def build(self, *bodies: bytes, full: bool = True) -> Batch:
+        aircraft, now = merge(bodies)
         batch = Batch(data_ts=now)
         counts = dict.fromkeys([*(r for r in ROLES if r != "helicopter"), "other"], 0)
-        for ac in aircraft:
+        for ac, at in aircraft:
             if not has_position(ac) or not inside(self.config.theatre, ac["lat"], ac["lon"]):
                 continue
             known = self.db.lookup("aircraft_list", ac["hex"].lstrip("~"))
             kind = identify(ac, known)
             counts[kind] += 1
-            batch.tracks.append(track(ac, kind, known, now))
-            if event := emergency(ac, now):
+            batch.tracks.append(track(ac, kind, known, at))
+            if event := emergency(ac, at):
                 batch.events.append(event)
-        # Zeros are stored too: a baseline needs the quiet hours.
-        batch.samples = [Sample(f"count/{k}", now, v) for k, v in counts.items()]
-        batch.samples.append(Sample("count/all", now, len(batch.tracks)))
+        if full:  # zeros too: a baseline needs the quiet hours
+            batch.samples = [Sample(f"count/{k}", now, v) for k, v in counts.items()]
+            batch.samples.append(Sample("count/all", now, len(batch.tracks)))
         batch.note = f"{len(batch.tracks)} military aircraft in the theatre"
         return batch
 
@@ -216,11 +339,11 @@ CELLS_EVERY = 900
 CIRCLING_MODELS_LEFT_OUT = {"B1", "B2", "B3", "B4"}  # gliders, balloons, parachutists, ultralights
 
 
-class AdsbArea(Collector):
+class AdsbArea(_Adsb):
     name = "adsb_area"
     interval = 330
+    interval_with_key = 120
     max_data_age = 1200
-    attribution = "adsb.lol contributors, ODbL 1.0"
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -229,21 +352,25 @@ class AdsbArea(Collector):
 
     async def collect(self) -> Batch:
         c = self.config
-        _, body, _ = await self.get(f"{API}/point/{c.lat:.2f}/{c.lon:.2f}/250")
-        return self.build(body)
+        bodies, full, problems = await self.ask(
+            f"point/{c.lat:.2f}/{c.lon:.2f}/250",  # nautical miles, and the same in kilometres
+            f"lat/{c.lat:.2f}/lon/{c.lon:.2f}/dist/463")
+        batch = self.build(*bodies, full=full)
+        batch.note += f"; {problems}" if problems else ""
+        return batch
 
-    def build(self, body: bytes) -> Batch:
+    def build(self, *bodies: bytes, full: bool = True) -> Batch:
         """Counts per cell; single flights only if military, state or rescue, or if they circle."""
-        aircraft, now = parse(body)
+        aircraft, now = merge(bodies)
         batch = Batch(data_ts=now)
         cells: dict[str, list[int]] = {}
         self.paths = {k: p for k, p in self.paths.items() if now - p[-1][0] <= WINDOW}
-        for ac in aircraft:
+        for ac, at in aircraft:
             if not has_position(ac):
                 continue
-            if event := emergency(ac, now):
+            if event := emergency(ac, at):
                 batch.events.append(event)
-            self.watch(ac, now, batch)
+            self.watch(ac, at, batch)
             if ac.get("alt_baro") == "ground":
                 continue
             row = cells.setdefault(cell(ac["lat"], ac["lon"]), [0, 0, 0])
@@ -251,14 +378,15 @@ class AdsbArea(Collector):
             row[0] += 1
             row[1] += quality is not None
             row[2] += bool(quality)
-        if now - self.cells_at >= CELLS_EVERY - 60:  # finer than this only fills the disk
+        if full and now - self.cells_at >= CELLS_EVERY - 60:  # finer than this only fills the disk
             self.cells_at = now
             batch.cells = [Cell(k, now, *v) for k, v in cells.items()]
         total, rated, degraded = (sum(v[i] for v in cells.values()) for i in range(3))
-        batch.samples = [
-            Sample("count/airborne", now, total), Sample("count/rated", now, rated),
-            Sample("count/degraded", now, degraded), Sample("count/shown", now, len(batch.tracks)),
-        ]
+        if full:
+            batch.samples = [
+                Sample("count/airborne", now, total), Sample("count/rated", now, rated),
+                Sample("count/degraded", now, degraded),
+                Sample("count/shown", now, len(batch.tracks))]
         batch.note = (f"{total} airborne within 250 NM, {len(batch.tracks)} military, state or "
                       f"rescue; {degraded} of {rated} with low GNSS quality")
         return batch
@@ -312,3 +440,51 @@ class AdsbArea(Collector):
             uid=uid, kind="aircraft_circling", ts=now, severity=1, lat=lat, lon=lon,
             title=f"{who} circling for {found['minutes']} min or more",
             data={k: v for k, v in data.items() if v is not None}))
+
+
+AIRLINE = re.compile(r"[A-Z]{3}\d[0-9A-Z]{0,4}$")  # three letters of the company, then the flight
+
+
+@cache
+def airports() -> dict[str, str]:
+    return json.loads((Path(__file__).parent.parent / "airports.json").read_text("utf-8"))
+
+
+class Overhead(FlyItaly):
+    """Airliners passing over home now, with the route they usually fly. Nothing is kept."""
+
+    name = "overhead"
+    interval = 60
+    max_data_age = 600
+    attribution = "FlyItalyADSB (flyitalyadsb.com), CC BY-SA 4.0"
+    REACH = 60  # km
+
+    def enabled(self) -> bool:
+        return super().enabled() and bool(self.config.flyitaly_key)
+
+    async def collect(self) -> Batch:
+        c = self.config
+        return self.build(await self.flyitaly(
+            f"lat/{c.lat:.2f}/lon/{c.lon:.2f}/dist/{self.REACH}", **{"with": "route"}))
+
+    def build(self, body: bytes) -> Batch:
+        aircraft, now = parse(body)
+        shown = []
+        for ac in aircraft:
+            flight, flags = (ac.get("flight") or "").strip(), ac.get("dbFlags") or 0
+            # Only flights of companies: private ones, and who asked not to be followed, stay out.
+            # Military and state aircraft are the work of the other two.
+            if not has_position(ac) or ac.get("alt_baro") == "ground" or flags & 13 \
+                    or not AIRLINE.match(flight):
+                continue
+            route = ac.get("route") or {}
+            ends = [airports().get(route.get(k) or "", route.get(k)) for k in ("from", "to")]
+            data = {"layer": "overhead", "flight": flight, "type": ac.get("t"),
+                    "alt": ac.get("alt_baro"), "gs": ac.get("gs"), "track": ac.get("track"),
+                    "climb": ac.get("baro_rate")}
+            if all(ends) and ends[0] != ends[1]:
+                data |= {"from": ends[0], "to": ends[1]}
+            shown.append(Track(ac["hex"], now, ac["lat"], ac["lon"],
+                               {k: v for k, v in data.items() if v is not None}))
+        return Batch(snapshot=shown, data_ts=now,
+                     note=f"{len(shown)} airliners within {self.REACH} km")
