@@ -9,7 +9,7 @@ from .dpc import DpcBulletin
 from .easa import Easa
 from .entsoe import Entsoe
 from .europe import Emsc, Navarea, Sigmet, TravelAdvice
-from .exposed import FloodZones
+from .exposed import FloodZones, SlideZones
 from .fires import Fires
 from .forecast import RainForecast, Wind
 from .fuel import Fuel
@@ -28,6 +28,7 @@ from .internet import (
 )
 from .ioda import Ioda
 from .lists import AircraftList, ShipLists
+from .measured import AirMeasured, WindMeasured
 from .meshmonitor import MeshMonitor
 from .news import LocalNews
 from .noaa import NoaaScales
@@ -54,7 +55,7 @@ ALL = [
     CloudflareRadar, Telecom,
     Emsc, Sigmet, Navarea, TravelAdvice,
     PowerCuts, Entsoe, Fuel, Seismograph, ArpaRain, RainForecast, Wind,
-    FloodZones, MeteoAlarm, Emergencies,
+    AirMeasured, WindMeasured, FloodZones, SlideZones, MeteoAlarm, Emergencies,
     Lightning, Clouds, Fires, Sirens, Easa,
     Infrastructure, OpenWaters, MeshMonitor,
 ]

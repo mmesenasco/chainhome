@@ -200,15 +200,21 @@ const rain = {
 const hourOf = (ts) => clock(ts) + (new Date(ts * 1000).toDateString() === new Date(now() * 1000).toDateString() ? "" : L(" di domani", " tomorrow"));
 const FROM = [L("nord", "north"), L("nord-est", "north-east"), L("est", "east"), L("sud-est", "south-east"), L("sud", "south"), L("sud-ovest", "south-west"), L("ovest", "west"), L("nord-ovest", "north-west")];
 const breeze = {
-  id: "wind", name: L("Vento", "Wind"), italian: true, needs: ["breeze", "forecast"], sources: ["wind"], view: (d, home) => around(home, 240),
-  build(d) {
+  id: "wind", name: L("Vento", "Wind"), italian: true, needs: ["breeze", "forecast", "windStations"], sources: ["wind"], view: (d, home) => around(home, 90),
+  build(d, home) {
     const hours = centre ? [] : (list(d.breeze)[0]?.properties.hours || []).filter((h) => h.ts > now() - 1800), [first] = hours, most = hours.reduce((m, h) => (h.kmh > (m?.kmh ?? -1) ? h : m), null);
     const gust = (list(d.forecast).find((f) => f.properties.entity === "home")?.properties.hours || []).filter((h) => h.ts > now() && h.ts < now() + 12 * HOUR).reduce((m, h) => ((h.gust || 0) > (m?.gust ?? 0) ? h : m), null);
     const said = (h) => L(`${number(h.kmh)} km/h ${h.kmh < 2 ? "" : `da ${FROM[Math.round(h.from / 45) % 8]}`}`, `${number(h.kmh)} km/h ${h.kmh < 2 ? "" : `from the ${FROM[Math.round(h.from / 45) % 8]}`}`).trim(), tone = (v) => (v >= 60 ? "bad" : v >= 40 ? "mid" : "theme"), items = [];
     if (first) items.push({ tone: tone(first.kmh), title: first.kmh < 6 ? L("Vento quasi assente a casa", "Hardly any wind at home") : L("Vento a casa", "Wind at home"), detail: `${said(first)}, ${when(first.ts)}` });
     if (most && most !== first) items.push({ tone: tone(most.kmh), title: L("Il più forte nelle prossime 12 ore", "The strongest in the next 12 hours"), detail: `${said(most)}, ${when(most.ts)}` });
     if (gust && !centre) items.push({ tone: gust.gust >= 60 ? "mid" : "theme", title: L("Raffiche", "Gusts"), detail: L(`Fino a ${number(gust.gust)} km/h, ${when(gust.ts)}`, `Up to ${number(gust.gust)} km/h, ${when(gust.ts)}`) });
-    return { marks: [], items, wind: Boolean(list(d.breeze).length), brief: first ? `${number(first.kmh)} km/h` : "", empty: L("Nessuna previsione recente.", "No recent forecast."), more: L("I tratti si muovono con il vento e i colori ne indicano la forza. È il modello italiano ICON-2I, a dieci metri da terra.", "The grains move with the wind and the colours are its strength. It is the Italian model ICON-2I, ten metres above the ground.") };
+    const real = near(list(d.windStations).filter((f) => now() - f.properties.ts < 2 * HOUR), home, 90), windiest = real.reduce((m, x) => (x.p.kmh > (m?.p.kmh ?? -1) ? x : m), null), closest = real.filter((x) => x.p.from != null)[0], where = (deg) => FROM[Math.round(deg / 45) % 8];
+    const mark = (x) => ({ id: `wind-${x.p.entity}`, at: x.at, shape: x.p.kmh < 2 || x.p.from == null ? "dot" : "arrow", turn: ((x.p.from || 0) + 180) % 360, tone: x.p.strong ? "bad" : x.p.kmh >= 40 ? "mid" : "theme", size: x.p.kmh < 2 ? 0.6 : 0.7 + Math.min(0.7, x.p.kmh / 80), label: x === windiest || x.p.kmh >= 20 ? `${number(x.p.kmh)}` : "", title: x.p.name, detail: x.p.kmh < 2 ? L("Vento assente", "No wind") : L(`${number(x.p.kmh)} km/h${x.p.from == null ? "" : ` da ${where(x.p.from)}`}`, `${number(x.p.kmh)} km/h${x.p.from == null ? "" : ` from the ${where(x.p.from)}`}`), rows: [[L("Raffica", "Gust"), x.p.gust ? `${number(x.p.gust)} km/h` : null], [L("Quota", "Height"), x.p.alt ? `${number(x.p.alt)} m` : null], [L("Misurato", "Measured"), when(x.p.ts)]].filter((r) => r[1]) });
+    const marks = real.map(mark), told = (x, title) => ({ ...marks[real.indexOf(x)], title, detail: `${marks[real.indexOf(x)].detail}, ${x.p.name}` });
+    if (closest) items.push(told(closest, L(`Misurato a ${number(closest.d)} km da ${centre || "casa"}`, `Measured ${number(closest.d)} km away`)));
+    if (windiest && windiest !== closest && windiest.p.kmh >= 10) items.push(told(windiest, L("Il vento più forte misurato qui intorno", "The strongest wind measured around here")));
+    const gale = real.find((x) => x.p.strong);
+    return { marks, items, news: gale ? { rank: 4, tone: "bad", text: L(`Vento forte: ${gale.p.name}`, `Strong wind: ${gale.p.name}`) } : null, wind: Boolean(list(d.breeze).length), brief: first ? `${number(first.kmh)} km/h` : "", empty: L("Nessuna previsione recente.", "No recent forecast."), more: L("I tratti si muovono con il vento e i colori ne indicano la forza. È il modello italiano ICON-2I, a dieci metri da terra. Le frecce invece sono misure vere, quasi tutte in Liguria: quelle lombarde arrivano con ore di ritardo e si vedono solo se recenti.", "The grains move with the wind and the colours are its strength. It is the Italian model ICON-2I, ten metres above the ground. The arrows are real measurements, nearly all in Liguria: those of Lombardy come hours late and show only when recent.") };
   },
 };
 const coming = {
@@ -342,16 +348,36 @@ const fires = {
   },
 };
 const AIR = [L("buona", "good"), L("discreta", "fair"), L("moderata", "moderate"), L("scarsa", "poor"), L("molto scarsa", "very poor"), L("pessima", "extremely poor")];
+const MEASURES = { no2: [L("Biossido di azoto", "Nitrogen dioxide"), "µg/m³"], o3: [L("Ozono", "Ozone"), "µg/m³"], so2: [L("Anidride solforosa", "Sulphur dioxide"), "µg/m³"], pm10: ["PM10", "µg/m³"], pm2_5: ["PM2.5", "µg/m³"], benzene: [L("Benzene", "Benzene"), "µg/m³"], nh3: [L("Ammoniaca", "Ammonia"), "µg/m³"], co: [L("Monossido di carbonio", "Carbon monoxide"), "mg/m³"] };
+// Where the ground can slide, beside the rain that has fallen and the rain to come: a hint, not a forecast.
+const slides = {
+  id: "slides", name: L("Frane", "Landslides"), italian: true, needs: ["slides", "forecast", "stations"], sources: ["slide_zones"], view: (d, home) => around(home, 16),
+  build(d, home) {
+    const zones = d.slides?.active ? d.slides : null, items = [];
+    if (!zones) return { marks: [], items, brief: L("nessun dato", "no data"), empty: L("La carta non è ancora arrivata.", "The map has not come yet.") };
+    const level = centre ? null : zones.home, fallen = near(list(d.stations).filter((f) => f.properties.kind === "rain_24h_mm" && now() - f.properties.ts < 5 * HOUR), home, 25).reduce((m, x) => Math.max(m, x.p.value), 0), hours = (list(d.forecast).find((f) => f.properties.entity === "home")?.properties.hours || []).filter((h) => h.ts > now()), due = centre ? 0 : hours.reduce((s, h) => s + h.mm, 0), soaked = fallen + due;
+    if (level != null) items.push({ tone: level >= 3 ? "bad" : level ? "mid" : "ok", title: [L("Casa è fuori dalle zone a rischio frana", "Home is outside the landslide zones"), L("Casa è in una zona da tenere d’occhio", "Home is in an area to watch"), L("Casa è in una zona a rischio medio", "Home is in an area of medium hazard"), L("Casa è in una zona a rischio elevato", "Home is in an area of high hazard"), L("Casa è in una zona a rischio molto elevato", "Home is in an area of very high hazard")][level], detail: L("Secondo i piani delle autorità di bacino", "According to the plans of the river basins") });
+    items.push({ tone: soaked >= 80 ? "bad" : soaked >= 40 ? "mid" : "ok", title: soaked >= 40 ? L("Terreno molto bagnato in zona", "Very wet ground around here") : L("Poca pioggia in zona", "Little rain around here"), detail: L(`${number(fallen)} mm caduti in 24 ore, ${number(due)} previsti`, `${number(fallen)} mm fell in 24 hours, ${number(due)} to come`) });
+    return { marks: centre ? [] : [{ id: "home-slide", at: home, shape: "house", tone: level ? "mid" : "ok", size: 1, title: L("Casa", "Home"), detail: "" }], items, brief: level == null ? "" : level ? L("casa in zona a rischio", "home at risk") : L("casa fuori zona", "home outside"), picture: { frames: [{ ts: zones.ts, url: zones.url }], corners: zones.corners, opacity: 0.6 },
+      more: L("In colore i versanti che possono muoversi: giallo e arancione rischio basso e medio, rosso elevato, viola molto elevato. La carta non dice se una frana è in corso, e una frana può avvenire anche fuori dalle zone segnate. Per gli avvisi del giorno guarda “Allerte”.", "In colour the slopes that can move: yellow and orange low and medium hazard, red high, purple very high. The map does not tell whether a landslide is under way, and one can happen outside the marked zones too. For the warnings of the day see “Warnings”."),
+      news: soaked >= 80 ? { rank: 3, tone: "mid", text: L("Molta pioggia sui versanti", "Much rain on the slopes") } : null };
+  },
+};
 const air = {
-  id: "air", name: L("Aria", "Air"), usual: "dust", needs: ["air", "normal"], sources: ["air"], view: (d, home) => around(home, 150),
-  build(d) {
+  id: "air", name: L("Aria", "Air"), usual: "dust", needs: ["air", "airStations", "normal"], sources: ["air"], view: (d, home) => around(home, 70),
+  build(d, home) {
     if (!d.air?.active) return { marks: [], items: [], brief: "", empty: L("Nessun dato sull’aria.", "No air data.") };
     const level = (s) => (s.home == null || centre ? -1 : s.limits.findLastIndex((v) => s.home >= v)), all = Object.values(d.air.substances).map((s) => ({ s, level: level(s) })).filter((x) => x.level >= 0).sort((a, b) => b.level - a.level);
     const worst = all[0], tone = (v) => (v >= 4 ? "bad" : v >= 2 ? "mid" : "ok"), shown = worst ? worst.s : Object.values(d.air.substances)[0];
-    return { marks: [], items: all.map((x) => ({ tone: tone(x.level), title: `${x.s.name}: ${AIR[x.level]}`, detail: `${number(x.s.home, 0)} ${x.s.unit}` })), brief: worst ? AIR[worst.level] : "",
+    const real = near(list(d.airStations).filter((f) => now() - f.properties.ts < 30 * HOUR), home, 80), told = (p) => Object.entries(p.values).map(([k, [, v]]) => `${MEASURES[k][0]} ${number(v, v < 10 ? 1 : 0)}`).join(", ");
+    const mark = (x) => ({ id: `air-${x.p.entity}`, at: x.at, shape: "dot", tone: x.p.peaks.length ? "bad" : tone(x.p.level), size: x.p.peaks.length ? 1.6 : 1.1, label: "", title: x.p.name, detail: L(`Aria ${AIR[x.p.level]}`, `Air ${AIR[x.p.level]}`), rows: Object.entries(x.p.values).map(([k, [ts, v]]) => [MEASURES[k][0], `${number(v, v < 10 ? 1 : 0)} ${MEASURES[k][1]}, ${when(ts)}`]), note: L("Misurato da Arpa Lombardia. Le polveri sono la media di un giorno.", "Measured by Arpa Lombardia. Dust is the mean of a day.") });
+    const marks = real.map(mark), first = real[0], peak = real.find((x) => x.p.peaks.length), extra = [];
+    if (peak) extra.push({ ...marks[real.indexOf(peak)], title: L(`Valore insolito a ${peak.p.name}`, `Unusual value at ${peak.p.name}`), detail: peak.p.peaks.map((k) => `${MEASURES[k][0]} ${number(peak.p.values[k][1])} ${MEASURES[k][1]}`).join(", ") });
+    if (first) extra.push({ ...marks[0], title: L(`Misurata a ${first.p.name}, ${number(first.d)} km: ${AIR[first.p.level]}`, `Measured at ${first.p.name}, ${number(first.d)} km: ${AIR[first.p.level]}`), detail: `${told(first.p)}. ${upper(when(first.p.ts))}` });
+    return { marks, items: [...extra, ...all.map((x) => ({ tone: tone(x.level), title: L(`${x.s.name} a casa, stima: ${AIR[x.level]}`, `${x.s.name} at home, estimate: ${AIR[x.level]}`), detail: `${number(x.s.home, 0)} ${x.s.unit}` }))], brief: worst ? AIR[worst.level] : "",
       picture: { frames: [{ ts: d.air.ts, url: shown.url }], corners: d.air.corners, opacity: 0.45 }, empty: centre ? L("Il valore esatto c’è solo per casa: qui guarda i colori della mappa.", "The exact value is for home only: here look at the colours of the map.") : L("Nessun valore per casa.", "No value for home."),
-      more: L(`Stima del modello europeo delle ${clock(d.air.ts)}. Sulla mappa: ${shown.name}.`, `European model estimate for ${clock(d.air.ts)}. On the map: ${shown.name}.`),
-      news: worst ? { rank: worst.level >= 4 ? 3 : worst.level === 3 ? 2 : 0, tone: tone(worst.level), text: L(`Qualità dell’aria ${AIR[worst.level]}`, `Air quality ${AIR[worst.level]}`) } : null };
+      more: L(`I colori della mappa sono la stima del modello europeo delle ${clock(d.air.ts)}, per ${shown.name}. I punti sono centraline vere: ci sono solo in Lombardia, perché il Piemonte non pubblica i valori di oggi.`, `The colours of the map are the estimate of the European model for ${clock(d.air.ts)}, for ${shown.name}. The dots are real stations: only in Lombardy, as Piedmont does not publish the values of today.`),
+      news: peak ? { rank: 4, tone: "bad", text: L(`Aria: valore insolito a ${peak.p.name}`, `Air: unusual value at ${peak.p.name}`) } : worst ? { rank: worst.level >= 4 ? 3 : worst.level === 3 ? 2 : 0, tone: tone(worst.level), text: L(`Qualità dell’aria ${AIR[worst.level]}`, `Air quality ${AIR[worst.level]}`) } : null };
   },
 };
 
@@ -699,7 +725,7 @@ export const THEMES = [
   { id: "travel", name: L("Viaggiare", "Travel"), about: L("Strade e treni in zona, prima di partire.", "Roads and trains nearby, before you leave."), color: "#FFB84D", stages: [roads, trains, roadCameras, strikes] },
   { id: "water", name: L("Pioggia e fiumi", "Rain and rivers"), about: L("Meteo, fiumi e allerte, qui intorno.", "From the sky to the rivers, following the water."), color: "#74C2F0", stages: [rain, coming, breeze, rivers, warnings, waterCameras] },
   { id: "sky", name: L("Sopra di noi", "Above us"), about: L("Chi vola adesso, da qui all’Europa.", "Who is flying now, from here to Europe."), color: "#B7ADFF", stages: [overhead, forces, satnav, aloft] },
-  { id: "land", name: L("Terra e aria", "Land and air"), about: L("Terremoti, incendi e qualità dell’aria.", "What moves, what burns and what we breathe."), color: "#FFA184", stages: [quakes, fires, air] },
+  { id: "land", name: L("Terra e aria", "Land and air"), about: L("Terremoti, frane, incendi e qualità dell’aria.", "What moves, what burns and what we breathe."), color: "#FFA184", stages: [quakes, slides, fires, air] },
   { id: "sea", name: L("Il mare", "The sea"), about: L("Navi, cavi sottomarini e avvisi nel mare più vicino.", "The nearest sea, above and below."), color: "#66D6CD", stages: [traffic, watched, cables, notices, harbour] },
   { id: "energy", name: L("Energia", "Energy"), about: L("Corrente, prezzi e carburanti: da casa all’Europa.", "Electricity, prices and fuel, from home to Europe."), color: "#FFD84D", stages: [cuts, supply, tariff, fuels, fuelItaly, power] },
   { id: "internet", name: L("Internet", "Internet"), about: L("Se non funziona, il problema è in casa, in zona o più lontano?", "If something fails: is it home, the area, the operator or the service?"), color: "#A8D86E", stages: [line, aroundUs, operators, services_, internet, safety] },
