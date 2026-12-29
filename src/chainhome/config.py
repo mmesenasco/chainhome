@@ -152,6 +152,7 @@ class Config:
     cloudflare_token: str
     flyitaly_key: str
     entsoe_token: str
+    tomtom_key: str
     seismic_station: str  # network and code, as INGV writes them
     stations: tuple[str, ...]
     operators: tuple[tuple[str, int], ...]  # name and number of the network
@@ -198,6 +199,7 @@ class Config:
             cloudflare_token=_secret("CLOUDFLARE_TOKEN"),
             flyitaly_key=_secret("FLYITALY_KEY"),
             entsoe_token=_secret("ENTSOE_TOKEN"),
+            tomtom_key=_secret("TOMTOM_KEY"),
             seismic_station=_station(_env("SEISMIC_STATION", "IV.SARZ")),
             stations=tuple(n for x in _env(
                 "STATIONS", STATIONS).split(",")

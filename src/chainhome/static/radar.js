@@ -42,7 +42,7 @@ export function compose(band, data, build, home) {
     const marks = got.marks.filter((m) => m.at && (!keep || keep(m)));
     for (const m of marks) if (!(stage.id === "ours" && TWICE.has(m.shape)) && !seen.has(m.id)) { seen.add(m.id); doc.marks.push({ ...m, tone: own(m.tone, theme), label: band.id === "europe" && m.tone !== "bad" ? "" : m.label }); }
     for (const kind of ["lines", "shade"]) doc[kind].push(...(got[kind] || []).map((f) => ({ ...f, properties: { ...f.properties, tone: own(f.properties.tone, theme) } })));
-    doc.picture ||= got.picture || null;
+    doc.picture ||= got.picture || null; doc.flow ||= got.flow || false;
     if (!got.brief && !got.down) continue;
     const worst = got.news?.rank > 0 && RANK.includes(got.news.tone) ? got.news.tone : "";
     doc.readout.push({ name: stage.id === "ours" ? L("Situazioni", "Situations") : stage.name, text: got.brief, tone: got.down ? "quiet" : worst, color: theme.color,

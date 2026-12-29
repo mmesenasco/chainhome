@@ -47,6 +47,7 @@ from .seismograph import Seismograph
 from .sirens import Sirens
 from .situations import Situations
 from .telecom import Telecom
+from .tomtom import TomTom
 from .traffic import RoadFlow, Roads
 from .weather import Air, Weather
 
@@ -55,7 +56,7 @@ ALL = [
     ArpaRadar, AdsbMilitary, AdsbArea, Overhead,
     Gdelt, Ioda, Grid, NoaaScales, Ingv, DpcBulletin, Omirl,
     ArpaRivers, EmiliaRivers, LombardyRivers, Weather, Air,
-    Roads, RoadFlow, Rail, Trains, Strikes, Cameras, Webcams, MyWebcams, LocalNews,
+    Roads, RoadFlow, TomTom, Rail, Trains, Strikes, Cameras, Webcams, MyWebcams, LocalNews,
     HomeLine, Atlas, Networks, Exchanges, Services, Blocked, Cyber,
     CloudflareRadar, Telecom,
     Emsc, Sigmet, Navarea, TravelAdvice,
