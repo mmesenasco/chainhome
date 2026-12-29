@@ -219,3 +219,13 @@ body.closed #panel { display: none; }
 .wind-scale { height: 7px; border-radius: 4px; margin-top: 6px; } .wind-marks { display: flex; justify-content: space-between; font-size: 11px; opacity: .8; }
 #map .wind-box { position: absolute; z-index: 2; top: 10px; left: 50%; transform: translateX(-50%); background: rgb(13 22 38 / .94); border: 1px solid var(--line); }
 @media (max-width: 700px) { #map .wind-box { top: 58px; width: min(300px, calc(100vw - 24px)); } }
+
+.chart { margin: 8px 0 12px; font-size: 13px; } .chart > b { display: block; font-size: 14px; font-weight: 600; }
+.chart-said { min-height: 20px; display: flex; flex-wrap: wrap; gap: 2px 14px; color: #b4c4da; font-variant-numeric: tabular-nums; }
+.chart-said i { display: inline-block; width: 16px; margin-right: 6px; border-top: 3px solid; vertical-align: middle; }
+.chart svg { display: block; width: 100%; height: auto; stroke: none; touch-action: pan-y; } .chart text { stroke: none; font-family: inherit; font-variant-numeric: tabular-nums; }
+.chart-row { display: grid; grid-template-columns: 92px 1fr 62px; align-items: center; gap: 8px; min-height: 21px; } .chart-row > :last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.chart-track > i { display: block; height: 10px; border-radius: 0 4px 4px 0; }
+#energy-box { position: absolute; z-index: 2; top: 58px; right: 54px; width: 340px; max-height: calc(100% - 150px); overflow-y: auto; scrollbar-width: thin; padding: 10px 14px 4px; border: 1px solid var(--line); border-radius: 12px; background: rgb(13 22 38 / .94); }
+#energy-box .top { display: flex; align-items: center; } #energy-box h2 { flex: 1; margin: 0; font-size: 15px; } #energy-box .odd { color: var(--s1); margin: 4px 0; }
+@media (max-width: 900px) { #energy-box { top: auto; bottom: 84px; right: 12px; left: 12px; width: auto; max-height: 38%; } }

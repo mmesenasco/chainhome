@@ -47,6 +47,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `telecom` | Data centres within 250 km, telecom masts and telephone exchanges within 40 km | 7 days | OpenStreetMap, ODbL, through Overpass |
 | `power_cuts` | Faults and planned works on the electricity network, added up by town, for most of Italy | 30 min | e-distribuzione; the service behind its public map, undocumented, may change. A fault that has just begun may be missing |
 | `entsoe` | Electricity in Italy: use against the forecast, what makes it, exchanges with the neighbours, price in the north | 30 min | ENTSO-E Transparency Platform, with your own free token |
+| `fuel` | Fuel prices: every pump within 25 km, the middle price of each province and of Italy, with the last four quarters | 6 h | Ministry of Enterprises (MIMIT), IODL 2.0; each past quarter is an archive of about 50 MB, read once and deleted |
 | `seismograph` | Shaking of the ground at the nearest station, a minute after it happens | 5 min | INGV, CC BY 4.0; about 25 MB a day. One station cannot tell a quake from a blast or from works nearby |
 | `arpa_rain` | Rain fallen in 24 hours at 300 gauges, against the official thresholds | 30 min | Arpa Piemonte, CC BY 4.0; about an hour and a half late |
 | `rain_forecast` | Rain and gusts of the next 24 hours at home, and rain over the valleys upstream of Tortona | every 3 h | ICON-2I RUC of ItaliaMeteo, CC BY 4.0; only the rows around home are downloaded |
@@ -89,7 +90,7 @@ also across restarts, and a restart does not repeat a request that is not due ye
 
 ## The guided view
 
-`/explore` shows the same data to people who do not want to choose layers. Eight paths (local news, the Internet, travel, rain and
+`/explore` shows the same data to people who do not want to choose layers. Nine paths (local news, energy, the Internet, travel, rain and
 rivers, above us, the land, the sea, Europe today) have a few steps each. A step shows one thing
 on a dark relief map, with the few events that matter and one button to go on. The page is in Italian or
 English, after the language of the browser, and gets lighter by day and darker by night.
@@ -146,6 +147,7 @@ The presets choose the layers and the area together:
 - **Weather**: radar, lightning, clouds, cities, rain gauges, rivers, warnings and weather webcams. Air pollution covers the
   whole map, so it is off until you want it.
 - **Wind**: grains that move with the wind, and its strength in colours, hour by hour for the next twelve.
+- **Energy**: electricity in Italy with its charts, power cuts and fuel prices.
 - **Networks**: Internet and electricity.
 - **Military**: aircraft, ships, jamming and air alerts over Europe.
 
@@ -340,6 +342,7 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 | `/api/infrastructure` | Cables, pipelines, platforms, wind farms, military areas and nuclear plants, GeoJSON |
 | `/api/cables/ID` | Owners, length and landing points of a submarine cable |
 | `/api/cities` | Weather now in the cities around home, GeoJSON |
+| `/api/energy` | The last day of electricity, the prices already set, and a year of fuel around home |
 | `/api/wind` | Hours of wind there are, and how to read their files |
 | `/api/flood` | Map of the zones that a flood can reach, where to lay it, and the level at home |
 | `/api/air` | Pictures of air pollution, where to lay them and the values at home |

@@ -7,15 +7,18 @@ told in our own words: those of aiohttp repeat the address, and would show it on
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import time
 import xml.etree.ElementTree as ET
+from collections import Counter
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 
 import aiohttp
 
+from .. import normal
 from ..collector import Collector, RateLimited, parse_utc, retry_after
 from ..db import Batch, Event, Sample, Track
 
@@ -32,11 +35,16 @@ KINDS = {
     "B17": "waste", "B18": "wind", "B19": "wind", "B20": "other", "B25": "battery",
 }
 CLEAN = {"biomass", "geothermal", "hydro", "sea", "solar", "wind"}
+log = logging.getLogger("chainhome")
+PAST = 56 * 86400  # asked once, to know at once what is usual
 SPAN = 30 * 3600  # figures come one or two hours late, sometimes more
 STEP = {"PT15M": 900, "PT30M": 1800, "PT60M": 3600, "PT1H": 3600}
 # Use so far below the forecast, for two readings on end, is not a mild day: something is off.
 MISSING = 0.75
 CENTRE = (42.5, 12.5)
+NAMES = {"electricity": ("Electricity used in Italy:", ("GW", 1000)),
+         "power_import": ("Electricity from the north:", ("GW", 1000)),
+         "power_price": ("Price of electricity in the north:", ("€/MWh", 1))}
 
 
 def bare(tag: str) -> str:
@@ -134,7 +142,35 @@ class Entsoe(Collector):
 
     async def collect(self) -> Batch:
         now = int(time.time())
-        since, until = now - SPAN, now + 3600
+        batch = await self.latest(now)
+        self.db.store(self.name, batch, private=self.private)
+        batch.events += self.unusual(now)
+        return batch
+
+    def unusual(self, now: int) -> list[Event]:
+        """What is far from the same hours of the last weeks, told once a day."""
+        out = []
+        for m in normal.look(self.db, now, self.name):
+            if m["level"]:
+                what, unit = NAMES[m["key"]]
+                out.append(Event(
+                    uid=f"{m['key']}-{datetime.fromtimestamp(now, UTC):%Y%m%d}", kind="power_odd",
+                    ts=now, severity=1, title=f"{what} {m['value'] / unit[1]:.1f} {unit[0]}, "
+                    f"usually {m['usual'] / unit[1]:.1f}", data={"measure": m["key"]}))
+        return out
+
+    async def latest(self, now: int) -> Batch:
+        if not self.db.get_state("entsoe.past"):
+            # Tried once: if so long a period is refused, the usual one goes on as always.
+            self.db.set_state("entsoe.past", str(now))
+            try:
+                return await self.fetch(now, PAST)
+            except (RuntimeError, ValueError) as exc:
+                log.warning("entsoe: the past weeks did not come, %s", exc)
+        return await self.fetch(now, SPAN)
+
+    async def fetch(self, now: int, span: int) -> Batch:
+        since, until = now - span, now + 3600
         used = {"documentType": "A65", "outBiddingZone_Domain": ITALY}
         docs = {
             "load": await self.ask(since, until, processType="A16", **used),
@@ -163,18 +199,23 @@ class Entsoe(Collector):
         for kind, rows in made.items():
             batch.samples += [Sample(f"made/{kind}", t, round(v, 1)) for t, v in rows.items()]
         abroad: dict[str, float] = {}
+        whole: dict[int, list[float]] = {}
         for code in NEIGHBOURS:
             come, gone = total(docs[f"in/{code}"]), total(docs[f"out/{code}"])
             net = {t: come.get(t, 0) - gone.get(t, 0) for t in come.keys() | gone.keys()}
             batch.samples += [Sample(f"from/{code}", t, round(v, 1)) for t, v in net.items()]
+            for t, v in net.items():
+                whole.setdefault(t, []).append(v)
             if net:
                 abroad[code] = round(net[max(net)])
+        batch.samples += [Sample("import", t, round(sum(v), 1)) for t, v in whole.items()
+                          if len(v) == len(abroad)]
         at = max(load)
         data: dict[str, Any] = {"load": round(load[at]), "from": abroad}
         # The last moment told by most kinds of plant: some are later than others.
-        told = [t for rows in made.values() for t in rows]
+        told = Counter(t for rows in made.values() for t in rows)
         if told:
-            full = max(t for t in set(told) if told.count(t) >= 0.8 * len(made))
+            full = max(t for t, n in told.items() if n >= 0.8 * max(told.values()))
             mix = {k: round(rows[full]) for k, rows in made.items() if rows.get(full)}
             supply = sum(v for v in mix.values() if v > 0)
             data |= {"mix": mix, "mix_ts": full, "clean": round(

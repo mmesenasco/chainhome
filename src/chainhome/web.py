@@ -297,7 +297,7 @@ NOW = ("fires", "sirens", "easa_airspace", "road_flow", "cameras", "webcams", "t
        "local_news", "home_line", "atlas", "networks", "exchanges", "services", "blocked",
        "cf_radar", "sigmet", "navarea", "travel_advice", "telecom",
        "overhead", "power_cuts", "rain_forecast", "meteoalarm", "emergencies",
-       "my_webcams", "wind", "entsoe")
+       "my_webcams", "wind", "entsoe", "fuel")
 
 
 async def api_now(request: web.Request) -> web.Response:
@@ -317,6 +317,25 @@ async def api_normal(request: web.Request) -> web.Response:
     if not kept or time.time() - kept[0] > 300:
         kept[:] = [int(time.time()), normal.look(request.app[DB])]
     return web.json_response({"ts": kept[0], "measures": kept[1]})
+
+
+async def api_energy(request: web.Request) -> web.Response:
+    """The last day of electricity with the prices already set, and a year of fuel."""
+    now, out = int(time.time()), {}
+    for source, since, names in (
+            ("entsoe", now - 26 * 3600, None),
+            ("fuel", now - 366 * 86400, ("petrol/home", "diesel/home", "petrol/italy",
+                                         "diesel/italy"))):
+        if not any(c.name == source for c in request.app[COLLECTORS]):
+            continue
+        found: dict[str, list[list[float]]] = {}
+        for r in request.app[DB].rows(
+                "SELECT series, ts, value FROM samples WHERE source=? AND ts>=? ORDER BY ts",
+                (source, since)):
+            if names is None or r["series"] in names:
+                found.setdefault(r["series"], []).append([r["ts"], r["value"]])
+        out[source] = found
+    return web.json_response(out)
 
 
 def _marine(app: web.Application) -> Path:
@@ -693,6 +712,7 @@ def build_app(
         web.get("/api/trains", api_trains),
         web.get("/api/place", api_place), web.get("/api/search", api_search),
         web.get("/api/normal", api_normal), web.get("/api/replay", api_replay),
+        web.get("/api/energy", api_energy), web.get("/api/replay", api_replay),
         web.get("/api/now/{source}", api_now),
         web.get("/api/lightning", api_lightning), web.get("/api/clouds", api_clouds),
         web.get(r"/api/clouds/{ts:\d+}.png", api_clouds_frame),

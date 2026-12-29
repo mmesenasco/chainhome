@@ -1,4 +1,5 @@
 import { lateTone, trainAt } from "./symbols.js";
+import { AMBER, BLUE, CLEAN, GREY, cheapest, crossings, hourBars, hourly, lineChart, sourceBars } from "./chart.js";
 import { plainCamera, plainRoad, strikeDays, strikeHours, strikeWho } from "./plain.js";
 
 // What the thematic paths show, and in which words. No map and no page here:
@@ -530,9 +531,10 @@ const MEASURED = {
   airliners: [L("Aerei di linea sopra il Nord Italia", "Airliners around here")], late_trains: [L("Treni in ritardo in zona", "Late trains nearby")], queues: [L("Code sulle strade", "Traffic jams")], dust: [L("Polveri sottili", "Fine dust"), " µg/m³"],
   answer: [L("Tempo di risposta della connessione", "Answer time of our line"), " ms"], probes: [L("Sonde Internet collegate in zona", "Internet probes connected nearby")], traffic: [L("Traffico Internet a Milano", "Internet traffic in Milan"), " Gb/s"], ships: [L("Navi nel Mar Ligure", "Ships in the Ligurian Sea")],
   military: [L("Aerei militari sull’Europa", "Military aircraft over Europe")], tankers: [L("Aerei cisterna", "Tanker aircraft")], recon: [L("Ricognitori", "Reconnaissance aircraft")], awacs: [L("Aerei radar", "Radar aircraft")],
+  electricity: [L("Consumi elettrici in Italia", "Electricity used in Italy"), " MW"], power_price: [L("Prezzo dell’elettricità", "Price of electricity"), " €/MWh"], power_import: [L("Elettricità dall’estero", "Electricity from abroad"), " MW"], petrol: [L("Prezzo della benzina in zona", "Price of petrol around here"), " €", 3], diesel: [L("Prezzo del gasolio in zona", "Price of diesel around here"), " €", 3],
   sirens: [L("Regioni ucraine in allarme", "Ukrainian regions under alert")], war_news: [L("Notizie di scontri in Ucraina", "Reports of clashes in Ukraine")], baltic: [L("Navi militari nel Baltico", "Military ships in the Baltic")], heat: [L("Nuove fonti di calore", "New heat sources")],
 };
-const against = (m) => { const unit = MEASURED[m.key][1] || ""; return L(`ultime ${m.hours} ore ${number(m.value)}${unit}, di solito ${number(m.usual)}`, `last ${m.hours} hours ${number(m.value)}${unit}, usually ${number(m.usual)}`); };
+const against = (m) => { const [, unit = "", digits = 0] = MEASURED[m.key]; return L(`ultime ${m.hours} ore ${number(m.value, digits)}${unit}, di solito ${number(m.usual, digits)}`, `last ${m.hours} hours ${number(m.value, digits)}${unit}, usually ${number(m.usual, digits)}`); };
 // One sentence for the step that shows the same thing. Nothing while still learning.
 export const compared = (doc, key, home) => {
   const m = moment == null && (doc?.measures || []).find((x) => x.key === key && x.level != null && (home || !x.near));
@@ -555,7 +557,7 @@ const power = {
     const [ts, value] = (d.grid?.values || []).at(-1) || [], off = Math.abs(value - 50), fresh = ts && now() - ts < 1800, tone = off > 0.2 ? "bad" : off > 0.1 ? "mid" : "ok";
     return { marks: [], brief: fresh ? (tone === "ok" ? L("in equilibrio", "balanced") : L("in difficoltà", "strained")) : L("nessun dato", "no data"), empty: L("Il dato non è aggiornato.", "The reading is not recent."),
       items: fresh ? [{ tone, title: `${number(value, 2)} Hz`, detail: tone === "ok" ? L("La rete europea lavora a 50 Hz. Un valore così vicino indica che produzione e consumi sono in equilibrio.", "The European grid runs at 50 Hz. This close means supply and demand match.") : L("La rete europea lavora a 50 Hz. Uno scarto così è insolito.", "The European grid runs at 50 Hz. Such a gap is unusual.") }] : [],
-      news: fresh && tone !== "ok" ? { rank: 3, tone, text: L("Rete elettrica europea in difficoltà", "European power grid strained") } : null };
+      news: fresh && tone !== "ok" ? { rank: 3, tone, text: L("Rete elettrica europea in difficoltà", "European power grid strained") } : fresh ? { rank: 0, text: L("Rete elettrica in equilibrio", "The power grid is balanced") } : null };
   },
 };
 
@@ -571,23 +573,71 @@ const cuts = {
     items.push(...works.slice(0, 3).map(mark));
     if (all.length) items.push({ tone: wideCut ? "bad" : "quiet", title: L(`In Italia ${people(italy)} senza corrente per guasti`, `${people(italy)} without power for faults in Italy`), detail: L("Rete di e-distribuzione", "Network of e-distribuzione") });
     return { marks: all.map(mark), items, brief: faults.length ? count(faults.length, L("guasto", "fault"), L("guasti", "faults")) : all.length ? L("nessun guasto", "no fault") : L("nessun dato", "no data"), empty: L("La mappa dei guasti non risponde.", "The map of the faults does not answer."), more: L("La mappa si aggiorna ogni mezz’ora: un guasto appena iniziato può non esserci ancora.", "The map is refreshed every half hour: a fault that has just begun may not be there yet."),
-      news: wideCut ? { rank: 6, tone: "bad", text: L("Corrente interrotta in molte zone d’Italia", "Power out in many parts of Italy") } : here ? { rank: 5, tone: "bad", text: L(`Guasto elettrico a ${here.p.name}`, `Power cut at ${here.p.name}`) } : large ? { rank: 3, tone: "mid", text: L(`Guasto elettrico a ${large.p.name}`, `Power cut at ${large.p.name}`) } : null };
+      news: wideCut ? { rank: 6, tone: "bad", text: L("Corrente interrotta in molte zone d’Italia", "Power out in many parts of Italy") } : here ? { rank: 5, tone: "bad", text: L(`Guasto elettrico a ${here.p.name}`, `Power cut at ${here.p.name}`) } : large ? { rank: 3, tone: "mid", text: L(`Guasto elettrico a ${large.p.name}`, `Power cut at ${large.p.name}`) } : all.length ? { rank: 0, text: L("Nessun grosso guasto elettrico in zona", "No large power cut nearby") } : null };
   },
 };
 const MADE = { gas: L("gas", "gas"), hydro: L("acqua", "water"), solar: L("sole", "sun"), wind: L("vento", "wind"), geothermal: L("calore della terra", "heat of the earth"), biomass: L("biomasse", "biomass"), waste: L("rifiuti", "waste"), coal: L("carbone", "coal"), oil: L("petrolio", "oil"), other: L("altro", "other"), pumped: L("bacini di pompaggio", "pumped storage"), battery: L("batterie", "batteries") };
 const LINES = { FR: L("Francia", "France"), CH: L("Svizzera", "Switzerland"), AT: L("Austria", "Austria"), SI: L("Slovenia", "Slovenia") };
+const gw = (mw) => `${number(mw / 1000, 1)}\u00a0GW`, NO_KEY = L("Questo dato si attiva con la chiave gratuita di ENTSO-E.", "This needs the free key of ENTSO-E.");
 const supply = {
-  id: "supply", name: L("Elettricità in Italia", "Electricity in Italy"), italian: true, needs: ["italy"], sources: ["entsoe"], view: () => EUROPE,
+  id: "supply", name: L("Elettricità in Italia", "Electricity in Italy"), italian: true, usual: "electricity", needs: ["italy", "power", "normal"], sources: ["entsoe"], view: () => [[4.5, 41], [16, 47.6]],
   build(d) {
-    const p = list(d.italy)[0]?.properties, fresh = p && now() - p.ts < 6 * 3600, gw = (mw) => `${number(mw / 1000, 1)} GW`, items = [];
-    if (!fresh) return { marks: [], items, brief: L("nessun dato", "no data"), empty: L("Questo dato si attiva con la chiave gratuita di ENTSO-E.", "This needs the free key of ENTSO-E."), news: null };
-    const gap = p.plan ? p.load / p.plan - 1 : 0, low = gap < -0.25, mix = Object.entries(p.mix || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 4), abroad = Object.entries(p.from).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])), net = abroad.reduce((s, [, v]) => s + v, 0);
+    const p = list(d.italy)[0]?.properties, fresh = p && now() - p.ts < 6 * HOUR, items = [], made = d.power?.entsoe || {};
+    if (!fresh) return { marks: [], items, brief: L("nessun dato", "no data"), empty: NO_KEY, news: null };
+    const gap = p.plan ? p.load / p.plan - 1 : 0, low = gap < -0.25, abroad = Object.entries(p.from).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])), net = abroad.reduce((s, [, v]) => s + v, 0);
     items.push({ tone: low ? "bad" : "ok", title: L(`L’Italia consuma ${gw(p.load)}`, `Italy is using ${gw(p.load)}`), detail: `${upper(when(p.ts))}. ${!p.plan ? "" : Math.abs(gap) < 0.05 ? L("Come previsto.", "As forecast.") : L(`${number(Math.abs(gap) * 100)}% ${gap < 0 ? "meno" : "più"} del previsto.`, `${number(Math.abs(gap) * 100)}% ${gap < 0 ? "less" : "more"} than forecast.`)}` });
-    if (mix.length) items.push({ tone: "ok", title: p.clean == null ? L("Da dove viene", "Where it comes from") : L(`Il ${number(p.clean)}% della produzione è da rinnovabili`, `${number(p.clean)}% of production is renewable`), detail: `${upper(mix.map(([k, v]) => `${MADE[k] || k} ${gw(v)}`).join(", "))}` });
-    if (abroad.length) items.push({ tone: "ok", title: net >= 0 ? L(`Dai Paesi confinanti a nord arrivano ${gw(net)}`, `${gw(net)} come from the northern neighbours`) : L(`Verso i Paesi confinanti a nord vanno ${gw(-net)}`, `${gw(-net)} go to the northern neighbours`), detail: abroad.map(([c, v]) => `${LINES[c]} ${gw(v)}`).join(", ") });
-    if (p.price != null) items.push({ tone: "ok", title: L(`Prezzo all’ingrosso: ${number(p.price)} € al MWh`, `Wholesale price: €${number(p.price)} per MWh`), detail: p.cheapest ? L(`Zona Nord. Sarà più basso ${when(p.cheapest)}: ${number(p.cheapest_price)} €.`, `North zone. Lowest ${when(p.cheapest)}: €${number(p.cheapest_price)}.`) : L("Zona Nord.", "North zone.") });
-    return { marks: [], items, brief: gw(p.load), empty: "", more: L("I dati di ENTSO-E arrivano con una o due ore di ritardo. Il prezzo all’ingrosso non è quello della bolletta, ma indica le ore in cui l’energia costa meno.", "ENTSO-E figures come one or two hours late. The wholesale price is not the one on your bill, but tells the cheaper hours."),
-      news: low ? { rank: 5, tone: "bad", text: L("In Italia manca molta elettricità", "Italy is short of electricity") } : null };
+    if (abroad.length) items.push({ tone: "ok", title: net >= 0 ? L(`Dai Paesi a nord arrivano ${gw(net)}`, `${gw(net)} come from the north`) : L(`Verso i Paesi a nord vanno ${gw(-net)}`, `${gw(-net)} go to the north`), detail: L(`Il ${number(Math.abs(net) / p.load * 100)}% dei consumi`, `${number(Math.abs(net) / p.load * 100)}% of the demand`) });
+    if (p.clean != null) items.push({ tone: "ok", title: L(`Il ${number(p.clean)}% della produzione è da rinnovabili`, `${number(p.clean)}% of production is renewable`), detail: "" });
+    const marks = crossings(p.from).map((c) => ({ id: `flow-${c.code}`, at: c.at, path: c.path, turn: c.turn, shape: "arrow", tone: "theme", size: 0.7 + Math.min(1, Math.abs(c.mw) / 3000), label: `${LINES[c.code]} ${gw(Math.abs(c.mw))}`, title: LINES[c.code], detail: c.mw >= 0 ? L(`Ci vende ${gw(c.mw)}`, `Sells us ${gw(c.mw)}`) : L(`Compra da noi ${gw(-c.mw)}`, `Buys ${gw(-c.mw)} from us`), note: L("La freccia indica il Paese, non il percorso dei cavi.", "The arrow tells the country, not the path of the cables.") }));
+    const since = now() - DAY, rows = Object.entries(p.mix || {}).filter(([, v]) => v > 50).sort((x, y) => y[1] - x[1]).map(([k, v]) => ({ name: upper(MADE[k] || k), value: v, clean: CLEAN.has(k) }));
+    return { marks, items, brief: gw(p.load), charts: [
+      lineChart({ title: L("Consumi nelle ultime 24 ore, in GW", "Demand in the last 24 hours, in GW"), lines: [{ name: L("Consumo", "Used"), colour: BLUE, values: (made.load || []).filter(([ts]) => ts >= since) }, { name: L("Previsto", "Forecast"), colour: GREY, dash: true, values: (made.plan || []).filter(([ts]) => ts >= since && ts <= now() + 6 * HOUR) }], say: (v) => number(v / 1000), stamp: clock }),
+      sourceBars({ title: L("Da dove viene", "Where it comes from"), rows, say: gw, names: [L("Rinnovabile", "Renewable"), L("Altro", "Other")] })],
+      more: L("I dati arrivano con una o due ore di ritardo.", "Figures come one or two hours late."), news: low ? { rank: 5, tone: "bad", text: L("In Italia manca molta elettricità", "Italy is short of electricity") } : { rank: 0, text: L("Consumi elettrici nella norma", "Electricity use is normal") } };
+  },
+};
+const tariff = {
+  id: "tariff", name: L("Quando costa meno", "When it costs less"), italian: true, usual: "power_price", needs: ["power", "normal"], sources: ["entsoe"], view: supply.view,
+  build(d) {
+    const start = new Date(now() * 1000).setHours(0, 0, 0, 0) / 1000, hours = hourly(d.power?.entsoe?.["price/north"] || [], start), here = hours.find(([t]) => t <= now() && now() < t + HOUR), ahead = hours.filter(([t]) => t + HOUR > now()), low = cheapest(hours, now()), items = [];
+    if (!here) return { marks: [], items, brief: L("nessun dato", "no data"), empty: NO_KEY, news: null };
+    const top = ahead.reduce((m, h) => (h[1] > m[1] ? h : m)), cents = (v) => `${number(v / 10, 1)}\u00a0${L("cent", "cents")}`, tomorrow = (t) => (new Date(t * 1000).toDateString() === new Date(now() * 1000).toDateString() ? L("oggi", "today") : L("domani", "tomorrow"));
+    if (low) items.push({ tone: "ok", title: L(`Ore migliori: ${tomorrow(low.from)}, ${clock(low.from)}–${clock(low.to)}`, `Best hours: ${tomorrow(low.from)}, ${clock(low.from)}–${clock(low.to)}`), detail: L(`In media ${cents(low.mean)} al kWh`, `${cents(low.mean)} per kWh on average`) });
+    items.push({ tone: here[1] > 1.25 * (low?.mean || here[1]) ? "mid" : "ok", title: L(`Adesso: ${cents(here[1])} al kWh`, `Now: ${cents(here[1])} per kWh`), detail: L(`L’ora più cara sarà ${tomorrow(top[0])} alle ${clock(top[0])}: ${cents(top[1])}`, `The dearest hour is ${tomorrow(top[0])} at ${clock(top[0])}: ${cents(top[1])}`) });
+    return { marks: [], items, brief: cents(here[1]), charts: [hourBars({ title: L("Prezzo all’ingrosso, centesimi al kWh", "Wholesale price, cents per kWh"), values: hours, now: now(), good: low?.hours || new Set(), say: (v) => number(v / 10), stamp: (t) => `${tomorrow(t)} ${clock(t)}`, names: [L("Prezzo", "Price"), L("Ore migliori", "Best hours")], locale: LOCALE })],
+      more: L("È il prezzo all’ingrosso della zona Nord, senza tasse e trasporto: non è quello della bolletta. Conta per chi ha un contratto a prezzo variabile per ora. I prezzi di domani escono dopo le 13.", "This is the wholesale price of the north, without taxes and transport: not the one on the bill. It matters with an hourly contract. The prices of tomorrow come out after 13.") };
+  },
+};
+const euro = (v) => `${number(v, 3)}\u00a0€`, FUEL = { petrol: L("Benzina", "Petrol"), diesel: L("Gasolio", "Diesel"), lpg: L("GPL", "LPG"), cng: L("Metano", "Methane") };
+const fuels = {
+  id: "fuels", name: L("Carburanti", "Fuel"), italian: true, usual: "petrol", reach: 25, needs: ["pumps", "power", "normal"], sources: ["fuel"], view: (d, home) => around(home, 11),
+  build(d, home) {
+    const all = near(list(d.pumps).filter((f) => !f.properties.area), home, 30), past = d.power?.fuel || {}, last = (k) => past[k]?.at(-1)?.[1], items = [];
+    if (!all.length) return { marks: [], items, brief: L("nessun dato", "no data"), empty: L("Nessun prezzo recente.", "No recent price.") };
+    const local = all.filter((x) => x.d <= 12), best = (fuel) => local.filter((x) => x.p[fuel]).sort((a, b) => a.p[fuel] - b.p[fuel] || a.d - b.d)[0], told = new Set(), prices = local.map((x) => x.p.petrol).filter(Boolean).sort((a, b) => a - b), cheap = prices[Math.floor(prices.length / 4)];
+    const mark = (x) => ({ id: `pump-${x.p.entity}`, at: x.at, shape: "square", tone: x.p.why ? "mid" : x.p.petrol && x.p.petrol <= cheap ? "ok" : "quiet", size: x.p.petrol && x.p.petrol <= cheap ? 0.9 : 0.65, label: "", title: x.p.brand || x.p.name, detail: Object.keys(FUEL).filter((f) => x.p[f]).map((f) => `${FUEL[f]} ${euro(x.p[f])}`).join(", "), rows: [[L("Indirizzo", "Address"), `${x.p.address.replace(/ +\d{5}$/, "")}, ${x.p.town}`], [L("Distanza", "Distance"), away(x.d)], [L("Comunicato", "Reported"), new Date(x.p.told * 1000).toLocaleDateString(LOCALE, { day: "numeric", month: "long" })]],
+      note: (x.p.why || []).map((w) => (w.was ? L(`${FUEL[w.fuel]}: era ${euro(w.was)} nell’ultima settimana.`, `${FUEL[w.fuel]}: it was ${euro(w.was)} in the last week.`) : L(`${FUEL[w.fuel]}: molto diverso dal prezzo della zona, ${euro(w.usual)}.`, `${FUEL[w.fuel]}: far from the price around here, ${euro(w.usual)}.`))).join(" ") });
+    const marks = all.map(mark);
+    for (const fuel of ["petrol", "diesel"]) { const x = best(fuel); if (!x) continue; const m = marks.find((v) => v.id === `pump-${x.p.entity}`); told.add(x.p.entity); m.label = m.label ? `${m.label} · ${euro(x.p[fuel])}` : euro(x.p[fuel]); m.size = 1.1; items.push({ ...m, tone: "ok", title: L(`${FUEL[fuel]} meno ${fuel === "petrol" ? "cara" : "caro"}: ${euro(x.p[fuel])}`, `Cheapest ${FUEL[fuel].toLowerCase()}: ${euro(x.p[fuel])}`), detail: `${x.p.brand}, ${x.p.town}, ${away(x.d)}` }); }
+    const here = last("petrol/home"), italy = last("petrol/italy");
+    if (here && italy) items.push({ tone: "quiet", title: L(`Benzina in zona ${euro(here)}, in Italia ${euro(italy)}`, `Petrol ${euro(here)} around here, ${euro(italy)} in Italy`), detail: L(`Gasolio in zona ${euro(last("diesel/home"))}, in Italia ${euro(last("diesel/italy"))}. Prezzo di mezzo, self.`, `Diesel ${euro(last("diesel/home"))} around here, ${euro(last("diesel/italy"))} in Italy. Middle price, self-service.`) });
+    const odd = local.filter((x) => x.p.why).slice(0, 3);
+    for (const x of odd) { const m = mark(x); items.push({ ...m, title: L(`Prezzo insolito: ${m.title}, ${x.p.town}`, `Unusual price: ${m.title}, ${x.p.town}`), detail: m.note }); }
+    return { marks, items, brief: best("petrol") ? euro(best("petrol").p.petrol) : "", charts: [lineChart({ title: L("Prezzo in zona nell’ultimo anno, € al litro", "Price around here in the last year, € per litre"), months: true, gap: 6 * DAY, locale: LOCALE, lines: [{ name: FUEL.petrol, colour: BLUE, values: past["petrol/home"] || [] }, { name: FUEL.diesel, colour: AMBER, values: past["diesel/home"] || [] }], say: (v) => number(v, 2), stamp: (t) => new Date(t * 1000).toLocaleDateString(LOCALE, { day: "numeric", month: "short" }) })],
+      more: L("Prezzi comunicati dai gestori al Ministero, aggiornati ogni mattina: alla pompa possono essere già cambiati. In verde il quarto meno caro entro 12 km. Il trimestre in corso si riempie quando il Ministero ne pubblica l’archivio.", "Prices reported by the managers to the Ministry, renewed each morning: at the pump they may have changed. In green the cheapest quarter within 12 km. The current quarter fills up when the Ministry publishes its archive."), news: null };
+  },
+};
+const fuelItaly = {
+  id: "fuel-italy", name: L("Benzina in Italia", "Petrol in Italy"), italian: true, needs: ["pumps"], sources: ["fuel"], view: () => [[6.6, 36.6], [18.5, 47.1]],
+  build(d, home) {
+    const all = list(d.pumps).filter((f) => f.properties.area && f.properties.petrol).map((f) => ({ p: f.properties, at: spot(f), d: km(spot(f), home) })).sort((a, b) => a.p.petrol - b.p.petrol), n = all.length;
+    if (!n) return { marks: [], items: [], brief: L("nessun dato", "no data"), empty: L("Nessun prezzo recente.", "No recent price.") };
+    const italy = all[0].p.petrol_italy, fifth = Math.floor(n / 5), mark = (x, i) => ({ id: `area-${x.p.area}`, at: x.at, shape: "square", tone: i < fifth ? "ok" : i >= n - fifth ? "mid" : "quiet", size: i < fifth || i >= n - fifth ? 0.9 : 0.65, label: i < 3 || i >= n - 3 || x === mine ? euro(x.p.petrol) : "", title: L(`Provincia di ${x.p.name}`, `Province of ${x.p.name}`), detail: `${FUEL.petrol} ${euro(x.p.petrol)}${x.p.diesel ? `, ${FUEL.diesel.toLowerCase()} ${euro(x.p.diesel)}` : ""}`,
+      rows: [[L("Posto in classifica", "Rank"), L(`${i + 1}ª meno cara su ${n}`, `${i + 1} of ${n}, cheapest first`)], [L("Rispetto all’Italia", "Against Italy"), `${x.p.petrol >= italy ? "+" : "−"}${number(Math.abs(x.p.petrol - italy) * 100, 1)} cent`]], note: (x.p.why || []).length ? L("In una settimana si è mossa in modo diverso dal resto d’Italia.", "In a week it moved unlike the rest of Italy.") : "" });
+    const mine = all.reduce((a, b) => (b.d < a.d ? b : a)), marks = all.map(mark), of = (x) => marks[all.indexOf(x)], line = (x, tone) => ({ ...of(x), tone, title: `${x.p.name}: ${euro(x.p.petrol)}`, detail: x.p.diesel ? `${FUEL.diesel} ${euro(x.p.diesel)}` : "" });
+    const odd = all.filter((x) => x.p.why).slice(0, 3);
+    return { marks, items: [{ ...of(mine), title: L(`Da noi, provincia di ${mine.p.name}: ${euro(mine.p.petrol)}`, `Here, province of ${mine.p.name}: ${euro(mine.p.petrol)}`), detail: L(`${all.indexOf(mine) + 1}ª meno cara su ${n}. In Italia ${euro(italy)}`, `${all.indexOf(mine) + 1} of ${n}, cheapest first. Italy ${euro(italy)}`) }, ...all.slice(0, 3).map((x) => line(x, "ok")), ...all.slice(-3).reverse().map((x) => line(x, "mid")), ...odd.map((x) => ({ ...of(x), title: L(`Movimento insolito: ${x.p.name}`, `Unusual change: ${x.p.name}`), detail: of(x).note }))],
+      brief: euro(italy), more: L("Prezzo di mezzo di tutti i distributori della provincia, self, senza le autostrade. In verde le province meno care, in giallo le più care.", "Middle price of all the pumps of the province, self-service, without motorways. In green the cheapest provinces, in yellow the dearest."), news: null };
   },
 };
 // ---- Europe: storms and disasters ----
@@ -637,6 +687,7 @@ const services = papers("services", L("Strade e servizi", "Roads and services"),
 const town = papers("town", L("Eventi e città", "Events and town life"), ["event", "other", "memory"], L("Nessuna notizia negli ultimi tre giorni.", "No story in the last three days."));
 
 const ICONS = {
+  energy: "M13 2L4 14h7l-1 8 9-12h-7z",
   internet: "M2.500 9a14 14 0 0 1 19 0M5.800 12.600a9 9 0 0 1 12.400 0M9 16.200a4.500 4.500 0 0 1 6 0M12 20h.01",
   news: "M4 4h13v14a2 2 0 0 0 2 2H6a2 2 0 0 1-2-2zM17 8h3v10a2 2 0 0 1-2 2M7.500 8h6M7.500 12h6M7.500 16h4",
   travel: "M7 3h10a2 2 0 0 1 2 2v9a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V5a2 2 0 0 1 2-2zM5 10h14M8 17l-2 4M16 17l2 4", water: "M12 3c4 5.5 6.500 8.500 6.500 12a6.500 6.500 0 0 1-13 0c0-3.500 2.500-6.500 6.500-12z",
@@ -650,6 +701,7 @@ export const THEMES = [
   { id: "sky", name: L("Sopra di noi", "Above us"), about: L("Chi vola adesso, da qui all’Europa.", "Who is flying now, from here to Europe."), color: "#B7ADFF", stages: [overhead, forces, satnav, aloft] },
   { id: "land", name: L("Terra e aria", "Land and air"), about: L("Terremoti, incendi e qualità dell’aria.", "What moves, what burns and what we breathe."), color: "#FFA184", stages: [quakes, fires, air] },
   { id: "sea", name: L("Il mare", "The sea"), about: L("Navi, cavi sottomarini e avvisi nel mare più vicino.", "The nearest sea, above and below."), color: "#66D6CD", stages: [traffic, watched, cables, notices, harbour] },
-  { id: "internet", name: L("Luce e internet", "Power and Internet"), about: L("Se non funziona, il problema è in casa, in zona o più lontano?", "If something fails: is it home, the area, the operator or the service?"), color: "#A8D86E", stages: [cuts, supply, power, line, aroundUs, operators, services_, internet, safety] },
+  { id: "energy", name: L("Energia", "Energy"), about: L("Corrente, prezzi e carburanti: da casa all’Europa.", "Electricity, prices and fuel, from home to Europe."), color: "#FFD84D", stages: [cuts, supply, tariff, fuels, fuelItaly, power] },
+  { id: "internet", name: L("Internet", "Internet"), about: L("Se non funziona, il problema è in casa, in zona o più lontano?", "If something fails: is it home, the area, the operator or the service?"), color: "#A8D86E", stages: [line, aroundUs, operators, services_, internet, safety] },
   { id: "europe", name: L("Europa oggi", "Europe today"), about: L("Conflitti, viaggi e segnali da lontano.", "The signals from further away."), color: "#F29CC4", stages: [sirens, storms, disasters, airspace, travel, normal] },
 ].map((t) => ({ ...t, icon: ICONS[t.id] }));

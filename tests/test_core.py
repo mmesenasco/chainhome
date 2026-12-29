@@ -141,7 +141,7 @@ def test_api_escapes_and_hides_private_data(db, config):
 
 LOCAL = {"arpa_rivers", "emilia_rivers", "lombardy_rivers", "arpa_radar", "omirl",
          "dpc_bulletin", "ingv", "roads", "road_flow", "rail", "strikes",
-         "trains", "local_news", "networks", "exchanges", "cyber", "power_cuts",
+         "trains", "local_news", "networks", "exchanges", "cyber", "power_cuts", "fuel",
          "seismograph", "arpa_rain", "rain_forecast", "wind", "flood_zones"}
 
 
