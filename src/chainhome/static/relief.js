@@ -30,6 +30,9 @@ const place = (id, classes, minzoom, size, font) => ({
 });
 const dem = () => ({ type: "raster-dem", encoding: "terrarium", tileSize: 256, maxzoom: 12, tiles: [HEIGHTS] });
 
+// Aircraft and ships point where they go, and turn with the map; a road sign always stands upright.
+const symbols = (id, moving) => ({ id, type: "symbol", source: "marks", filter: ["==", ["get", "moving"], moving], layout: { "icon-image": ["get", "icon"], "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-rotate": ["get", "turn"], "icon-rotation-alignment": moving ? "map" : "viewport", "icon-pitch-alignment": "viewport", "symbol-sort-key": ["-", ["get", "order"]],
+  "icon-size": ["interpolate", ["linear"], ["zoom"], 4, ["*", 0.5, ["get", "size"]], 9, ["*", 0.75, ["get", "size"]], 13, ["get", "size"]] } });
 export const style = (tiles) => ({
   version: 8, glyphs: `${tiles}/fonts/{fontstack}/{range}.pbf`,
   sources: {
@@ -52,8 +55,7 @@ export const style = (tiles) => ({
     ...trainLayers("train", "trains"),
     place("towns", ["town"], 8.4, 13, "Noto Sans Regular"), place("cities", ["city"], 4.5, ["interpolate", ["linear"], ["zoom"], 5, 12, 10, 17], "Noto Sans Bold"),
     { id: "chosen", type: "circle", source: "chosen", paint: { "circle-radius": 22, "circle-color": "#FFFFFF", "circle-opacity": 0.16, "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 2.5 } },
-    { id: "marks", type: "symbol", source: "marks", layout: { "icon-image": ["get", "icon"], "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-rotate": ["get", "turn"], "icon-rotation-alignment": "map", "icon-pitch-alignment": "viewport", "symbol-sort-key": ["-", ["get", "order"]],
-      "icon-size": ["interpolate", ["linear"], ["zoom"], 4, ["*", 0.5, ["get", "size"]], 9, ["*", 0.75, ["get", "size"]], 13, ["get", "size"]] } },
+    symbols("marks", false), symbols("moving", true),
     { id: "labels", type: "symbol", source: "marks", filter: ["!=", ["get", "label"], ""], layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 14, "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 1.1, "text-justify": "auto", "text-max-width": 12, "symbol-sort-key": ["get", "order"] },
       paint: { "text-color": "#FFFFFF", "text-halo-color": "#0B1220", "text-halo-width": 2 } },
   ],

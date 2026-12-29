@@ -73,23 +73,23 @@ function health(stage) {
   const known = stage.sources.map((s) => sources.get(s)).filter(Boolean);
   if (!sources.size || known.some((s) => s.state === "ok")) return null;
   const last = Math.max(0, ...known.map((s) => s.data_ts || 0));
-  return known.length ? (last ? L(`I dati sono fermi: ${when(last)}.`, `No fresh data since ${when(last)}.`) : L("La fonte non risponde.", "The source does not answer.")) : L("Questa fonte non è attiva qui.", "This source is not active here.");
+  return known.length ? (last ? L(`Ultimo aggiornamento: ${when(last)}.`, `No fresh data since ${when(last)}.`) : L("La fonte non risponde.", "The source does not answer.")) : L("Questa fonte non è attivata.", "This source is not active here.");
 }
 function build(stage, data) {
   if (spot && ((stage.italian && !spot.italian) || (stage.reach && km(base, home) > stage.reach))) {
     return { marks: [], items: [], brief: L("fuori zona", "not covered"), empty: L("Qui questi dati non arrivano: coprono solo la zona intorno a casa.", "No data here: it covers only the area around home.") };
   }
   const down = health(stage), missing = stage.needs.filter((k) => k !== "normal" || stage.needs.length === 1).every((k) => !data[k]);
-  if (missing) return { marks: [], items: [], brief: L("senza dati", "no data"), empty: L("I dati non arrivano in questo momento.", "The data is not arriving right now."), down };
+  if (missing) return { marks: [], items: [], brief: L("nessun dato", "no data"), empty: L("Dati non disponibili in questo momento.", "The data is not arriving right now."), down };
   try {
     const doc = stage.build(data, home), said = stage.usual && !down && compared(data.normal, stage.usual, !spot);
     if (said) doc.more = [said, doc.more].filter(Boolean).join(" ");
-    return down ? { ...doc, brief: L("dati fermi", "not fresh"), news: null, empty: doc.items.length ? doc.empty : "", down } : doc;
-  } catch (error) { console.error(stage.id, error); return { marks: [], items: [], brief: L("senza dati", "no data"), empty: L("Questi dati non si leggono.", "This data cannot be read."), down }; }
+    return down ? { ...doc, brief: L("non aggiornati", "not fresh"), news: null, empty: doc.items.length ? doc.empty : "", down } : doc;
+  } catch (error) { console.error(stage.id, error); return { marks: [], items: [], brief: L("nessun dato", "no data"), empty: L("Dati non leggibili.", "This data cannot be read."), down }; }
 }
 const checkup = async () => { sources = new Map(((await load("status"))?.sources || []).map((s) => [s.source, s])); };
 const headline = (docs) => docs.map((d) => d.news).filter(Boolean).reduce((best, n) => (!best || n.rank > best.rank ? n : best), null)
-  || { rank: -1, text: L("Per ora non arrivano dati", "No data for now") };
+  || { rank: -1, text: L("Dati non ancora disponibili", "No data for now") };
 const colour = (tone, theme) => (tone === "theme" || !TONES[tone] ? theme.color : TONES[tone]);
 
 // ---- day or night, always dark ----
@@ -106,7 +106,7 @@ function makeMap(container, options = {}) {
   map.on("error", (e) => console.warn(e.error?.message));
   return map;
 }
-const point = (m, theme) => ({ type: "Feature", geometry: { type: "Point", coordinates: m.at }, properties: { id: m.id, icon: `${m.shape}|${colour(m.tone, theme)}`, size: m.size || 1, turn: m.turn || 0, label: m.label || "", order: m.tone === "bad" ? 0 : m.tone === "mid" ? 1 : m.label ? 2 : 3 } });
+const point = (m, theme) => ({ type: "Feature", geometry: { type: "Point", coordinates: m.at }, properties: { id: m.id, icon: `${m.shape}|${colour(m.tone, theme)}`, size: m.size || 1, turn: m.turn || 0, moving: ["plane", "heli", "ship"].includes(m.shape), label: m.label || "", order: m.tone === "bad" ? 0 : m.tone === "mid" ? 1 : m.label ? 2 : 3 } });
 const BLANK = { url: "/static/blank.png", coordinates: [[-0.01, 0.01], [0.01, 0.01], [0.01, -0.01], [-0.01, -0.01]] };
 // Drawn again at every zoom: their length on the map changes with it.
 const setTrains = (map) => map.getSource("trains").setData(fc((map.running || []).flatMap(({ train, ways }) => trainFeatures(train, ways, now(), map.getZoom()))));
@@ -150,7 +150,7 @@ const place = () => {
 };
 
 function lightButton() {
-  const names = { auto: L("Luce: auto", "Light: auto"), day: L("Luce: giorno", "Light: day"), night: L("Luce: notte", "Light: night") }, order = ["auto", "day", "night"];
+  const names = { auto: L("Tema: auto", "Light: auto"), day: L("Tema: giorno", "Light: day"), night: L("Tema: notte", "Light: night") }, order = ["auto", "day", "night"];
   const button = el("button", { className: "plain", textContent: names[light] });
   button.onclick = () => { light = order[(order.indexOf(light) + 1) % 3]; choice.set(light); button.textContent = names[light]; dress(); };
   return button;
@@ -177,7 +177,7 @@ function cover() {
   });
   $("page").className = "cover";
   $("page").replaceChildren(
-    el("header", {}, el("span", { className: "brand" }, icon(LOGO, 28), el("span", { textContent: "Chainhome" })), el("span", { className: "tools" }, finder(), lightButton(), el("a", { className: "plain", href: "/", textContent: L("Vista esperto", "Expert view") }))),
+    el("header", {}, el("span", { className: "brand" }, icon(LOGO, 28), el("span", { textContent: "Chainhome" })), el("span", { className: "tools" }, finder(), lightButton(), el("a", { className: "plain", href: "/", textContent: L("Modalità esperto", "Expert view") }))),
     el("div", { className: "intro" }, el("h1", { textContent: spot ? L(`Che cosa succede intorno a ${spot.name}`, `What is happening around ${spot.name}`) : L("Che cosa succede intorno a noi", "What is happening around us") }), el("p", { id: "summary", textContent: greeting(), role: "status" }),
       spot ? el("a", { className: "plain homeward", href: "#/", textContent: L("Torna a casa", "Back home") }) : ""),
     el("nav", { className: "themes", ariaLabel: L("Percorsi", "Paths") }, ...cards), credit());
@@ -197,7 +197,7 @@ async function fillCover() {
   }));
   if (run !== coverRun || view.theme || !$("summary")) return;
   const top = found.sort((a, b) => b.rank - a.rank).slice(0, 2).map((n) => n.text.charAt(0).toLowerCase() + n.text.slice(1));
-  $("summary").textContent = `${greeting()} ${top.length ? `${L("Da sapere:", "Worth knowing:")} ${top.join("; ")}.` : L("Niente di particolare nei dati arrivati finora.", "Nothing in particular in the data so far.")}`;
+  $("summary").textContent = `${greeting()} ${top.length ? `${L("Da sapere:", "Worth knowing:")} ${top.join("; ")}.` : L("Nulla di particolare da segnalare.", "Nothing in particular in the data so far.")}`;
   thumbnails(run);
 }
 // Small real maps for the cards, drawn one after the other on a hidden map and kept as pictures.
@@ -387,9 +387,9 @@ function gauge({ value, thresholds }) {
 const outside = (href, text) => el("a", { href, target: "_blank", rel: "noopener noreferrer", textContent: text });
 const minute = () => Math.floor(now() / 60);
 function media(m) {
-  const box = el("div", { className: "media" }), failed = () => box.replaceChildren(el("p", { textContent: L("L’immagine non si apre adesso.", "The picture does not open now.") }));
+  const box = el("div", { className: "media" }), failed = () => box.replaceChildren(el("p", { textContent: L("Immagine non disponibile.", "The picture does not open now.") }));
   if (m.windy) {
-    box.append(el("p", { textContent: L("Chiedo l’immagine…", "Asking for the picture…") }));
+    box.append(el("p", { textContent: L("Carico l’immagine…", "Asking for the picture…") }));
     fetch(`/api/webcams/${m.windy}`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then((doc) => {
       box.replaceChildren(doc.picture ? el("a", { href: doc.page, target: "_blank", rel: "noopener noreferrer" }, el("img", { src: doc.picture, alt: "", referrerPolicy: "no-referrer" })) : "",
         el("p", {}, `${doc.ts ? `${when(doc.ts)}. ` : ""}`, L("Webcam di ", "Webcams provided by "), outside("https://www.windy.com/", "windy.com"), ", ", outside("https://www.windy.com/webcams/add", L("aggiungi una webcam", "add a webcam"))));
@@ -434,14 +434,14 @@ function pick(m) {
   const close = el("button", { className: "close", ariaLabel: L("Chiudi", "Close") }, icon(CLOSE, 20)), more = el("div", { className: "chips" }), facts = el("dl", {}, ...(m.rows || []).flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
   close.onclick = () => pick(null);
   box.replaceChildren(close, el("h2", { textContent: m.title }), el("p", { textContent: m.detail || "" }), m.media ? media(m.media) : "", m.gauge ? gauge(m.gauge) : "", facts,
-    m.board ? el("ul", {}, ...(m.board.length ? m.board.map((t) => el("li", {}, el("b", { textContent: t.at }), el("span", { textContent: t.to }), el("em", { textContent: t.cancelled ? L("soppresso", "cancelled") : t.late > 0 ? `+${t.late}′` : L("in orario", "on time"), className: t.cancelled || t.late >= 5 ? "late" : "" }))) : [el("li", { textContent: L("Nessuna partenza in vista.", "No departure in sight.") })])) : "",
+    m.board ? el("ul", {}, ...(m.board.length ? m.board.map((t) => el("li", {}, el("b", { textContent: t.at }), el("span", { textContent: t.to }), el("em", { textContent: t.cancelled ? L("soppresso", "cancelled") : t.late > 0 ? `+${t.late}′` : L("in orario", "on time"), className: t.cancelled || t.late >= 5 ? "late" : "" }))) : [el("li", { textContent: L("Nessuna partenza in programma.", "No departure in sight.") })])) : "",
     m.stories ? el("div", { className: "stories" }, ...m.stories.map((s) => { const row = el("button", {}, el("b", { textContent: s.title }), el("small", { textContent: s.detail })); row.onclick = () => pick(s); return row; })) : "",
     m.links ? el("div", { className: "links" }, ...m.links.map((l) => outside(l.url, l.text))) : "",
     m.note ? el("p", { className: "note", textContent: m.note }) : "", m.link ? el("p", {}, outside(m.link, L("Pagina della fonte", "Page of the source"))) : "", more);
   box.scrollTop = 0;
   if (m.ship) fetch(`/api/ships/${m.ship}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
     if (!d || chosen !== m) return;
-    for (const [k, v] of [[L("Tipo", "Type"), d.type_name], [L("Bandiera", "Flag"), d.flag], [L("Diretta a", "Bound for"), d.port?.name || d.destination], [L("Lunghezza", "Length"), d.length ? `${d.length} m` : null]]) if (typeof v === "string" && v) facts.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
+    for (const [k, v] of [[L("Tipo", "Type"), d.type_name], [L("Bandiera", "Flag"), d.flag], [L("Destinazione", "Bound for"), d.port?.name || d.destination], [L("Lunghezza", "Length"), d.length ? `${d.length} m` : null]]) if (typeof v === "string" && v) facts.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
   }).catch(() => {});
   if (m.at && past == null) neighbours(m, more);
 }
@@ -487,15 +487,15 @@ async function start() {
   document.body.dataset.ready = "yes";
   map.on("click", (e) => {
     if (!view.theme) return;
-    const r = 14, [hit] = map.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], { layers: ["marks"] })
+    const r = 14, [hit] = map.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], { layers: ["marks", "moving"] })
       .sort((a, b) => { const away = (f) => { const p = map.project(f.geometry.coordinates); return Math.hypot(p.x - e.point.x, p.y - e.point.y); }; return away(a) - away(b); });
     const mark = hit && view.docs[view.stage]?.marks.find((m) => m.id === hit.properties.id);
     mark ? choose(mark) : pick(null);
   });
   let waiting = 0;
   map.on("zoom", () => { if (map.running?.length) waiting ||= requestAnimationFrame(() => { waiting = 0; setTrains(map); }); });
-  map.on("mousemove", "marks", () => { map.getCanvas().style.cursor = view.theme ? "pointer" : ""; });
-  map.on("mouseleave", "marks", () => { map.getCanvas().style.cursor = ""; });
+  map.on("mousemove", ["marks", "moving"], () => { map.getCanvas().style.cursor = view.theme ? "pointer" : ""; });
+  map.on("mouseleave", ["marks", "moving"], () => { map.getCanvas().style.cursor = ""; });
   addEventListener("keydown", (e) => { if (e.key === "Escape") pick(null); });
   setInterval(() => { // trains glide between two readings
     const stage = view.theme?.stages[view.stage];

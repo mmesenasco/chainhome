@@ -62,7 +62,7 @@ def test_every_stage_names_real_sources_and_is_used():
     script = (STATIC / "explore.js").read_text("utf-8")
     known = {c.name for c in ALL}
     stages = re.findall(r"needs: \[([^]]*)\], sources: \[([^]]*)\]", text)
-    assert len(stages) == 33  # one of them makes the three of the news
+    assert len(stages) == 32  # one of them makes the three of the news
     urls = script[script.index("URLS = {"):script.index("const FIXED")]
     for needs, sources in stages:
         assert set(re.findall(r'"(\w+)"', sources)) <= known, sources
@@ -141,6 +141,13 @@ def test_the_guided_view_in_words(tmp_path):
       const city = { geometry: { type: "Point", coordinates: [8.87, 44.9] },
         properties: { name: "Tortona", temp: 2.6, code: 45, wind: 7, ts: t } };
       const [sky] = THEMES[2].stages[1].build({ cities: { features: [city] } }, home).items;
+      const liner = (entity, more) => ({ geometry: { type: "Point", coordinates: home },
+        properties: { entity, ts: t, alt: 15322, ...more } });
+      const flights = THEMES[3].stages[0].build({ airliners: { features: [
+        liner("a", { flight: "KLM56N", from: "Genoa", to: "Amsterdam" }),
+        liner("b", { flight: "VLG8TK" }), liner("c", { flight: "SCR137" })] },
+        military: { features: [liner("d", { flight: "CTM2026", role: "transport",
+          source: "adsb_military" })] } }, home).items.map((i) => [i.title, i.detail]);
       const strike = (start, end, more) => ({ start: Date.parse(start) / 1000,
         end: Date.parse(end) / 1000, exact: true, how: "", sector: "Air", ...more });
       const strikes = [strike("2027-01-16T13:00+01:00", "2027-01-16T17:00+01:00"),
@@ -152,7 +159,7 @@ def test_the_guided_view_in_words(tmp_path):
       console.log(JSON.stringify({
         strikes: strikeDays(strikes).map((g) => [g.length, g[0].sector, strikeHours(g[0])]),
         who: ["Personale ENAV ACC padova", "Personale AMT di genova"].map(strikeWho),
-        sky, now: ids({ events }),
+        sky, flights, now: ids({ events }),
         then: then.events.features.map((f) => f.properties.uid),
         ship: then.ships.features[0].geometry.coordinates,
         road: plainRoad("code causa incidente dalle 18:54 del 28 dicembre 2026 tra Svincolo Busalla"
@@ -168,7 +175,11 @@ def test_the_guided_view_in_words(tmp_path):
     out = json.loads(done.stdout)
     assert out["now"] == ["road-new"]  # nobody says when an accident without an end is over
     assert out["sky"]["title"] == "3°, nebbia"
-    assert out["sky"]["detail"].startswith("Tortona, vento 7 km/h, calcolato")
+    assert out["sky"]["detail"].startswith("Tortona, vento 7 km/h, valore stimato")
+    high = "a 4.670 m, a 0 km da casa"  # who flies comes first, whatever is known of the flight
+    assert out["flights"] == [
+        ["Trasporto militare", f"Volo CTM2026, {high}"], ["KLM", f"Genova → Amsterdam, {high}"],
+        ["Vueling", f"Volo VLG8TK, {high}"], ["Altra compagnia", f"Volo SCR137, {high}"]]
     assert out["then"] == ["old"]
     assert out["strikes"] == [
         [1, "Railways", "dalle 21 alle 21 del giorno dopo"],
