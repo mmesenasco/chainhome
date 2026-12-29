@@ -82,6 +82,7 @@ NAMES: dict[str, tuple[str, str, str]] = {
     "my_webcams": ("home", "Le tue webcam", "Your webcams"),
     "meshmonitor": ("home", "Rete Meshtastic", "Meshtastic network"),
     "forecasts": ("home", "Previsioni con pagella", "Forecasts with a score"),
+    "alerts": ("home", "Avvisi sul telefono", "Alerts on the phone"),
     "situations": ("home", "Motore delle situazioni", "Engine of the situations"),
 }
 # What a free key opens, and where to ask for it.
@@ -97,6 +98,7 @@ KEYS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
     ("cloudflare_token", "CHAINHOME_CLOUDFLARE_TOKEN", "https://dash.cloudflare.com/profile/api-tokens",
      ("cf_radar",)),
     ("meshmonitor_token", "CHAINHOME_MESHMONITOR_TOKEN", "", ("meshmonitor",)),
+    ("alert_webhook", "CHAINHOME_ALERT_WEBHOOK", "", ("alerts",)),
 )
 
 

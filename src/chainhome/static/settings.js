@@ -7,11 +7,11 @@ const SVG = "http://www.w3.org/2000/svg";
 const icon = (d, size = 20) => { const svg = document.createElementNS(SVG, "svg"), path = document.createElementNS(SVG, "path"); for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: size, height: size, "aria-hidden": "true" })) svg.setAttribute(k, v); path.setAttribute("d", d); svg.append(path); return svg; };
 const el = (tag, props = {}, ...inside) => { const e = Object.assign(document.createElement(tag), props); e.append(...inside); return e; };
 const $ = (id) => document.getElementById(id), CLOSE = "M6 6l12 12M18 6L6 18", HOUSE = "M3 11.500L12 4l9 7.500V21H3z";
-let now, draft, map, pin;
+let now, draft, map, pin, told = null;
 
 const trips = (list) => list.map((t) => `${t.name}|${t.lat}|${t.lon}`).join(",");
 const off = (doc) => doc.groups.flatMap((g) => g.sources).filter((s) => !s.on).map((s) => s.id).sort().join(",");
-const asText = (doc) => ({ LAT: doc.lat.toFixed(5), LON: doc.lon.toFixed(5), TRIPS: trips(doc.trips), STATIONS: doc.stations.join(","), DISABLED: off(doc) });
+const asText = (doc) => ({ LAT: doc.lat.toFixed(5), LON: doc.lon.toFixed(5), TRIPS: trips(doc.trips), STATIONS: doc.stations.join(","), DISABLED: off(doc), ALERTS: doc.alerts, ALERTS_NIGHT: String(doc.night) });
 function changes() {
   const before = asText(now), after = asText(draft), out = Object.fromEntries(Object.keys(after).filter((k) => after[k] !== before[k]).map((k) => [k, after[k]]));
   if (out.LAT || out.LON) { out.LAT = after.LAT; out.LON = after.LON; }
@@ -44,7 +44,7 @@ async function store(values) {
 async function read() {
   const response = await fetch("/api/settings", { cache: "no-store", signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error(response.status);
-  now = await response.json(); draft = structuredClone(now);
+  now = await response.json(); told = await fetch("/api/alerts", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null); draft = structuredClone(now);
 }
 
 // A place by name, with the results to choose from.
@@ -102,6 +102,27 @@ function platforms() {
     chips(draft.stations, (s) => s, (i) => { draft.stations.splice(i, 1); redraw(); }), now.editable && draft.stations.length < 16 ? form : "", back(["STATIONS"]));
   return fresh;
 }
+// Which situations ring, and what they would have told so far.
+function rings() {
+  let fresh; const redraw = () => { fresh.replaceWith(fresh = rings()); bar(); }, t = told, many = (n) => L(n === 1 ? "1 situazione" : `${n} situazioni`, n === 1 ? "1 situation" : `${n} situations`), at = (ts) => new Date(ts * 1000).toLocaleString(LOCALE, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const days = t?.rehearsal[String(draft.night)].days, rate = (id) => (t && id !== "off" ? L(`${many(t.rehearsal[String(draft.night)][id])} negli ultimi ${days === 1 ? "due giorni" : `${days} giorni`}`, `${many(t.rehearsal[String(draft.night)][id])} in the last ${days === 1 ? "two days" : `${days} days`}`) : "");
+  const names = { off: [L("Spenti", "Off"), L("Nessun avviso.", "No alert.")], few: [L("Pochi", "Few"), L("Solo quello che chiede di fare qualcosa a casa: prepararsi, o agire.", "Only what asks something of the house: to get ready, or to act.")], more: [L("Di più", "More"), L("Anche le situazioni serie nei dintorni, da tenere d’occhio.", "Serious situations nearby too, worth watching.")] };
+  const pick = el("div", { className: "rules", role: "radiogroup", ariaLabel: L("Quali avvisi", "Which alerts") }, ...Object.entries(names).map(([id, [name, what]]) => { const b = el("button", { type: "button", role: "radio", ariaChecked: String(draft.alerts === id), disabled: !now.editable }, el("b", { textContent: name }), el("span", { textContent: what }), el("small", { textContent: rate(id) })); b.onclick = () => { draft.alerts = id; redraw(); }; return b; }));
+  const night = el("input", { type: "checkbox", checked: draft.night, disabled: !now.editable }); night.onchange = () => { draft.night = night.checked; redraw(); };
+  const said = el("span", { className: "dim", role: "status" }), trial = el("button", { type: "button", textContent: L("Manda una prova", "Send a trial") });
+  trial.onclick = async () => {
+    trial.disabled = true; said.textContent = L("Mando…", "Sending…");
+    const r = await fetch("/api/alerts/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => null), why = r && !r.ok ? (await r.json().catch(() => ({}))).error : "";
+    said.textContent = r?.ok ? L("Partita. Se sul telefono non arriva, l’automazione di Home Assistant è spenta o l’indirizzo ha un altro codice: Home Assistant risponde di sì comunque.", "It has left. If the phone stays silent, the automation of Home Assistant is off or the address has another code: Home Assistant says yes anyway.") : `${L("Non è partita", "It has not left")}${why ? `: ${why}` : ""}`;
+    setTimeout(() => { trial.disabled = false; }, 10000);
+  };
+  fresh = el("section", {}, el("h2", { textContent: L("Avvisi sul telefono", "Alerts on the phone") }),
+    el("p", { textContent: L("Un messaggio quando una situazione comincia, uno se peggiora, uno quando finisce. Mai per quelle ancora da confermare.", "A message when a situation begins, one if it gets worse, one when it is over. Never for those still to be confirmed.") }), pick,
+    el("label", { className: "line" }, night, el("span", { textContent: L("Silenzio dalle 23 alle 7, tranne per ciò che è grave", "Silence from 23 to 7, except for what is serious") })),
+    t?.channel ? el("div", { className: "trial" }, trial, said) : el("p", { className: "note", textContent: L("Non è ancora collegato nessun telefono: gli avvisi vengono solo annotati qui sotto. Per riceverli metti in Portainer CHAINHOME_ALERT_WEBHOOK, l’indirizzo di un webhook di Home Assistant. Le istruzioni sono nel README, sotto “Alerts on the phone”.", "No phone is connected yet: alerts are only written down below. To get them put CHAINHOME_ALERT_WEBHOOK in Portainer, the address of a webhook of Home Assistant. The README tells how, under “Alerts on the phone”.") }),
+    ...(t ? [el("h3", { textContent: t.recent.length ? L(`Ultimi avvisi, ${t.count} in due settimane`, `Latest alerts, ${t.count} in two weeks`) : L("Ancora nessun avviso", "No alert yet") }), ...(t.recent.length ? [el("ul", { className: "told" }, ...t.recent.map((a) => el("li", {}, el("time", { textContent: at(a.ts) }), el("div", {}, el("b", { textContent: a.title }), el("span", { textContent: a.text })), el("small", { textContent: a.sent ? L("inviato", "sent") : L("solo annotato", "only noted") }))))] : [])] : []), back(["ALERTS", "ALERTS_NIGHT"]));
+  return fresh;
+}
 const STATE = { blind: [L("non risponde", "no answer"), "bad"], stale: [L("dati vecchi", "old data"), "old"], starting: [L("in avvio", "starting"), ""] };
 const springs = () => el("section", {}, el("h2", { textContent: L("Fonti", "Sources") }), el("p", {}, L("Spegni quelle che non ti servono. Lo stato di ognuna è nella pagina ", "Switch off those you do not need. The state of each is on the page "), el("a", { href: "/status", textContent: L("Fonti dei dati", "Data sources") }), "."),
   ...draft.groups.flatMap((g) => [el("h3", { textContent: g.name }), el("div", { className: "sources" }, ...g.sources.map((s) => {
@@ -121,6 +142,6 @@ function draw() {
   document.documentElement.lang = LOCALE.slice(0, 2); document.title = `${L("Impostazioni", "Settings")}, Chainhome`;
   $("bar").replaceChildren(el("a", { className: "brand", href: "/" }, icon("M2 12h20M4 12L7 3l3 9-3 9zM13.500 12l3-9 3 9-3 9z", 28), "Chainhome"), ...[["/", L("Pagina principale", "Home page")], ["/status", L("Fonti", "Sources")], ["/expert", L("Modalità esperto", "Expert view")]].map(([href, textContent]) => el("a", { className: "plain", href, textContent })));
   $("page").replaceChildren(el("h1", { textContent: L("Impostazioni", "Settings") }), ...(now.editable ? [] : [el("section", {}, el("p", { textContent: L("Le modifiche sono chiuse da CHAINHOME_SETTINGS=false.", "Changes are closed by CHAINHOME_SETTINGS=false.") }))]),
-    place(), journeys(), platforms(), springs(), keys(), looks(), el("p", { className: "dim", textContent: `Chainhome ${now.version}` }));
+    place(), journeys(), platforms(), rings(), springs(), keys(), looks(), el("p", { className: "dim", textContent: `Chainhome ${now.version}` }));
 }
 read().then(draw).then(() => { document.body.dataset.ready = "yes"; }).catch((error) => { console.error(error); $("page").replaceChildren(el("p", { role: "alert", textContent: L("Chainhome non risponde. Riprova tra poco.", "Chainhome does not answer. Try again shortly.") })); });

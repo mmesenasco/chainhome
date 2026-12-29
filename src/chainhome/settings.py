@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-EDITABLE = ("LAT", "LON", "TRIPS", "STATIONS", "DISABLED")
+EDITABLE = ("LAT", "LON", "TRIPS", "STATIONS", "DISABLED", "ALERTS", "ALERTS_NIGHT")
 LONGEST = 4000
 
 
