@@ -62,7 +62,7 @@ def test_every_stage_names_real_sources_and_is_used():
     script = (STATIC / "explore.js").read_text("utf-8")
     known = {c.name for c in ALL}
     stages = re.findall(r"needs: \[([^]]*)\], sources: \[([^]]*)\]", text)
-    assert len(stages) == 32  # one of them makes the three of the news
+    assert len(stages) == 36  # one of them makes the three of the news
     urls = script[script.index("URLS = {"):script.index("const FIXED")]
     for needs, sources in stages:
         assert set(re.findall(r'"(\w+)"', sources)) <= known, sources
@@ -140,7 +140,7 @@ def test_the_guided_view_in_words(tmp_path):
       const then = dayAt({ events }, { replay }, t - 6600, home);
       const city = { geometry: { type: "Point", coordinates: [8.87, 44.9] },
         properties: { name: "Tortona", temp: 2.6, code: 45, wind: 7, ts: t } };
-      const [sky] = THEMES[2].stages[1].build({ cities: { features: [city] } }, home).items;
+      const [sky] = THEMES[2].stages[0].build({ cities: { features: [city] } }, home).items;
       const liner = (entity, more) => ({ geometry: { type: "Point", coordinates: home },
         properties: { entity, ts: t, alt: 15322, ...more } });
       const flights = THEMES[3].stages[0].build({ airliners: { features: [

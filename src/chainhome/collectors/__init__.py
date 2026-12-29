@@ -1,13 +1,16 @@
 """All collectors, in the order they are shown."""
 
 from .adsb import AdsbArea, AdsbMilitary, Overhead
+from .alerts import Emergencies, MeteoAlarm
 from .arpa_radar import ArpaRadar
 from .cameras import Cameras, Webcams
 from .cloudflare import CloudflareRadar
 from .dpc import DpcBulletin
 from .easa import Easa
 from .europe import Emsc, Navarea, Sigmet, TravelAdvice
+from .exposed import FloodZones
 from .fires import Fires
+from .forecast import RainForecast
 from .gdelt import Gdelt
 from .grid import Grid
 from .infrastructure import Infrastructure
@@ -28,9 +31,12 @@ from .news import LocalNews
 from .noaa import NoaaScales
 from .omirl import Omirl
 from .openwaters import OpenWaters
+from .outages import PowerCuts
 from .rail import Rail, Strikes, Trains
+from .rainfall import ArpaRain
 from .rivers import ArpaRivers, EmiliaRivers, LombardyRivers
 from .satellite import Clouds, Lightning
+from .seismograph import Seismograph
 from .sirens import Sirens
 from .telecom import Telecom
 from .traffic import RoadFlow, Roads
@@ -45,6 +51,7 @@ ALL = [
     HomeLine, Atlas, Networks, Exchanges, Services, Blocked, Cyber,
     CloudflareRadar, Telecom,
     Emsc, Sigmet, Navarea, TravelAdvice,
+    PowerCuts, Seismograph, ArpaRain, RainForecast, FloodZones, MeteoAlarm, Emergencies,
     Lightning, Clouds, Fires, Sirens, Easa,
     Infrastructure, OpenWaters, MeshMonitor,
 ]

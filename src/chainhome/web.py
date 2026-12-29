@@ -261,6 +261,7 @@ async def api_stations(request: web.Request) -> web.Response:
         features.append(_feature(p, {
             "source": p["source"], "series": p["series"], "kind": kind, "name": p["name"],
             "river": extra.get("river") or "", "thresholds": limits,
+            "level": extra.get("level"), "span": extra.get("span"), "max_1h": extra.get("max_1h"),
             "over": exceeded(now["value"], limits), "ts": now["ts"], "value": now["value"],
             "change_1h": round(now["value"] - before[-1]["value"], 3) if before else None,
         }))
@@ -295,7 +296,7 @@ async def api_air(request: web.Request) -> web.Response:
 NOW = ("fires", "sirens", "easa_airspace", "road_flow", "cameras", "webcams", "trains",
        "local_news", "home_line", "atlas", "networks", "exchanges", "services", "blocked",
        "cf_radar", "sigmet", "navarea", "travel_advice", "telecom",
-       "overhead")
+       "overhead", "power_cuts", "rain_forecast", "meteoalarm", "emergencies")
 
 
 async def api_now(request: web.Request) -> web.Response:
@@ -431,6 +432,21 @@ async def api_trains(request: web.Request) -> web.Response:
         app[TRACKS][0] = await asyncio.to_thread(Tracks.bundled)
     doc = await asyncio.to_thread(journeys, trains, app[TRACKS][0], int(time.time()))
     return web.json_response(doc)
+
+
+async def api_flood(request: web.Request) -> web.Response:
+    """The zones that water can reach, and whether home is in one: 0 no, 1 rarely, 2, 3 often."""
+    state = json.loads(request.app[DB].get_state("flood") or "null")
+    if not state or not any(c.name == "flood_zones" for c in request.app[COLLECTORS]):
+        return web.json_response({"active": False})
+    return web.json_response({"active": True, **state, "url": f"/api/flood.png?{state['ts']}"})
+
+
+async def api_flood_picture(request: web.Request) -> web.StreamResponse:
+    path = request.app[CONFIG].data_dir / "flood.png"
+    if not path.is_file():
+        raise web.HTTPNotFound(text="no such picture")
+    return web.FileResponse(path, headers={"Content-Type": "image/png"})
 
 
 async def api_air_picture(request: web.Request) -> web.StreamResponse:
@@ -657,6 +673,7 @@ def build_app(
         web.get(r"/api/clouds/{ts:\d+}.png", api_clouds_frame),
         web.get(r"/api/cables/{id:[a-z0-9-]+}", api_cable),
         web.get("/api/cities", api_cities), web.get("/api/air", api_air),
+        web.get("/api/flood", api_flood), web.get("/api/flood.png", api_flood_picture),
         web.get("/api/air/{key}.png", api_air_picture), web.get("/api/radar", api_radar),
         web.get("/api/ships", api_ships), web.get(r"/api/ships/{mmsi:\d{9}}", api_ship),
         web.get("/api/aircraft/{hex:[0-9a-fA-F]{6}}", api_aircraft),

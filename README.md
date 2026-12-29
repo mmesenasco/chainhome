@@ -44,6 +44,13 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `navarea` | Warnings to ships in the Mediterranean and the Black Sea | 3 h | NAVAREA III, Spanish Navy; **not for navigation** |
 | `travel_advice` | Countries, or parts of them, that the British government advises against visiting | 6 h | FCDO, Open Government Licence; only changed pages are read again |
 | `telecom` | Data centres within 250 km, telecom masts and telephone exchanges within 40 km | 7 days | OpenStreetMap, ODbL, through Overpass |
+| `power_cuts` | Faults and planned works on the electricity network, added up by town, for most of Italy | 30 min | e-distribuzione; the service behind its public map, undocumented, may change. A fault that has just begun may be missing |
+| `seismograph` | Shaking of the ground at the nearest station, a minute after it happens | 5 min | INGV, CC BY 4.0; about 25 MB a day. One station cannot tell a quake from a blast or from works nearby |
+| `arpa_rain` | Rain fallen in 24 hours at 300 gauges, against the official thresholds | 30 min | Arpa Piemonte, CC BY 4.0; about an hour and a half late |
+| `rain_forecast` | Rain and gusts of the next 24 hours at home, and rain over the valleys upstream of Tortona | every 3 h | ICON-2I RUC of ItaliaMeteo, CC BY 4.0; only the rows around home are downloaded |
+| `flood_zones` | Zones that a flood can reach, within 50 km | 30 days | ISPRA IdroGEO, CC BY 4.0; whether home is in one is worked out here and sent to nobody |
+| `meteoalarm` | Countries of Europe with an orange or red weather warning | 2 h | MeteoAlarm, CC BY 4.0 |
+| `emergencies` | Orange and red disasters of the world, and maps asked of Copernicus | 1 h | GDACS; Copernicus Emergency Management Service |
 | `local_news` | Headlines of seven local papers, placed on the town they are about | 30 min | Headline, link and time only, kept for three days; what a paper says, not a checked fact |
 | `home_line` | Whether the Internet line of the house works, its answer time, and whether well-known sites answer | 1 min | Opens a connection to three public resolvers (Cloudflare, Google, Quad9) and, every 5 min, to nine sites; sends nothing |
 | `atlas` | RIPE Atlas probes within 300 km: on or off, by operator, and their ping to two root servers within 60 km | 10 min | Places rounded to about 1 km; a drop is at least 3 probes and 30% together |
@@ -284,6 +291,7 @@ All optional, as environment variables.
 | `CHAINHOME_MESHMONITOR_SOURCE` | `default` | MeshMonitor source id |
 | `CHAINHOME_WINDY_KEY` or `..._KEY_FILE` | | Free key for the Webcams API, from [api.windy.com](https://api.windy.com/keys) |
 | `CHAINHOME_FLYITALY_KEY` or `..._KEY_FILE` | | Free key for a second network of aircraft receivers, from [flyitalyadsb.com](https://flyitalyadsb.com/data/api/) |
+| `CHAINHOME_SEISMIC_STATION` | `IV.SARZ` (Sarezzano) | Station of the seismograph, as network and code of [INGV](https://terremoti.ingv.it/instruments), with a broadband sensor (HHZ) |
 | `CHAINHOME_STATIONS` | Eleven around Tortona, with Milan, Genoa and Piacenza | Italian stations whose departures are read, separated by commas, at most 16; empty in a `.env` file means the default |
 | `CHAINHOME_EXPOSE_PRIVATE` | `false` | Serve mesh positions through the API |
 | `CHAINHOME_GEOCODER` | `true` | Names of places and search, from OpenStreetMap Nominatim. `false` sends it nothing |
@@ -316,6 +324,7 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 | `/api/infrastructure` | Cables, pipelines, platforms, wind farms, military areas and nuclear plants, GeoJSON |
 | `/api/cables/ID` | Owners, length and landing points of a submarine cable |
 | `/api/cities` | Weather now in the cities around home, GeoJSON |
+| `/api/flood` | Map of the zones that a flood can reach, where to lay it, and the level at home |
 | `/api/air` | Pictures of air pollution, where to lay them and the values at home |
 | `/api/tracks?source=&since=` | Last position of each aircraft or node, GeoJSON |
 | `/api/samples?source=` | Series of a source; add `&series=` for its values |
