@@ -41,7 +41,7 @@ CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'"
 TILES = "https://tiles.openfreemap.org"
 MAP_CSP = (
     f"default-src 'none'; script-src 'self'; worker-src 'self' blob:; style-src 'self'; "
-    "font-src 'self'; "
+    "font-src 'self'; manifest-src 'self'; "
     f"img-src 'self' data: blob: https://t.plnspttrs.net "
     "https://weathercam.digitraffic.fi https://*.windy.com; "
     "frame-src https://webcams.windy.com; media-src https://video.autostrade.it; "

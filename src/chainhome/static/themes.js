@@ -1,4 +1,4 @@
-import { plainCamera, plainRoad } from "./plain.js";
+import { plainCamera, plainRoad, strikeDays, strikeHours, strikeWho } from "./plain.js";
 
 // What the thematic paths show, and in which words. No map and no page here:
 // every stage turns data into a list, marks for the map and one line of news.
@@ -142,7 +142,7 @@ const roadCameras = {
       more: all.length > 6 ? L("Tocca le altre sulla mappa.", "Tap the others on the map.") : "", empty: L("Nessuna telecamera entro 80 km.", "No camera within 80 km.") };
   },
 };
-const SECTOR = { Railways: L("Treni", "Railways"), Air: L("Aerei", "Air"), "Local transport": L("Bus, tram e metro", "Local transport"), Maritime: L("Traghetti", "Ferries"), Sea: L("Traghetti", "Ferries"), Roads: L("Strade", "Roads"), "Several sectors": L("Più settori", "Several sectors") };
+const SECTOR = { Railways: L("Treni", "Railways"), Air: L("Aerei", "Air"), "Local transport": L("Bus, tram e metro", "Local transport"), Maritime: L("Traghetti", "Ferries"), Sea: L("Traghetti", "Ferries"), Roads: L("Strade", "Roads"), "Several sectors": L("Più settori", "Several sectors"), "General strike": L("Sciopero generale", "General strike"), "Railway contractors": L("Servizi sui treni", "Railway contractors"), Taxi: "Taxi", Helicopters: L("Elicotteri", "Helicopters"), "Hire cars": L("Noleggio con conducente", "Hire cars") };
 const since = (ts) => { // Italian elides before 8 and 11
   const d = new Date(ts * 1000), text = d.toLocaleDateString(LOCALE, { day: "numeric", month: "long" });
   return L([8, 11].includes(d.getDate()) ? "dall’" : "dal ", "from ") + text;
@@ -151,10 +151,12 @@ const strikes = {
   id: "strikes", name: L("Scioperi", "Strikes"), italian: true, needs: ["events"], sources: ["strikes"], view: (d, home) => around(home, 48),
   build(d) {
     const t = now(), all = events(d.events, "strike").map((f) => f.properties).filter((p) => p.end > t && p.sector !== "Freight").sort((a, b) => a.start - b.start);
-    const items = all.slice(0, 6).map((p) => ({ tone: p.wide ? "mid" : "quiet", title: `${upper(day(p.start))}${p.where ? `, ${p.where}` : p.wide ? L(", tutta Italia", ", nationwide") : ""}`, detail: `${SECTOR[p.sector] || p.sector}. ${p.who}. ${p.how}` }));
+    const items = strikeDays(all).slice(0, 7).map((group) => { const [p] = group, place = p.where || L("tutta Italia", "all of Italy"), others = group.length - 1;
+      return { tone: p.wide && ["Railways", "General strike", "Several sectors"].includes(p.sector) ? "mid" : "quiet", title: `${upper(day(p.start))}: ${(SECTOR[p.sector] || p.sector).toLowerCase()}`, links: [], detail: ITALIAN ? `${upper(strikeHours(p))}, ${place}${others ? (others === 1 ? ", e un altro sciopero" : `, e altri ${others} scioperi`) : ""}` : `${p.how}, ${place}${others ? `, and ${others} more` : ""}`,
+        rows: group.slice(0, 6).map((x) => [upper(ITALIAN ? strikeWho(x.who) : x.who), ITALIAN ? strikeHours(x) : x.how]), note: L("Come lo scrive il ministero: ", "As the ministry writes it: ") + group.slice(0, 3).map((x) => `${x.who}, ${x.how}`).join("; ") + "." }; });
     const soon = all[0] && all[0].start - t < 2 * DAY;
     return { marks: [], items, brief: all.length ? since(all[0].start) : L("nessuno", "none"),
-      empty: L("Nessuno sciopero dei trasporti in calendario.", "No transport strike announced."),
+      empty: L("Nessuno sciopero dei trasporti in calendario.", "No transport strike announced."), more: all.some((p) => ["Railways", "Several sectors", "General strike"].includes(p.sector)) ? L("Quando scioperano i treni, nei giorni feriali alcuni regionali sono garantiti dalle 6 alle 9 e dalle 18 alle 21: l’elenco è sul sito di Trenitalia o Trenord.", "In a railway strike on a working day some regional trains are guaranteed from 6 to 9 and from 18 to 21.") : "",
       news: soon ? { rank: 3, tone: "mid", text: all[0].start < t ? L("Sciopero dei trasporti in corso", "Transport strike under way") : L("Sciopero dei trasporti in arrivo", "Transport strike coming") } : null };
   },
 };
