@@ -18,6 +18,7 @@ from .collectors import ALL
 from .collectors.tomtom import forget
 from .config import Config
 from .db import Database
+from .tak import Bridge
 from .web import RESTART, build_app
 
 log = logging.getLogger("chainhome")
@@ -93,6 +94,8 @@ async def serve(config: Config) -> bool:
                 for c in collectors
             ]
             tasks.append(asyncio.create_task(housekeeping(config, db), name="housekeeping"))
+            if config.tak:
+                tasks.append(asyncio.create_task(Bridge(db, config).run(), name="tak"))
             waiter = asyncio.create_task(stop.wait())
             again = asyncio.create_task(app[RESTART].wait())
             # A task that ends is a bug: exit so the container is restarted, never run half dead.
