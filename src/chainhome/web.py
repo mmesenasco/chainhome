@@ -18,7 +18,7 @@ from aiohttp import web
 
 from . import __version__, here, infrastructure, normal, radar, replay, ships
 from .collector import Collector, source_state
-from .collectors import arpa_radar, cameras, satellite, weather
+from .collectors import arpa_radar, cameras, forecast, satellite, weather
 from .config import Config
 from .db import Database
 from .running import journeys
@@ -297,7 +297,7 @@ NOW = ("fires", "sirens", "easa_airspace", "road_flow", "cameras", "webcams", "t
        "local_news", "home_line", "atlas", "networks", "exchanges", "services", "blocked",
        "cf_radar", "sigmet", "navarea", "travel_advice", "telecom",
        "overhead", "power_cuts", "rain_forecast", "meteoalarm", "emergencies",
-       "my_webcams")
+       "my_webcams", "wind")
 
 
 async def api_now(request: web.Request) -> web.Response:
@@ -433,6 +433,27 @@ async def api_trains(request: web.Request) -> web.Response:
         app[TRACKS][0] = await asyncio.to_thread(Tracks.bundled)
     doc = await asyncio.to_thread(journeys, trains, app[TRACKS][0], int(time.time()))
     return web.json_response(doc)
+
+
+async def api_wind(request: web.Request) -> web.Response:
+    """Which hours of wind there are, and how to read their files."""
+    grid = json.loads(request.app[DB].get_state("wind.grid") or "null")
+    if not grid or not any(c.name == "wind" for c in request.app[COLLECTORS]):
+        return web.json_response({"active": False})
+    run = request.app[DB].get_state("wind.run")
+    return web.json_response({"active": True, "run": run, **grid, "hours": [
+        {"ts": ts, "url": f"/api/wind/{ts}.bin?{run}"}
+        for ts in forecast.wind_hours(request.app[CONFIG].data_dir / "wind")]})
+
+
+async def api_wind_hour(request: web.Request) -> web.StreamResponse:
+    path = request.app[CONFIG].data_dir / "wind" / f"{request.match_info['ts']}.bin"
+    if not path.is_file():
+        raise web.HTTPNotFound(text="no wind for this hour")
+    response = web.FileResponse(path, headers={
+        "Content-Type": "application/octet-stream", "Cache-Control": "public, max-age=86400"})
+    response.enable_compression()
+    return response
 
 
 async def api_flood(request: web.Request) -> web.Response:
@@ -677,6 +698,7 @@ def build_app(
         web.get(r"/api/clouds/{ts:\d+}.png", api_clouds_frame),
         web.get(r"/api/cables/{id:[a-z0-9-]+}", api_cable),
         web.get("/api/cities", api_cities), web.get("/api/air", api_air),
+        web.get("/api/wind", api_wind), web.get(r"/api/wind/{ts:\d+}.bin", api_wind_hour),
         web.get("/api/flood", api_flood), web.get("/api/flood.png", api_flood_picture),
         web.get("/api/air/{key}.png", api_air_picture), web.get("/api/radar", api_radar),
         web.get("/api/ships", api_ships), web.get(r"/api/ships/{mmsi:\d{9}}", api_ship),

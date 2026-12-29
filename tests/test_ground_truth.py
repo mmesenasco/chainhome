@@ -14,7 +14,7 @@ from PIL import Image
 
 from chainhome.collectors.alerts import Emergencies, MeteoAlarm
 from chainhome.collectors.exposed import FloodZones
-from chainhome.collectors.forecast import RainForecast, header
+from chainhome.collectors.forecast import RainForecast, Wind, header
 from chainhome.collectors.outages import PowerCuts, clock
 from chainhome.collectors.rainfall import ArpaRain, over
 from chainhome.collectors.seismograph import Seismograph, records
@@ -148,6 +148,43 @@ def test_only_the_rows_around_home_are_downloaded(config, db):
     assert hours[3]["most"] == 1.0
     assert sum(asked) < 2 * len(blob) / 4
     assert asyncio.run(Fake(config, db, None).collect()).note.startswith("still")
+
+
+def test_wind_is_joined_and_told_for_home(config, db):
+    calm = np.zeros((61, 62))
+    east, north = calm + 10, calm + 0.0625  # the smallest step of the test files
+    blobs = {name: b"".join(grib(0, h, f) for h in range(13))
+             for name, f in (("U_10M", east), ("V_10M", north))}
+
+    class Fake(Wind):
+        async def get(self, url, headers=None, **_):
+            if url.endswith("RUC/"):
+                return 200, b'<a href="/nwp/ICON_2I_RUC/2026122900/">', {}
+            first, last = (int(x) for x in headers["Range"][6:].split("-"))
+            return 206, blobs[url.split("/")[-2]][first:last + 1], {}
+
+    old = config.data_dir / "wind"
+    old.mkdir()
+    (old / "1700000000.bin").write_bytes(b"x")
+    wind = Fake(config, db, None)
+    batch = asyncio.run(wind.collect())
+    [home] = batch.snapshot
+    assert len(home.data["hours"]) == 13 and home.data["hours"][0]["kmh"] == 36
+    assert home.data["hours"][0]["from"] == 270  # it blows eastward: a west wind
+    assert asyncio.run(wind.collect()).note.startswith("still")
+    app = build_app(config, db, [wind])
+
+    async def scenario():
+        async with TestClient(TestServer(app)) as client:
+            doc = await (await client.get("/api/wind")).json()
+            answer = await client.get(doc["hours"][0]["url"])
+            missing = await client.get("/api/wind/1700000000.bin")
+            return doc, await answer.read(), missing.status
+
+    doc, blob, missing = asyncio.run(scenario())
+    assert (doc["rows"], doc["cols"], doc["south"], doc["west"]) == (20, 20, 44.02, 8.025)
+    cells = np.frombuffer(blob, np.int8).reshape(2, 20, 20)
+    assert (cells[0] == 33).all() and (cells[1] == 0).all() and missing == 404
 
 
 def test_flood_zones_stay_a_secret_about_home(config, db):

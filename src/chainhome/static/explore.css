@@ -122,6 +122,14 @@ button.item:hover { background: var(--chip); }
 #player button { min-height: 46px; padding: 0 16px; border: 0; border-radius: 11px; background: #fff; color: #0e1726; font-weight: 700; font-size: 16px; }
 #player input { width: 180px; accent-color: #fff; }
 #player output { font-variant-numeric: tabular-nums; font-weight: 600; }
+.wind-sheet { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.wind-box { width: 300px; padding: 9px 12px 7px; border-radius: 12px; font-size: 13px; }
+.wind-head { display: flex; align-items: center; gap: 9px; min-height: 26px; }
+.wind-head b { font-weight: 600; } .wind-here { margin-left: auto; font-variant-numeric: tabular-nums; opacity: .85; }
+.wind-head button { flex: none; width: 28px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: #fff; color: #0e1726; font-size: 11px; }
+.wind-box input { display: block; width: 100%; margin: 6px 0 7px; accent-color: #fff; }
+.wind-scale { height: 7px; border-radius: 4px; margin-top: 6px; } .wind-marks { display: flex; justify-content: space-between; font-size: 11px; opacity: .8; }
+body > .wind-box { position: fixed; right: 24px; bottom: 34px; background: var(--panel); box-shadow: var(--shadow); border-radius: 16px; padding: 12px 16px 9px; }
 .broken { margin: auto; padding: 40px; font-size: 21px; }
 
 @media (max-width: 1560px) { .tabs a { padding: 0 10px; gap: 6px; font-size: 14.5px; } .tabs svg { width: 18px; } }
@@ -143,6 +151,7 @@ button.item:hover { background: var(--chip); }
   .credit { left: 12px; right: auto; bottom: calc(50vh + 4px); }
   #card { left: 0; right: 0; top: auto; bottom: 0; width: auto; height: 56vh; max-height: none; border-radius: 24px 24px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
   #player { right: 12px; left: 12px; bottom: calc(50vh + 26px); } #player input { flex: 1; width: auto; min-width: 0; }
+  body > .wind-box { right: 12px; left: 12px; width: auto; bottom: calc(50vh + 26px); } body.open > .wind-box { display: none; }
   body.open #player { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

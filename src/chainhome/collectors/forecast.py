@@ -7,10 +7,13 @@ kilobytes for each hour instead of thirty megabytes.
 
 from __future__ import annotations
 
+import json
+import math
 import re
 import struct
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -77,8 +80,9 @@ def header(blob: bytes) -> dict[str, Any]:
         at += size
 
 
-class RainForecast(Collector):
-    name = "rain_forecast"
+class _Icon(Collector):
+    """What the two readers of the model have in common."""
+
     interval = 1800
     max_data_age = 9 * 3600
     sample_days = 90
@@ -98,6 +102,22 @@ class RainForecast(Collector):
         if not runs:
             raise ValueError("no run of the model is listed")
         return max(runs).decode()
+
+    async def values(self, url: str, start: int, h: dict[str, Any], low: int, high: int
+                     ) -> np.ndarray:
+        """Some rows of a message whose header is known, from the south."""
+        cols = h["size"][0]
+        if h["bits"] == 0:
+            return np.full((high - low + 1, cols), h["low"])
+        if h["bits"] != 16:
+            raise ValueError("the values of the model are packed in another way")
+        raw = await self.part(url, start + h["values"] + low * cols * 2,
+                              (high - low + 1) * cols * 2)
+        return np.frombuffer(raw, ">u2").reshape(-1, cols) * h["scale"] + h["low"]
+
+
+class RainForecast(_Icon):
+    name = "rain_forecast"
 
     def boxes(self) -> dict[str, tuple[float, float, float, float]]:
         lat, lon = self.config.lat, self.config.lon
@@ -125,14 +145,7 @@ class RainForecast(Collector):
             low, high = min(c[0] for c in cell.values()), max(c[1] for c in cell.values())
             if low < 0 or high >= rows or any(c[2] < 0 or c[3] >= cols for c in cell.values()):
                 raise ValueError("home is outside the model: it covers Italy")
-            if h["bits"] == 0:
-                part = np.full((high - low + 1, cols), h["low"])
-            elif h["bits"] == 16:
-                raw = await self.part(url, start + h["values"] + low * cols * 2,
-                                      (high - low + 1) * cols * 2)
-                part = np.frombuffer(raw, ">u2").reshape(-1, cols) * h["scale"] + h["low"]
-            else:
-                raise ValueError("the values of the model are packed in another way")
+            part = await self.values(url, start, h, low, high)
             out[h["valid"]] = {name: part[c[0] - low:c[1] - low + 1, c[2]:c[3] + 1]
                                for name, c in cell.items()}
             start += h["length"]
@@ -175,3 +188,84 @@ class RainForecast(Collector):
         batch.note = (f"run of {run[8:]}:00 UTC, {sum(r['mm'] for r in home):.1f} mm at home in "
                       f"the next {len(home)} h, gusts up to {gusts} km/h")
         return batch
+
+
+WIND_HOURS = 12
+EVERY = 3  # cells joined into one, about six kilometres: enough for the eye, a ninth of the weight
+UNIT = 0.3  # metres a second for each step of a byte: up to 137 km/h
+KEEP = 26 * 3600
+
+
+class Wind(_Icon):
+    """Wind ten metres above the ground over the whole of Italy, hour by hour, for the map.
+
+    One small file for each hour: the eastward part of every cell, then the northward one, a
+    signed byte each, row by row from the south. The hours gone by stay for a day.
+    """
+
+    name = "wind"
+
+    async def collect(self) -> Batch:
+        run = await self.newest()
+        if run == self.db.get_state("wind.run"):
+            return Batch(note=f"still the run of {run[8:]}:00 UTC")
+        folder = self.config.data_dir / "wind"
+        folder.mkdir(parents=True, exist_ok=True)
+        rows, grid = [], {}
+        urls = [f"{ROOT}/{run}/{v}/ICON_2I_RUC_{run}_heightAboveGround-10.grib"
+                for v in ("U_10M", "V_10M")]
+        start = [0, 0]
+        for _ in range(WIND_HOURS + 1):
+            both = []
+            for i, url in enumerate(urls):
+                h = header(await self.part(url, start[i], HEAD))
+                both.append(await self.values(url, start[i], h, 0, h["size"][1] - 1))
+                start[i] += h["length"]
+            u, v = both
+            row, col = (round((x - o) / s) for x, o, s in zip(
+                (self.config.lat, self.config.lon), h["first"], h["step"], strict=True))
+            if not (0 <= row < h["size"][1] and 0 <= col < h["size"][0]):
+                raise ValueError("home is outside the model: it covers Italy")
+            here = float(u[row, col]), float(v[row, col])
+            rows.append({"ts": h["valid"], "kmh": round(math.hypot(*here) * 3.6, 1),
+                         "from": round(math.degrees(math.atan2(-here[0], -here[1])) % 360)})
+            small = [join(part) for part in both]
+            part = folder / f"{h['valid']}.part"
+            part.write_bytes(b"".join(
+                np.clip(np.rint(s / UNIT), -127, 127).astype(np.int8).tobytes() for s in small))
+            part.replace(folder / f"{h['valid']}.bin")
+            south, west = h["first"]
+            tall, broad = h["step"]
+            grid = {"rows": small[0].shape[0], "cols": small[0].shape[1], "unit": UNIT,
+                    # The middle of the first joined cell, and how far apart they are.
+                    "south": round(south + tall * (EVERY - 1) / 2, 4), "tall": tall * EVERY,
+                    "west": round(west + broad * (EVERY - 1) / 2, 4), "broad": broad * EVERY}
+        for old in folder.glob("*.bin"):
+            if int(old.stem) < time.time() - KEEP:
+                old.unlink()
+        batch = self.build(run, rows)
+        self.db.store(self.name, batch, private=self.private)
+        self.db.set_state("wind.grid", json.dumps(grid))
+        self.db.set_state("wind.run", run)
+        return batch
+
+    def build(self, run: str, rows: list[dict[str, Any]]) -> Batch:
+        began = int(datetime.strptime(run, "%Y%m%d%H").replace(tzinfo=UTC).timestamp())
+        batch = Batch(data_ts=began, snapshot=[Track("home", began, self.config.lat,
+                                                     self.config.lon, {"hours": rows})])
+        for r in rows:
+            batch.samples += [Sample("kmh/home", r["ts"], r["kmh"]),
+                              Sample("from/home", r["ts"], r["from"])]
+        most = max(rows, key=lambda r: r["kmh"])
+        batch.note = f"run of {run[8:]}:00 UTC, at home up to {most['kmh']:.0f} km/h"
+        return batch
+
+
+def join(cells: np.ndarray) -> np.ndarray:
+    """The mean of each square of cells."""
+    rows, cols = (n // EVERY for n in cells.shape)
+    return cells[:rows * EVERY, :cols * EVERY].reshape(rows, EVERY, cols, EVERY).mean((1, 3))
+
+
+def wind_hours(folder: Path) -> list[int]:
+    return sorted(int(p.stem) for p in folder.glob("*.bin") if p.stem.isdigit())
