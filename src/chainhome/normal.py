@@ -11,9 +11,11 @@ from __future__ import annotations
 import statistics
 import time
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from .db import Database
+from .records import holiday
 
 DAY = 86400
 DAYS = 56
@@ -58,7 +60,9 @@ MEASURES = (
 
 
 def _weekend(ts: float) -> bool:
-    return time.gmtime(ts).tm_wday >= 5
+    """Holidays count as weekends: the roads, the trains and the factories follow them."""
+    day = time.gmtime(ts)
+    return day.tm_wday >= 5 or holiday(date(day.tm_year, day.tm_mon, day.tm_mday))
 
 
 def judge(measure: Measure, rows: list[tuple[int, float]], now: int) -> dict[str, Any] | None:

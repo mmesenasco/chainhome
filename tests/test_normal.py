@@ -48,7 +48,7 @@ def test_working_days_are_compared_with_working_days():
         weekend = time.gmtime(WEDNESDAY - k * DAY).tm_wday >= 5
         rows.append((WEDNESDAY - k * DAY, 10 if weekend else 50))
     found = normal.judge(MILITARY, rows, WEDNESDAY)
-    assert (found["level"], found["usual"], found["days"]) == (0, 50, 20)
+    assert (found["level"], found["usual"], found["days"]) == (0, 50, 19)  # a holiday among them
     saturday = WEDNESDAY + 3 * DAY
     found = normal.judge(MILITARY, [(t + 3 * DAY, v) for t, v in rows], saturday)
     assert found["usual"] == 50  # moved by three days: its weekends are now the old working days

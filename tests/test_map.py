@@ -62,7 +62,7 @@ def test_every_stage_names_real_sources_and_is_used():
     script = (STATIC / "explore.js").read_text("utf-8")
     known = {c.name for c in ALL}
     stages = re.findall(r"needs: \[([^]]*)\], sources: \[([^]]*)\]", text)
-    assert len(stages) == 42  # one of them makes the three of the news
+    assert len(stages) == 43  # one of them makes the three of the news
     urls = script[script.index("URLS = {"):script.index("const FIXED")]
     for needs, sources in stages:
         assert set(re.findall(r'"(\w+)"', sources)) <= known, sources
@@ -191,7 +191,8 @@ def test_the_guided_view_in_words(tmp_path):
     assert out["now"] == ["road-new"]  # nobody says when an accident without an end is over
     assert out["sky"]["title"] == "3°, nebbia"
     assert out["sky"]["detail"].startswith("Tortona, vento 7 km/h, valore stimato")
-    high = "a 4.670 m, a 0 km da casa"  # who flies comes first, whatever is known of the flight
+    # who flies comes first, whatever is known of the flight
+    high = "a 4.670 m, a meno di 1 km da casa"
     assert out["flights"] == [
         ["Trasporto militare", f"Volo CTM2026, {high}"], ["KLM", f"Genova → Amsterdam, {high}"],
         ["Vueling", f"Volo VLG8TK, {high}"], ["Altra compagnia", f"Volo SCR137, {high}"]]
