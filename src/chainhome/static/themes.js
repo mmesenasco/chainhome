@@ -102,7 +102,7 @@ const roads = {
   },
 };
 const trains = {
-  id: "trains", name: L("Treni", "Trains"), italian: true, reach: 40, needs: ["running", "boards", "events"], sources: ["trains", "rail"], live: true, view: (d, home) => around(home, 48),
+  id: "trains", name: L("Treni", "Trains"), italian: true, reach: 40, needs: ["running", "boards", "events", "normal"], sources: ["trains", "rail"], live: true, usual: "late_trains", view: (d, home) => around(home, 48),
   build(d, home) {
     const t = now(), all = d.running?.trains || [], marks = [];
     for (const f of list(d.boards)) {
@@ -243,7 +243,7 @@ const overhead = {
   },
 };
 const forces = {
-  id: "military", name: L("Militari in volo", "Military flights"), replay: true, needs: ["military"], sources: ["adsb_military"], view: () => EUROPE,
+  id: "military", name: L("Militari in volo", "Military flights"), replay: true, usual: "military", needs: ["military", "normal"], sources: ["adsb_military"], view: () => EUROPE,
   build(d, home) {
     const all = near(freshest(d.military), home, 6000), marks = all.map(plane).map((m) => ({ ...m, size: 0.9 })), order = ["awacs", "recon", "tanker", "combat", "government"];
     const picks = all.filter((x) => order.includes(x.p.role)).sort((a, b) => order.indexOf(a.p.role) - order.indexOf(b.p.role)).slice(0, 6).map(plane);
@@ -298,7 +298,7 @@ const fires = {
 };
 const AIR = [L("buona", "good"), L("discreta", "fair"), L("moderata", "moderate"), L("scarsa", "poor"), L("molto scarsa", "very poor"), L("pessima", "extremely poor")];
 const air = {
-  id: "air", name: L("Aria", "Air"), needs: ["air"], sources: ["air"], view: (d, home) => around(home, 150),
+  id: "air", name: L("Aria", "Air"), usual: "dust", needs: ["air", "normal"], sources: ["air"], view: (d, home) => around(home, 150),
   build(d) {
     if (!d.air?.active) return { marks: [], items: [], brief: "", empty: L("Nessun dato sull’aria.", "No air data.") };
     const level = (s) => (s.home == null || centre ? -1 : s.limits.findLastIndex((v) => s.home >= v)), all = Object.values(d.air.substances).map((s) => ({ s, level: level(s) })).filter((x) => x.level >= 0).sort((a, b) => b.level - a.level);
@@ -316,7 +316,7 @@ const ship = (x) => ({ id: `ship-${x.p.entity}`, at: x.at, shape: x.p.still ? "d
   title: x.p.name || L("Nave senza nome", "Unnamed ship"), detail: x.p.why === "traffic" && x.p.still ? L("Ferma", "Stopped") : WHY[x.p.why]?.[0], rows: [[L("Vista", "Seen"), when(x.p.ts)]], ship: x.p.entity });
 const afloat = (d, home) => { const box = sea(d, home); return near(list(d.ships).filter((f) => now() - f.properties.ts < HOUR), home, 700).filter((x) => inside(box, x.at)); };
 const traffic = {
-  id: "ships", name: L("Tutte le navi", "All ships"), needs: ["ships"], sources: ["openwaters_ais"], view: sea,
+  id: "ships", name: L("Tutte le navi", "All ships"), usual: "ships", needs: ["ships", "normal"], sources: ["openwaters_ais"], view: sea,
   build(d, home) {
     const all = afloat(d, home), going = all.filter((x) => !x.p.still);
     return { marks: all.map(ship), items: [], brief: L(`${number(all.length)} in vista`, `${number(all.length)} in view`), empty: all.length ? L(`${count(going.length, "nave", "navi")} in navigazione, ${number(all.length - going.length)} ferme. Tocca una nave per sapere chi è e dove va.`, `${count(going.length, "ship", "ships")} under way, ${number(all.length - going.length)} stopped. Tap a ship to see where it is going.`) : L("Nessuna nave con posizione recente.", "No ship with a recent position."),
@@ -357,7 +357,7 @@ const harbour = {
 };
 
 const sirens = {
-  id: "sirens", name: L("Allarmi aerei", "Air alerts"), replay: true, needs: ["sirens", "ukraine"], sources: ["sirens"], view: () => [[21, 44], [41, 53]],
+  id: "sirens", name: L("Allarmi aerei", "Air alerts"), replay: true, usual: "sirens", needs: ["sirens", "ukraine", "normal"], sources: ["sirens"], view: () => [[21, 44], [41, 53]],
   build(d) {
     const on = list(d.sirens).map((f) => ({ f, p: f.properties })).filter((x) => now() - x.p.ts < 1800), fresh = on.filter((x) => !x.p.always).sort((a, b) => b.p.since - a.p.since), codes = new Map(on.map((x) => [x.p.entity, x.p]));
     return { marks: on.map((x) => ({ id: `siren-${x.p.entity}`, at: spot(x.f), shape: "dot", tone: x.p.always ? "quiet" : "bad", size: 0.6, label: region(x.p.name), title: region(x.p.name), detail: x.p.always ? L("Allarme permanente, vicino al fronte", "Permanent alert, near the front") : x.p.whole ? L("Allarme aereo in tutta la regione", "Air alert in the whole region") : L("Allarme aereo in parte della regione", "Air alert in part of the region"), rows: x.p.since ? [[L("Iniziato", "Started"), when(x.p.since)]] : [] })),
@@ -383,7 +383,7 @@ const minutes = (n) => (n < 90 ? count(Math.round(n), L("minuto", "minute"), L("
 const LOW = [L("nella norma", "as usual"), L("sotto il solito", "below the usual"), L("molto sotto il solito", "far below the usual")];
 const wide = (d, home) => { const all = probes(d, home, 60), off = all.filter(gone); return off.length >= 3 && off.length >= 0.3 * all.length; };
 const line = {
-  id: "line", name: L("La nostra linea", "Our line"), needs: ["line", "atlas", "networks"], sources: ["home_line"], reach: 5, view: (d, home) => around(home, 45),
+  id: "line", name: L("La nostra linea", "Our line"), usual: "answer", needs: ["line", "atlas", "networks", "normal"], sources: ["home_line"], reach: 5, view: (d, home) => around(home, 45),
   build(d, home) {
     const p = one(d.line);
     if (!p || now() - p.ts > 600) return { marks: [], items: [], brief: L("senza misure", "no readings"), empty: L("La misura della linea è ferma.", "The line is not being measured.") };
@@ -497,6 +497,30 @@ const travel = {
     return { marks, shade: list(d.countries).filter((f) => tones.has(f.properties.code) && f.properties.name !== "Vatican").map((f) => ({ ...f, properties: { tone: tones.get(f.properties.code) } })), items: marks.slice(0, 8), brief: L(`${all.filter((x) => x.p.level > 2).length} Paesi`, `${all.filter((x) => x.p.level > 2).length} countries`), empty: L("Nessun Paese sconsigliato.", "No country with a warning."), more: L("È il parere del governo britannico, pensato per i suoi cittadini. Per gli italiani vale viaggiaresicuri.it.", "This is the view of the British government for its citizens.") };
   },
 };
+// What the server compares with the same hour of the days before: name, unit, more, less.
+const MEASURED = {
+  airliners: [L("Aerei di linea sopra il Nord Italia", "Airliners around here")], late_trains: [L("Treni in ritardo in zona", "Late trains nearby")], queues: [L("Code sulle strade", "Traffic jams")], dust: [L("Polveri sottili", "Fine dust"), " µg/m³"],
+  answer: [L("Risposta della linea di casa", "Answer time of our line"), " ms"], probes: [L("Sonde Internet collegate in zona", "Internet probes connected nearby")], traffic: [L("Traffico Internet a Milano", "Internet traffic in Milan"), " Gb/s"], ships: [L("Navi nel Mar Ligure", "Ships in the Ligurian Sea")],
+  military: [L("Aerei militari sull’Europa", "Military aircraft over Europe")], tankers: [L("Aerei cisterna", "Tanker aircraft")], recon: [L("Ricognitori", "Reconnaissance aircraft")], awacs: [L("Aerei radar", "Radar aircraft")],
+  sirens: [L("Regioni ucraine in allarme", "Ukrainian regions under alert")], war_news: [L("Notizie di scontri in Ucraina", "Reports of clashes in Ukraine")], baltic: [L("Navi militari nel Baltico", "Military ships in the Baltic")], heat: [L("Nuove fonti di calore", "New heat sources")],
+};
+const against = (m) => { const unit = MEASURED[m.key][1] || ""; return L(`ultime ${m.hours} ore ${number(m.value)}${unit}, di solito ${number(m.usual)}`, `last ${m.hours} hours ${number(m.value)}${unit}, usually ${number(m.usual)}`); };
+// One sentence for the step that shows the same thing. Nothing while still learning.
+export const compared = (doc, key, home) => {
+  const m = moment == null && (doc?.measures || []).find((x) => x.key === key && x.level != null && (home || !x.near));
+  return m ? `${[L("Meno del solito", "Less than usual"), L("Nella norma", "As usual"), L("Più del solito", "More than usual")][m.level + 1]}: ${against(m)}.` : "";
+};
+const normal = {
+  id: "usual", name: L("È normale?", "Is it normal?"), needs: ["normal"], sources: ["adsb_military", "sirens", "gdelt", "openwaters_ais", "roads", "air"], view: () => EUROPE,
+  build(d) {
+    const all = (d.normal?.measures || []).filter((m) => MEASURED[m.key] && (!centre || !m.near)), known = all.filter((m) => m.level != null), odd = known.filter((m) => m.level), learning = all.filter((m) => m.level == null);
+    const items = [...odd, ...known.filter((m) => !m.level)].map((m) => ({ tone: m.level ? "mid" : "ok", title: `${MEASURED[m.key][0]}${m.level ? (m.level > 0 ? L(": più del solito", ": more than usual") : L(": meno del solito", ": less than usual")) : ""}`, detail: upper(against(m)) }));
+    items.push(...learning.slice(0, known.length ? 3 : 8).map((m) => ({ tone: "quiet", title: MEASURED[m.key][0], detail: L(`Sto imparando: ${m.days} giorni su ${m.needed}`, `Still learning: ${m.days} days of ${m.needed}`) })));
+    return { marks: [], items, brief: odd.length ? count(odd.length, L("fuori dal solito", "unusual"), L("fuori dal solito", "unusual")) : known.length ? L("sì", "yes") : L("sto imparando", "learning"), empty: L("Nessuna misura in questo momento.", "Nothing measured right now."),
+      more: L("Confronto con la stessa ora dei giorni passati, fino a otto settimane. Fuori dal solito non vuol dire pericoloso: può essere una festa o un’esercitazione.", "Compared with the same hour of the days before, up to eight weeks. Unusual does not mean dangerous: it may be a holiday or an exercise."),
+      news: odd.length ? { rank: 2, tone: "mid", text: `${MEASURED[odd[0].key][0]}: ${odd[0].level > 0 ? L("più del solito", "more than usual") : L("meno del solito", "less than usual")}` } : null };
+  },
+};
 const power = {
   id: "power", name: L("Rete elettrica", "Power grid"), needs: ["grid"], sources: ["grid"], view: () => EUROPE,
   build(d) {
@@ -545,5 +569,5 @@ export const THEMES = [
   { id: "land", name: L("La terra", "The land"), about: L("Quello che si muove, che brucia e che respiriamo.", "What moves, what burns and what we breathe."), color: "#FFA184", stages: [quakes, fires, air] },
   { id: "sea", name: L("Il mare", "The sea"), about: L("Il mare più vicino, sopra e sotto.", "The nearest sea, above and below."), color: "#66D6CD", stages: [traffic, watched, cables, notices, harbour] },
   { id: "internet", name: "Internet", about: L("Se qualcosa non va: è casa, la zona, l’operatore o il servizio?", "If something fails: is it home, the area, the operator or the service?"), color: "#A8D86E", stages: [line, aroundUs, plants, operators, services_, internet, safety] },
-  { id: "europe", name: L("Europa oggi", "Europe today"), about: L("I segnali che vengono da più lontano.", "The signals from further away."), color: "#F29CC4", stages: [sirens, airspace, travel, power] },
+  { id: "europe", name: L("Europa oggi", "Europe today"), about: L("I segnali che vengono da più lontano.", "The signals from further away."), color: "#F29CC4", stages: [sirens, airspace, travel, power, normal] },
 ].map((t) => ({ ...t, icon: ICONS[t.id] }));
