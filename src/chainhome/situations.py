@@ -629,6 +629,12 @@ def grid(v: View) -> list[Case]:
                     {"hz": e["data"].get("worst")}) for e in odd[-1:]]
     proofs += [Proof("entsoe", "missing", STATES, e["ts"], {"title": e["title"]})
                for e in missing[-1:]]
+    since = min(e["ts"] for e in odd + missing)
+    down = [e for e in v.events("plant_down", 12 * HOUR) if e["ts"] >= since - 2 * HOUR]
+    if down:
+        proofs.append(Proof("plants", "stopped", STATES, max(e["ts"] for e in down), {
+            "many": len(down), "gone": sum(e["data"]["gone"] for e in down),
+            "name": down[-1]["data"].get("town") or down[-1]["data"].get("unit", "")}))
     out_now = v.series("power_cuts", "fault/italy", 2 * HOUR)
     usual = sorted(x for _, x in v.series("power_cuts", "fault/italy", 14 * DAY))
     if out_now and len(usual) > 100 and out_now[-1][1] > 3 * usual[len(usual) // 2]:

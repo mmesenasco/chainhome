@@ -39,6 +39,7 @@ from .omirl import Omirl
 from .openwaters import OpenWaters
 from .outages import PowerCuts
 from .piedmont import AirPiedmont
+from .plants import Plants
 from .pollen import Pollen
 from .rail import Rail, Strikes, Trains
 from .rainfall import ArpaRain
@@ -61,7 +62,7 @@ ALL = [
     HomeLine, Atlas, Networks, Exchanges, Services, Blocked, Cyber,
     CloudflareRadar, Telecom,
     Emsc, Sigmet, Navarea, TravelAdvice,
-    PowerCuts, Entsoe, PowerPrices, Fuel, Seismograph, ArpaRain, RainForecast, Wind,
+    PowerCuts, Entsoe, PowerPrices, Plants, Fuel, Seismograph, ArpaRain, RainForecast, Wind,
     ArpaArchive, AirPiedmont, Pollen, Charging,
     AirMeasured, WindMeasured, FloodZones, SlideZones, MeteoAlarm, Emergencies,
     Lightning, Clouds, Fires, Sirens, Easa,

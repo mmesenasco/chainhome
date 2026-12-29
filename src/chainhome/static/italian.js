@@ -147,6 +147,16 @@ Electricity in Italy => Elettricità in Italia
 ENTSO-E, with your own free token, one or two hours late: use, sources, price and exchanges with the neighbours. An arrow tells the country, not the path of the cables. => ENTSO-E, con il tuo token gratuito, una o due ore in ritardo: consumi, fonti, prezzo e scambi con i vicini. La freccia indica il Paese, non il percorso dei cavi.
 Queues and incidents, TomTom => Code e incidenti, TomTom
 With your own free key, while this layer is on: queues with the minutes they cost, accidents, closed roads. © TomTom. => Con la tua chiave gratuita, finché il livello è acceso: code con i minuti persi, incidenti, strade chiuse. © TomTom.
+Power plants that stand still => Centrali elettriche ferme
+ENTSO-E, every half hour: units stopped or reduced, as told by their owners. On the map only those whose town is known; the place is the town. => ENTSO-E, ogni mezz’ora: gruppi fermi o ridotti, come dichiarato dai proprietari. Sulla mappa solo quelli di cui si conosce il comune; la posizione è quella del comune.
+Stopped without warning => Fermata improvvisa
+Planned stop => Fermata programmata
+Missing => Manca
+Expected end => Fine prevista
+power plants => centrali
+power plant => centrale elettrica
+Told by the owner to ENTSO-E. The place is the town, not the plant. => Dichiarato dal proprietario a ENTSO-E. La posizione è quella del comune, non dell’impianto.
+Told by the owner to ENTSO-E. One plant that stops does not cause a power cut. => Dichiarato dal proprietario a ENTSO-E. Una sola centrale che si ferma non toglie la corrente.
 Charging points => Colonnine di ricarica
 Open Charge Map, an open list written by volunteers, within 40 km. Large: 50 kW or more. Prices are often missing or old, and it does not tell which are free. => Open Charge Map, un elenco aperto scritto da volontari, entro 40 km. Grandi: da 50 kW. I prezzi spesso mancano o sono vecchi, e non dice quali sono libere.
 Fuel prices => Prezzi dei carburanti
@@ -751,6 +761,7 @@ const days = (n) => `${n} ${n === "1" ? "giorno" : "giorni"}`;
 const POINT = { N: "N", NNE: "NNE", NE: "NE", ENE: "ENE", E: "E", ESE: "ESE", SE: "SE", SSE: "SSE", S: "S", SSW: "SSO", SW: "SO", WSW: "OSO", W: "O", WNW: "ONO", NW: "NO", NNW: "NNO" };
 // Sentences with something inside: how they begin in English, and what to write.
 const SENTENCES = [
+  [/^Power plant stopped: (.+), (\d+) MW less$/, "Centrale ferma: $1, $2 MW in meno"], [/^(\d+) MW of (\d+)$/, "$1 MW su $2"],
   [/^(\d+) min ago$/, "$1 min fa"], [/^(\d+) h ago$/, (m, n) => (n === "1" ? "un’ora fa" : `${n} ore fa`)], [/^(\d+) d ago$/, (m, n) => `${days(n)} fa`],
   [/^(data|checked|Asked) (.+)$/, (m, a, b) => `${{ data: "dati di", checked: "controllato", Asked: "Chiesto" }[a]} ${say(b)}`],
   [/^Nearest camera, less than 1 km$/, "Telecamera più vicina, meno di 1 km"], [/^Nearest camera, (\d+) km$/, "Telecamera più vicina, $1 km"],

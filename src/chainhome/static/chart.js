@@ -10,9 +10,10 @@ const steps = (low, high, n = 4) => { // round numbers for the axis
   for (let v = Math.ceil(low / step - 1e-9) * step; v <= high + step * 1e-6; v += step) out.push(v + 0 || 0);
   return { step, out };
 };
-const ticks = (from, to, months, locale) => { // hours of the day, or the first of some months
+const ticks = (from, to, months, locale) => { // hours of the day, some days, or the first of some months
   const out = [], d = new Date(from * 1000);
   if (months) { d.setDate(1); d.setHours(0, 0, 0, 0); for (d.setMonth(d.getMonth() + 1); d / 1000 < to; d.setMonth(d.getMonth() + 3)) out.push([d / 1000, d.toLocaleDateString(locale, { month: "short" })]); return out; }
+  if (to - from > 3 * 86400) { const every = Math.ceil((to - from) / 86400 / 5); d.setHours(24, 0, 0, 0); for (; d / 1000 <= to - every * 21600; d.setDate(d.getDate() + every)) out.push([d / 1000, d.toLocaleDateString(locale, { day: "numeric", month: "short" })]); return out; }
   for (d.setMinutes(0, 0, 0); d / 1000 <= to; d.setHours(d.getHours() + 1)) if (d.getHours() % 6 === 0 && d / 1000 >= from) out.push([d / 1000, String(d.getHours()).padStart(2, "0")]);
   return out;
 };
