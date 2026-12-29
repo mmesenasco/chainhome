@@ -1,12 +1,30 @@
-"""Runs the rules that join signals into situations. It asks nothing of anybody."""
+"""Runs the forecasts and the rules that join signals into situations. It asks nobody anything."""
 
 from __future__ import annotations
 
 import time
 
-from .. import normal, situations
+from .. import forecasts, normal, situations
 from ..collector import Collector
 from ..db import Batch
+
+
+class Forecasts(Collector):
+    name = "forecasts"
+    interval = 150
+    max_data_age = 3600
+    sample_days = 60
+    attribution = "Worked out by this installation from the radar, the model and the gauges"
+    local = True
+
+    async def collect(self) -> Batch:
+        said, broken = forecasts.run(self.db, self.config)
+        score = self.db.rows("SELECT outcome, count(*) AS n FROM forecasts WHERE outcome IN "
+                             "('hit', 'false', 'miss') GROUP BY outcome")
+        note = ", ".join([said or "nothing new", *(f"{r['n']} {r['outcome']}" for r in score)])
+        if broken:
+            note += "; PARTIAL " + "; ".join(broken)
+        return Batch(data_ts=int(time.time()), note=note)
 
 
 class Situations(Collector):

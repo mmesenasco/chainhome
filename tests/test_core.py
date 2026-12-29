@@ -145,7 +145,8 @@ LOCAL = {"arpa_rivers", "emilia_rivers", "lombardy_rivers", "arpa_radar", "omirl
          "seismograph", "arpa_rain", "rain_forecast", "wind", "air_measured", "wind_measured",
          "air_piedmont",
          "arpa_archive", "charging",
-         "slide_zones", "flood_zones", "thermometers"}
+         "slide_zones", "flood_zones", "thermometers",
+         "forecasts"}
 
 
 def names(db):

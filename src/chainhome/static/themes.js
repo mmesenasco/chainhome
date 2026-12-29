@@ -285,6 +285,44 @@ const warmthNearby = {
   },
 };
 const FROM = [L("nord", "north"), L("nord-est", "north-east"), L("est", "east"), L("sud-est", "south-east"), L("sud", "south"), L("sud-ovest", "south-west"), L("ovest", "west"), L("nord-ovest", "north-west")];
+// ---- what is expected, and how often it was right ----
+const sayRain = (one, storm) => { const m = Math.max(5, Math.round((one.due - now()) / 300) * 5); return one.due - now() < 180 ? (storm ? L("Temporale in arrivo adesso", "Storm arriving now") : L("Pioggia in arrivo adesso", "Rain arriving now")) : storm ? L(`Temporale tra circa ${m} minuti`, `Storm in about ${m} minutes`) : L(`Pioggia tra circa ${m} minuti`, `Rain in about ${m} minutes`); };
+function nextHour(d) { // rain and storms from the radar, in words
+  const f = moment != null || centre ? null : d.forecasts, items = [];
+  if (!f?.now) return items;
+  const { kinds, kmh, from: deg } = f.now, way = kmh ? L(`Si muove a ${kmh} km/h da ${FROM[Math.round(deg / 45) % 8]}`, `It moves at ${kmh} km/h from the ${FROM[Math.round(deg / 45) % 8]}`) : "", rain = kinds.rain_hour, sure = (v) => L(`probabilità ${number(v * 100)}%`, `${number(v * 100)}% likely`);
+  const open = (kind) => f.open.find((o) => o.kind === kind && o.until > now()), storm = open("storm_hour"), wet = open("rain_hour");
+  if (storm) items.push({ tone: "bad", rank: 5, title: sayRain(storm, true), detail: [upper(sure(storm.chance)), way.toLowerCase()].filter(Boolean).join(", ") });
+  if (rain.wet) { const end = rain.ahead.find(([, v]) => v < 0.35); items.push({ tone: "theme", rank: 2, title: L("Sta piovendo qui", "It is raining here"), detail: end ? L(`Dovrebbe smettere verso le ${clock(f.now.ts + end[0] * 60)}`, `It should stop around ${clock(f.now.ts + end[0] * 60)}`) : L("Continua almeno per un’ora", "It goes on for an hour at least") }); }
+  else if (wet) items.push({ tone: "mid", rank: 3, title: sayRain(wet), detail: [upper(sure(wet.chance)), way.toLowerCase()].filter(Boolean).join(", ") });
+  else items.push({ tone: "ok", rank: 0, title: L("Nessuna pioggia in arrivo nella prossima ora", "No rain on its way in the next hour"), detail: rain.chance == null || rain.chance <= 0.06 ? L(`Radar delle ${clock(f.now.ts)}`, `Radar at ${clock(f.now.ts)}`) : L(`Ma non è escluso: ${sure(rain.chance)}`, `But not ruled out: ${sure(rain.chance)}`) });
+  return items;
+}
+const FORETOLD = { rain_hour: L("Pioggia in un’ora", "Rain within the hour"), storm_hour: L("Temporale in un’ora", "Storm within the hour"), rain_day: L("Pioggia nel giorno", "Rain in the day"), wave: L("Piena sullo Scrivia", "Wave down the Scrivia") };
+const ENDED = { hit: [L("giusta", "right"), "#6FDCA4"], false: [L("falso allarme", "false alarm"), "#FFC55C"], miss: [L("sfuggita", "missed"), "#FF7A66"] };
+const expected = {
+  id: "expected", name: L("In arrivo", "On its way"), italian: true, reach: 20, needs: ["forecasts", "radar"], sources: ["forecasts"], view: (d, home) => around(home, 75),
+  build(d, home) {
+    const f = centre ? null : d.forecasts;
+    if (!f) return { marks: [], items: [], brief: "", empty: L("Le previsioni valgono solo per casa.", "Forecasts are for home only.") };
+    const hour = nextHour(d), items = [...hour], day = f.open.find((o) => o.kind === "rain_day"), waves = f.open.filter((o) => o.kind === "wave"), marks = [];
+    if (!hour.length) items.push({ tone: "quiet", title: L("La prossima ora non è nota", "The next hour is not known"), detail: L("Il radar non ha immagini recenti", "The radar has no recent picture") });
+    for (const w of waves) items.unshift({ tone: "bad", rank: 5, title: L(`Piena in viaggio verso ${w.data.below}`, `A wave on its way to ${w.data.below}`), detail: L(`Salita di ${number(w.data.rise, 1)} m a ${w.data.above}. Arrivo tra le ${hourOf(w.due)} e le ${hourOf(w.until)}`, `Up ${number(w.data.rise, 1)} m at ${w.data.above}. Due between ${hourOf(w.due)} and ${hourOf(w.until)}`) });
+    if (day) items.push({ tone: day.data.mm >= 1 ? "theme" : "ok", title: day.data.mm >= 1 ? L(`Pioggia nella giornata: circa ${number(day.data.mm, day.data.mm < 10 ? 1 : 0)} mm`, `Rain in the day: about ${number(day.data.mm, day.data.mm < 10 ? 1 : 0)} mm`) : L("Giornata senza pioggia", "A day without rain"), detail: L("Previsione delle 6:00, fino alle 6:00 del giorno dopo", "Said at 6:00, until 6:00 of the next day") });
+    const kinds = f.now?.kinds, ahead = kinds?.rain_hour.ahead || [], { kmh, from: deg } = f.now || {};
+    // Where the air over home comes from, an hour of it.
+    const a = (deg || 0) * Math.PI / 180, start = [home[0] + Math.sin(a) * kmh / 111 / Math.cos(home[1] * Math.PI / 180), home[1] + Math.cos(a) * kmh / 111];
+    if (kmh) marks.push({ id: "drift", at: start, shape: "arrow", turn: (deg + 180) % 360, tone: "theme", size: 1.1, label: `${kmh} km/h`, path: [start, home], title: L("Da qui arriva l’aria tra un’ora", "The air of an hour from now is here"), detail: L("Se qui piove, è probabile che piova anche a casa", "If it rains here, it will likely rain at home too") });
+    const score = Object.entries(FORETOLD).filter(([k]) => f.score[k]).map(([k, name]) => { const s = f.score[k], right = s.hit || 0, wrong = s.false || 0, lost = s.miss || 0; return [{ text: name, strong: true }, right, wrong, lost, right + wrong >= 10 ? L(`${number(right / (right + wrong) * 100)} su 100`, `${number(right / (right + wrong) * 100)} in 100`) : L("poche", "too few")]; });
+    const radar = reaches(d.radar, home) && d.radar.frames.length && now() - d.radar.frames.at(-1).ts < 2700 ? d.radar : null, top = items.find((x) => x.rank >= 3);
+    return { marks, items, picture: radar ? { frames: radar.frames.slice(-1), corners: radar.corners, opacity: 0.8 } : null, brief: top ? (waves.length ? L("piena in arrivo", "wave coming") : hour[0].title.toLowerCase().includes("tempor") || hour[0].title.startsWith("Storm") ? L("temporale", "storm") : L("pioggia", "rain")) : kinds?.rain_hour.wet ? L("piove", "raining") : hour.length ? L("niente pioggia", "no rain") : "",
+      charts: [ahead.length > 2 ? lineChart({ title: L("Probabilità di pioggia nella prossima ora", "Chance of rain in the next hour"), lines: [{ name: L("Pioggia", "Rain"), colour: BLUE, values: ahead.map(([m, v]) => [f.now.ts + m * 60, v * 100]) }], say: (v) => `${number(v)}%`, stamp: clock, locale: LOCALE }) : null,
+        score.length ? table({ title: L("La pagella", "The score"), heads: [L("Previsione", "Forecast"), L("Giuste", "Right"), L("False", "Wrong"), L("Sfuggite", "Missed"), L("Fiducia", "Trust")], rows: score }) : null,
+        table({ title: L("Le ultime", "The latest"), heads: [L("Quando", "When"), L("Che cosa", "What"), L("Esito", "Outcome")], rows: f.recent.slice(0, 8).map((o) => [upper(when(o.made)), FORETOLD[o.kind], { text: ENDED[o.outcome][0], colour: ENDED[o.outcome][1] }]) })],
+      more: L("La pioggia entro un’ora viene dal movimento delle ultime immagini radar: non vede i temporali che nascono sul posto. In prova su due giorni di radar tedesco ha avuto ragione 73 volte su 100 e ha visto 40 arrivi su 100. Qui sotto conta la pagella di casa, che si riempie da sola.", "Rain within the hour comes from the motion of the last radar pictures: it does not see storms born on the spot. Tried on two days of German radar it was right 73 times in 100, and saw 40 arrivals in 100. What counts is the score of home, which fills by itself.").replace(" Qui sotto conta", " Conta"),
+      news: top ? { rank: top.rank, tone: top.tone, text: top.title } : null };
+  },
+};
 const breeze = {
   id: "wind", name: L("Vento", "Wind"), italian: true, needs: ["breeze", "forecast", "windStations"], sources: ["wind"], view: (d, home) => around(home, 90),
   build(d, home) {
@@ -304,11 +342,12 @@ const breeze = {
   },
 };
 const coming = {
-  id: "coming", name: L("Pioggia in arrivo", "Rain to come"), italian: true, needs: ["forecast", "stations", "records"], sources: ["rain_forecast", "arpa_rain"], view: (d, home) => around(home, 48),
+  id: "coming", name: L("Pioggia in arrivo", "Rain to come"), italian: true, needs: ["forecast", "stations", "records", "forecasts"], sources: ["rain_forecast", "arpa_rain"], view: (d, home) => around(home, 48),
   build(d, home) {
     const places = list(d.forecast).map((f) => ({ p: f.properties, at: spot(f), hours: f.properties.hours.filter((h) => h.ts > now()) })), [here] = centre ? [] : places.filter((x) => x.p.entity === "home");
     const sum = (hours) => hours.reduce((s, h) => s + h.mm, 0), items = [], total = here ? sum(here.hours) : 0, wet = here ? here.hours.filter((h) => h.mm >= 0.2) : [], hardest = wet.reduce((m, h) => (h.most > (m?.most ?? 0) ? h : m), null), gust = here ? here.hours.reduce((m, h) => ((h.gust || 0) > (m?.gust ?? 0) ? h : m), null) : null;
     const heavy = total >= 30 || hardest?.most >= 15, windy = gust?.gust >= 60;
+    const soon = nextHour(d); items.push(...soon);
     if (here?.hours.length) items.push({ tone: heavy ? "bad" : total >= 10 ? "mid" : wet.length ? "theme" : "ok", title: wet.length ? L(`Pioggia dalle ${hourOf(wet[0].ts - HOUR)}`, `Rain from ${hourOf(wet[0].ts - HOUR)}`) : L("Niente pioggia prevista", "No rain expected"),
       detail: wet.length ? L(`Circa ${number(total, total < 10 ? 1 : 0)} mm nelle prossime ${here.hours.length} ore, il massimo verso le ${hourOf(hardest.ts)}`, `About ${number(total, total < 10 ? 1 : 0)} mm in the next ${here.hours.length} hours, most around ${hourOf(hardest.ts)}`) : L(`Nelle prossime ${here.hours.length} ore`, `In the next ${here.hours.length} hours`) });
     if (gust?.gust) items.push({ tone: windy ? "mid" : "ok", title: windy ? L("Vento forte previsto", "Strong wind expected") : L("Niente vento forte previsto", "No strong wind expected"), detail: L(`Raffiche fino a ${number(gust.gust)} km/h verso le ${hourOf(gust.ts)}`, `Gusts up to ${number(gust.gust)} km/h around ${hourOf(gust.ts)}`) });
@@ -320,7 +359,7 @@ const coming = {
     if (past?.usual != null) items.push({ tone: past.month > 2 * past.usual ? "mid" : "ok", title: L(`Questo mese ${number(past.month)} mm, di solito ${number(past.usual)}`, `${number(past.month)} mm this month, usually ${number(past.usual)}`), detail: L(`${past.name}, confronto con ${past.years} anni. ${past.dry >= 10 ? `Non piove da ${past.dry} giorni.` : `Record in un giorno: ${number(past.most.mm)} mm, ${longDay(past.most.day)}`}`, `${past.name}, against ${past.years} years. ${past.dry >= 10 ? `No rain for ${past.dry} days.` : `Most in a day: ${number(past.most.mm)} mm, ${longDay(past.most.day)}`}`) });
     marks.push(...gauges.map((x) => ({ id: `gauge-${x.p.series}`, at: x.at, shape: "dot", tone: x.p.level > 1 ? "bad" : x.p.level ? "mid" : x.p.value >= 0.5 ? "theme" : "quiet", size: 0.8, title: x.p.name, detail: L(`${number(x.p.value, 1)} mm caduti in 24 ore`, `${number(x.p.value, 1)} mm fell in 24 hours`), rows: [[L("Ora più intensa", "Wettest hour"), x.p.max_1h ? `${number(x.p.max_1h, 1)} mm` : null], [L("Misurato", "Measured"), when(x.p.ts)]].filter((r) => r[1]) })));
     return { marks, items, brief: here ? (wet.length ? L(`${number(total, total < 10 ? 1 : 0)} mm previsti`, `${number(total, total < 10 ? 1 : 0)} mm expected`) : L("niente pioggia", "no rain")) : "", empty: L("Nessuna previsione recente.", "No recent forecast."), more: L("Previsione del modello italiano ICON-2I, ricalcolata ogni tre ore. È una stima: un temporale può spostarsi di qualche chilometro.", "Forecast of the Italian model ICON-2I, made again every three hours. It is an estimate: a storm can move by some kilometres."),
-      news: heavy ? { rank: 4, tone: "bad", text: L("Pioggia intensa prevista", "Heavy rain expected") } : windy ? { rank: 3, tone: "mid", text: L("Vento forte previsto", "Strong wind expected") } : total >= 10 ? { rank: 2, tone: "mid", text: L(`Previsti ${number(total)} mm di pioggia`, `${number(total)} mm of rain expected`) } : null };
+      news: soon.some((x) => x.rank >= 3) ? { rank: soon[0].rank, tone: soon[0].tone, text: soon[0].title } : heavy ? { rank: 4, tone: "bad", text: L("Pioggia intensa prevista", "Heavy rain expected") } : windy ? { rank: 3, tone: "mid", text: L("Vento forte previsto", "Strong wind expected") } : total >= 10 ? { rank: 2, tone: "mid", text: L(`Previsti ${number(total)} mm di pioggia`, `${number(total)} mm of rain expected`) } : null };
   },
 };
 const COLOUR = [null, L("Allerta gialla", "Yellow alert"), L("Allerta arancione", "Orange alert"), L("Allerta rossa", "Red alert")];
@@ -882,7 +921,7 @@ const ICONS = {
   sea: "M12 3v5M7 8h10v5M4 13h16l-3 6H7zM2 21.500c2-1.500 4 1 6.500 0s4.500 1 7 0 4 1 6.500 0", europe: "M12 2.500a9.500 9.500 0 1 0 0 19 9.500 9.500 0 0 0 0-19zM2.500 12h19M12 2.500c3 3 3.500 6 3.500 9.500s-.5 6.500-3.500 9.500c-3-3-3.500-6-3.500-9.500S9 5.500 12 2.500z",
 };
 export const THEMES = [
-  { id: "now", short: L("Adesso", "Now"), name: L("Adesso", "Now"), about: L("Che cosa sta succedendo, unendo tutte le fonti.", "What is going on, from all the sources together."), color: "#F4F7FB", stages: [ours, beyond, ended] },
+  { id: "now", short: L("Adesso", "Now"), name: L("Adesso", "Now"), about: L("Che cosa sta succedendo, unendo tutte le fonti.", "What is going on, from all the sources together."), color: "#F4F7FB", stages: [ours, expected, beyond, ended] },
   { id: "news", short: L("Notizie", "News"), name: L("Notizie", "News"), about: L("Che cosa scrivono i giornali della zona, paese per paese.", "What the local papers write, town by town."), color: "#EDE3CB", stages: [facts, services, town] },
   { id: "travel", short: L("Viaggi", "Travel"), name: L("Viaggiare", "Travel"), about: L("Strade e treni in zona, prima di partire.", "Roads and trains nearby, before you leave."), color: "#FFB84D", stages: [roads, trips, trains, roadCameras, strikes] },
   { id: "water", short: L("Meteo", "Weather"), name: L("Meteo e fiumi", "Weather and rivers"), about: L("Che tempo fa, che tempo farà e dove va l’acqua.", "The weather now and to come, and where the water goes."), color: "#74C2F0", stages: [rain, ahead, coming, warmthNearby, breeze, rivers, warnings, waterCameras] },
