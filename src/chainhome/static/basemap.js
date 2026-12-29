@@ -4,8 +4,9 @@
 import { HEIGHTS, LIGHT } from "./relief.js";
 import { NIGHT } from "./symbols.js";
 const REGULAR = ["Noto Sans Regular"];
-const NAME = ["coalesce", ["get", "name:latin"], ["get", "name"]];
-const ENGLISH = ["coalesce", ["get", "name:en"], ["get", "name:latin"], ["get", "name"]];
+const LANG = `name:${(navigator.language || "en").slice(0, 2)}`;
+const NAME = ["coalesce", ["get", LANG], ["get", "name:latin"], ["get", "name"]];
+const ENGLISH = ["coalesce", ["get", LANG], ["get", "name:en"], ["get", "name:latin"], ["get", "name"]];
 const HALO = { "text-halo-width": 1.4 };
 
 const road = (id, classes, minzoom, color, width) => ({
