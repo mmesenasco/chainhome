@@ -30,6 +30,7 @@ from .internet import (
 )
 from .ioda import Ioda
 from .lists import AircraftList, ShipLists
+from .local_weather import Thermometers, Week
 from .measured import AirMeasured, WindMeasured
 from .meshmonitor import MeshMonitor
 from .news import LocalNews
@@ -55,7 +56,7 @@ ALL = [
     AircraftList, ShipLists,
     ArpaRadar, AdsbMilitary, AdsbArea, Overhead,
     Gdelt, Ioda, Grid, NoaaScales, Ingv, DpcBulletin, Omirl,
-    ArpaRivers, EmiliaRivers, LombardyRivers, Weather, Air,
+    ArpaRivers, EmiliaRivers, LombardyRivers, Weather, Week, Thermometers, Air,
     Roads, RoadFlow, TomTom, Rail, Trains, Strikes, Cameras, Webcams, MyWebcams, LocalNews,
     HomeLine, Atlas, Networks, Exchanges, Services, Blocked, Cyber,
     CloudflareRadar, Telecom,

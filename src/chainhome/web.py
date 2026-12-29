@@ -303,7 +303,8 @@ NOW = ("fires", "sirens", "easa_airspace", "road_flow", "cameras", "webcams", "t
        "local_news", "home_line", "atlas", "networks", "exchanges", "services", "blocked",
        "cf_radar", "sigmet", "navarea", "travel_advice", "telecom",
        "overhead", "power_cuts", "rain_forecast", "meteoalarm", "emergencies",
-       "my_webcams", "wind", "entsoe", "power_prices", "fuel", "air_measured",
+       "my_webcams", "week", "thermometers", "wind",
+       "entsoe", "power_prices", "fuel", "air_measured",
        "wind_measured", "air_piedmont", "pollen", "charging")
 
 

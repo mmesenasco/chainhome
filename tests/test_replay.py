@@ -94,7 +94,7 @@ def test_the_radar_is_a_page_of_its_own_made_of_real_steps():
     steps = {name: re.search(rf"^const {name} = (?:\w+\(|{{\n  id: )\"([\w-]+)\"", themes, re.M)[1]
              for group in re.findall(r"stages: \[([^]]*)\]", themes) for name in group.split(", ")}
     known = {f"{theme}/{steps[name]}" for theme, group in re.findall(
-        r'\{ id: "(\w+)", name: .*?stages: \[([^]]*)\]', themes) for name in group.split(", ")}
+        r'\{ id: "(\w+)", short: .*?stages: \[([^]]*)\]', themes) for name in group.split(", ")}
     scales = re.findall(r"^  (\w+): \[(\[.*)\],$", radar, re.M)
     assert [name for name, _ in scales] == ["europe", "north", "zone", "around", "home"]
     for _, parts in scales:

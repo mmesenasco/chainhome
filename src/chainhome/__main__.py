@@ -15,6 +15,7 @@ from aiohttp import web
 from . import __version__
 from .collector import Collector, run_forever
 from .collectors import ALL
+from .collectors.tomtom import forget
 from .config import Config
 from .db import Database
 from .web import build_app
@@ -68,6 +69,8 @@ async def serve(config: Config) -> None:
                      ", ".join(c.name for c in collectors))
             # Noted at once, so that a program that keeps crashing does this only the first time.
             updated = db.get_state("version") != __version__
+            if updated:
+                forget(db)
             db.set_state("version", __version__)
             tasks = [
                 asyncio.create_task(run_forever(c, updated=updated), name=c.name)

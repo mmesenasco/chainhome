@@ -6,7 +6,7 @@ import { dayAt } from "./past.js";
 import { FARTHEST, FIRST, NEAREST, RADAR, bandAt, compose, reachAt, reachWords, rings, within } from "./radar.js";
 import { TONES, picture, trainFeatures } from "./symbols.js";
 import { compass, windBox, windOn } from "./wind.js";
-import { L, LOCALE, THEMES, around, clock, compared, houseLevel, km, setCentre, setClock, when } from "./themes.js";
+import { L, LOCALE, THEMES, around, clock, compared, houseLevel, km, setCentre, setClock, skyline, when } from "./themes.js";
 
 const now = () => Date.now() / 1000;
 
@@ -32,7 +32,7 @@ const SPAN = 48 * 3600, URLS = {
   events: () => `/api/events?since=${Math.floor(now() - SPAN)}&limit=8000`, running: () => "/api/trains", boards: () => "/api/now/trains", cameras: () => "/api/now/cameras", webcams: () => "/api/now/webcams", mine: () => "/api/now/my_webcams",
   stations: () => "/api/stations", cities: () => "/api/cities", replay: () => "/api/replay?hours=24", radarDay: () => "/api/radar?hours=24", radar: () => "/api/radar?hours=3", clouds: () => "/api/clouds", lightning: () => "/api/lightning", planes: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_area`,
   military: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_military`, cells: () => `/api/cells?since=${Math.floor(now() - 86400)}`, fires: () => "/api/now/fires", air: () => "/api/air", ships: () => "/api/ships", nearShips: () => "/api/ships?near=450",
-  infrastructure: () => "/api/infrastructure", sirens: () => "/api/now/sirens", ukraine: () => "/static/ukraine.json", airspace: () => "/api/now/easa_airspace", grid: () => `/api/samples?source=grid&series=mean&since=${Math.floor(now() - 3600)}`, news: () => "/api/now/local_news", line: () => "/api/now/home_line", atlas: () => "/api/now/atlas", networks: () => "/api/now/networks", exchanges: () => "/api/now/exchanges", online: () => "/api/now/services", blocked: () => "/api/now/blocked", cloudflare: () => "/api/now/cf_radar", sigmet: () => "/api/now/sigmet", navarea: () => "/api/now/navarea", travel: () => "/api/now/travel_advice", jams: () => "/api/live/traffic", trips: () => "/api/live/trips", services7: () => "/api/history/services?days=7", line24: () => "/api/history/home_line?days=1", grid24: () => "/api/history/grid?days=1", prices: () => "/api/now/power_prices", normal: () => "/api/normal", situations: () => "/api/situations", airliners: () => "/api/now/overhead", cuts: () => "/api/now/power_cuts", italy: () => "/api/now/entsoe", records: () => "/api/records", airYesterday: () => "/api/now/air_piedmont", pollen: () => "/api/now/pollen", charging: () => "/api/now/charging", airStations: () => "/api/now/air_measured", windStations: () => "/api/now/wind_measured", slides: () => "/api/slides", power: () => "/api/energy", pumps: () => "/api/now/fuel", forecast: () => "/api/now/rain_forecast", breeze: () => "/api/now/wind", meteoalarm: () => "/api/now/meteoalarm", emergencies: () => "/api/now/emergencies", flood: () => "/api/flood", tremor: () => `/api/samples?source=seismograph&series=strength&since=${Math.floor(now() - 3600)}`, seveso: () => "/static/seveso.json", countries: () => "/static/countries.json", cyber: () => `/api/events?source=cyber&since=${Math.floor(now() - 14 * 86400)}`, status: () => "/api/status",
+  infrastructure: () => "/api/infrastructure", sirens: () => "/api/now/sirens", ukraine: () => "/static/ukraine.json", airspace: () => "/api/now/easa_airspace", grid: () => `/api/samples?source=grid&series=mean&since=${Math.floor(now() - 3600)}`, news: () => "/api/now/local_news", line: () => "/api/now/home_line", atlas: () => "/api/now/atlas", networks: () => "/api/now/networks", exchanges: () => "/api/now/exchanges", online: () => "/api/now/services", blocked: () => "/api/now/blocked", cloudflare: () => "/api/now/cf_radar", sigmet: () => "/api/now/sigmet", navarea: () => "/api/now/navarea", travel: () => "/api/now/travel_advice", week: () => "/api/now/week", thermometers: () => "/api/now/thermometers", jams: () => "/api/live/traffic", trips: () => "/api/live/trips", services7: () => "/api/history/services?days=7", line24: () => "/api/history/home_line?days=1", grid24: () => "/api/history/grid?days=1", prices: () => "/api/now/power_prices", normal: () => "/api/normal", situations: () => "/api/situations", airliners: () => "/api/now/overhead", cuts: () => "/api/now/power_cuts", italy: () => "/api/now/entsoe", records: () => "/api/records", airYesterday: () => "/api/now/air_piedmont", pollen: () => "/api/now/pollen", charging: () => "/api/now/charging", airStations: () => "/api/now/air_measured", windStations: () => "/api/now/wind_measured", slides: () => "/api/slides", power: () => "/api/energy", pumps: () => "/api/now/fuel", forecast: () => "/api/now/rain_forecast", breeze: () => "/api/now/wind", meteoalarm: () => "/api/now/meteoalarm", emergencies: () => "/api/now/emergencies", flood: () => "/api/flood", tremor: () => `/api/samples?source=seismograph&series=strength&since=${Math.floor(now() - 3600)}`, seveso: () => "/static/seveso.json", countries: () => "/static/countries.json", cyber: () => `/api/events?source=cyber&since=${Math.floor(now() - 14 * 86400)}`, status: () => "/api/status",
 };
 const FIXED = new Set(["infrastructure", "ukraine", "countries", "flood", "slides", "seveso"]), memory = new Map();
 let home, base, config, spot = null; // home: the centre of everything shown; spot: another place, if one was searched
@@ -78,6 +78,7 @@ let sources = new Map();
 function health(stage) {
   const known = stage.sources.map((s) => sources.get(s)).filter(Boolean);
   if (!sources.size || known.some((s) => s.state === "ok")) return null;
+  if (known.length && known.every((s) => s.state === "starting")) return L("Prima lettura in corso.", "First reading under way.");
   const last = Math.max(0, ...known.map((s) => s.data_ts || 0));
   return known.length ? (last ? L(`Ultimo aggiornamento: ${when(last)}.`, `No fresh data since ${when(last)}.`) : L("La fonte non risponde.", "The source does not answer.")) : L("Questa fonte non è attivata.", "This source is not active here.");
 }
@@ -92,6 +93,8 @@ function build(stage, data) {
   try {
     const doc = stage.build(data, home), said = stage.usual && !down && compared(data.normal, stage.usual, !spot);
     if (said) doc.more = [said, doc.more].filter(Boolean).join(" ");
+    // Something fresh from another source is worth showing without an alarm.
+    if (down && !stage.sources.some((s) => sources.has(s)) && doc.items.length) return doc;
     return down ? { ...doc, brief: L("non aggiornati", "not fresh"), news: null, empty: doc.items.length ? doc.empty : "", down } : doc;
   } catch (error) { console.error(stage.id, error); return { marks: [], items: [], brief: L("nessun dato", "no data"), empty: L("Dati non leggibili.", "This data cannot be read."), down }; }
 }
@@ -118,7 +121,9 @@ const point = (m, theme) => ({ type: "Feature", geometry: { type: "Point", coord
 const BLANK = { url: "/static/blank.png", coordinates: [[-0.01, 0.01], [0.01, 0.01], [0.01, -0.01], [-0.01, -0.01]] };
 // Drawn again at every zoom: their length on the map changes with it.
 const setTrains = (map) => map.getSource("trains").setData(fc((map.running || []).flatMap(({ train, ways }) => trainFeatures(train, ways, now(), map.getZoom()))));
+const HOME = () => ({ id: "home", at: home, shape: "house", tone: "ok", size: 1.05, label: spot?.name || L("Casa", "Home"), title: spot?.name || L("Casa", "Home"), detail: "" });
 function setMarks(map, doc, theme) {
+  if (view.theme && !doc.marks.some((m) => m.shape === "house")) doc.marks.push(HOME());
   const features = doc.marks.map((m) => point(m, theme));
   for (const id of new Set(features.map((f) => f.properties.icon))) drawIcon(map, id);
   map.getSource("marks").setData(fc(features));
@@ -199,7 +204,7 @@ function cover() {
   $("page").className = "cover";
   $("page").replaceChildren(
     el("header", {}, el("span", { className: "brand" }, icon(LOGO, 28), el("span", { textContent: "Chainhome" })), el("span", { className: "tools" }, finder(), lightButton(), el("a", { className: "plain scope", href: link(RADAR) }, icon(RADAR.icon, 20), "Radar"), el("a", { className: "plain", id: "sources", href: "/status", textContent: L("Fonti", "Sources") }), el("a", { className: "plain", href: "/expert", textContent: L("Modalità esperto", "Expert view") }))),
-    el("div", { className: "intro" }, el("h1", { textContent: spot ? L(`Che cosa succede intorno a ${spot.name}`, `What is happening around ${spot.name}`) : L("Che cosa succede intorno a noi", "What is happening around us") }), el("p", { id: "summary", textContent: greeting(), role: "status" }),
+    el("div", { className: "intro" }, el("h1", { textContent: spot ? L(`Che cosa succede intorno a ${spot.name}`, `What is happening around ${spot.name}`) : L("Che cosa succede intorno a noi", "What is happening around us") }), el("p", {}, el("span", { id: "summary", textContent: greeting(), role: "status" }), " ", el("span", { id: "weather" })),
       spot ? el("a", { className: "plain homeward", href: "#/", textContent: L("Torna a casa", "Back home") }) : ""),
     spot ? "" : el("a", { className: "house", id: "house", href: link(THEMES[0]), hidden: true }),
     el("nav", { className: "themes", ariaLabel: L("Percorsi", "Paths") }, ...cards), credit());
@@ -231,7 +236,9 @@ async function fillCover() {
   if (over()) return;
   const bad = [...sources.values()].filter((s) => s.state === "blind" || s.state === "stale").length, button = $("sources");
   if (button) { button.replaceChildren(L("Fonti", "Sources"), ...(bad ? [el("i", { textContent: bad, title: L("da guardare", "need a look") })] : [])); }
-  const told = engine && fillHouse(engine);
+  const told = engine && fillHouse(engine), week = !spot && (await load("week"))?.features[0]?.properties;
+  if (over()) return;
+  if ($("weather")) $("weather").textContent = week ? skyline(week) : "";
   if (spot || !cached.at || Date.now() - cached.at > COVER_EVERY) {
     const fresh = {};
     for (const theme of THEMES.filter((t) => t.id !== "now")) {
@@ -286,14 +293,14 @@ function path() {
   page.className = "path";
   page.style.setProperty("--tint", theme.color);
   const tabs = THEMES.map((t) => {
-    const tab = el("a", { href: link(t), ariaLabel: t.name }, icon(t.icon, 21), el("span", { textContent: t.name }));
+    const tab = el("a", { href: link(t), ariaLabel: t.name, title: t.name }, icon(t.icon, 20), el("span", { textContent: t.short }));
     tab.style.setProperty("--tint", t.color);
     if (t === theme) tab.setAttribute("aria-current", "page");
     return tab;
   });
-  page.replaceChildren(el("nav", { className: "tabs", ariaLabel: L("Percorsi", "Paths") }, el("a", { href: link(null), className: "home", ariaLabel: L("Tutti i percorsi", "All paths") }, icon(BACK, 21)), ...tabs), el("aside", {},
-    el("div", { className: "top" }, el("a", { className: "back", href: link(null) }, icon(BACK, 18), L("Tutti i percorsi", "All paths")), spot ? el("a", { className: "back", href: `#/${theme.id}/1`, title: L("Torna a casa", "Back home") }, spot.name, icon(CLOSE, 16)) : ""),
-    el("div", { className: "head" }, el("h1", { id: "headline", textContent: theme.name }), el("p", { textContent: theme.about })),
+  page.replaceChildren(el("nav", { className: "tabs", ariaLabel: L("Percorsi", "Paths") }, el("a", { href: link(null), className: "home", ariaLabel: L("Pagina principale", "Home page") }, icon(BACK, 21)), ...tabs), el("aside", {},
+    el("div", { className: "top" }, el("a", { className: "back", href: link(null) }, icon(BACK, 18), L("Pagina principale", "Home page")), spot ? el("a", { className: "back", href: `#/${theme.id}/1`, title: L("Torna a casa", "Back home") }, spot.name, icon(CLOSE, 16)) : ""),
+    el("div", { className: "head" }, el("h1", { textContent: theme.name }), el("p", { id: "headline", textContent: theme.about })),
     el("div", { className: "stages", id: "stages" }), el("button", { className: "next", id: "next" })),
   credit());
   page.querySelector('[aria-current]')?.scrollIntoView({ block: "nearest", inline: "center" });
@@ -302,7 +309,7 @@ function stages() {
   const { theme, stage, docs } = view, box = $("stages");
   if (!box) return;
   const news = headline(docs), focus = [...box.querySelectorAll("button")].indexOf(document.activeElement);
-  $("headline").textContent = docs.length ? news.head || news.text : theme.name;
+  if (docs.length) { $("headline").textContent = news.head || news.text; $("headline").dataset.tone = news.rank > 0 ? news.tone || "" : ""; }
   box.replaceChildren(...theme.stages.map((s, i) => {
     const doc = docs[i], on = i === stage;
     const button = el("button", { className: "step", ariaExpanded: String(on) }, el("i", { textContent: i + 1 }), el("b", { textContent: s.name }), el("span", { textContent: doc?.brief || "" }));
@@ -318,16 +325,26 @@ function stages() {
       }
       if (!doc.items.length && doc.empty) body.append(el("p", { textContent: doc.empty }));
       if (phone.matches) for (const chart of doc.charts || []) if (chart) body.append(chart);
+      if (phone.matches && doc.legend) body.append(key(doc, theme));
       if (doc.more) body.append(el("p", { textContent: doc.more }));
       part.append(body);
     }
     return part;
   }));
   sheet(docs[stage], theme.stages[stage]);
+  controls(docs[stage], theme);
   if (focus >= 0) box.querySelectorAll("button")[focus]?.focus({ preventScroll: true }); // a refresh must not lose the place
   const last = stage === theme.stages.length - 1, next = $("next");
-  next.replaceChildren(last ? L("Tutti i percorsi", "All paths") : `${L("Avanti:", "Next:")} ${theme.stages[stage + 1].name}`, icon(ARROW));
+  next.replaceChildren(last ? L("Pagina principale", "Home page") : `${L("Avanti:", "Next:")} ${theme.stages[stage + 1].name}`, icon(ARROW));
   next.onclick = () => (last ? go(null) : go(theme, stage + 1));
+}
+// What the colours mean, and the buttons for who has no wheel.
+const key = (doc, theme) => el("ul", { className: "key", ariaLabel: L("Legenda", "Legend") }, ...doc.legend.map(([tone, name]) => { const dot = el("i"); dot.style.background = colour(tone, theme); return el("li", {}, dot, name); }));
+function controls(doc, theme) {
+  const box = $("controls"), press = (d, name, act) => { const b = el("button", { ariaLabel: name, title: name }, icon(d, 20)); b.onclick = act; return b; };
+  box.hidden = !theme || phone.matches || Boolean(doc?.wide && !folded && doc.charts?.some(Boolean));
+  if (box.hidden) { box.replaceChildren(); return; }
+  box.replaceChildren(...(doc?.legend ? [key(doc, theme)] : []), el("div", {}, press("M12 5v14M5 12h14", L("Avvicina", "Zoom in"), () => map.zoomIn()), press("M5 12h14", L("Allontana", "Zoom out"), () => map.zoomOut()), press("M4 11l8-7 8 7M6 10v10h12V10", L("Torna all’inquadratura iniziale", "Back to the first view"), frame)));
 }
 // Charts and tables lie over the part of the map that is not needed: beside it, or on all of it.
 let folded = false;
@@ -343,7 +360,7 @@ function sheet(doc, stage) {
   box.scrollTop = kept;
 }
 const beside = () => { const doc = view.docs[view.stage]; return !phone.matches && !folded && !doc?.wide && doc?.charts?.some(Boolean); };
-const padding = () => (phone.matches ? { top: 90, bottom: Math.round(innerHeight * 0.5), left: 24, right: 24 } : { top: 100, bottom: 50, left: 470, right: beside() ? 480 : 60 });
+const padding = () => (phone.matches ? { top: 90, bottom: Math.round(innerHeight * 0.5), left: 24, right: 24 } : { top: 100, bottom: view.docs[view.stage]?.legend ? 125 : 85, left: 470, right: beside() ? 480 : 60 });
 function frame() {
   map.fitBounds(view.theme.stages[view.stage].view(view.data, home), { padding: padding(), pitch: 0, bearing: 0, duration: travelTime(1600), maxZoom: 12 });
 }
@@ -401,7 +418,6 @@ function scale() { // at every movement of the wheel
   view.stage = at; pick(null);
   drawBand();
 }
-const HOME = () => ({ id: "home", at: home, shape: "house", tone: "ok", size: 1.2, title: spot?.name || L("Casa", "Home"), detail: "" });
 async function drawBand() {
   const run = ++turn, at = view.stage, band = RADAR.stages[at];
   readout();
@@ -410,7 +426,6 @@ async function drawBand() {
   if (run !== turn || view.theme !== RADAR) return;
   Object.assign(view.data, data);
   view.docs[at] = build(band, view.data);
-  view.docs[at].marks.push(HOME());
   readout();
   paint(map, view.docs[at], RADAR);
   for (const other of RADAR.stages) gather(other.needs); // the next scale opens at once
@@ -595,7 +610,7 @@ async function route() {
   view = { theme, stage, docs: theme && !changed ? view.docs : [], data: theme && !changed ? view.data : {} };
   $("veil").hidden = $("scene").hidden = Boolean(theme); $("map").style.visibility = theme ? "" : "hidden";
   document.title = theme ? `${theme.name}, Chainhome` : "Chainhome";
-  if (!theme || theme === RADAR) sheet(null);
+  if (!theme || theme === RADAR) { sheet(null); controls(null, null); }
   if (!theme) {
     turn++; pick(null); leavePast(); player(null); blow(null); cover(); dress();
     if (map) hold(false);
@@ -659,7 +674,6 @@ async function start() {
     const stage = view.theme?.stages[view.stage];
     if (document.hidden || past != null || !stage?.live || !view.docs.length) return;
     const doc = build(stage, view.data);
-    if (view.theme === RADAR) doc.marks.push(HOME());
     view.docs[view.stage] = doc;
     setMarks(map, doc, view.theme);
     const same = chosen && doc.marks.find((m) => m.id === chosen.id);

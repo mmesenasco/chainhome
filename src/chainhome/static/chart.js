@@ -56,7 +56,7 @@ export function hourBars({ title, values, now, good, say, stamp, names, H = 126,
     const h = new Date(t * 1000).getHours();
     if (h % 6 === 0) root.append(words(x(i) + wide / 2, H - 4, h ? String(h).padStart(2, "0") : new Date(t * 1000).toLocaleDateString(locale, { weekday: "short" }), "middle"));
   });
-  return frame(title, H, [[names[0], BLUE], [names[1], GREEN]], root, (px) => { const i = Math.min(values.length - 1, Math.max(0, Math.floor((px - left) / wide))); return { x: x(i) + wide / 2, text: `${stamp(values[i][0])}: ${say(values[i][1])}` }; });
+  return frame(title, H, [[names[0], BLUE], [names[1], GREEN]].filter(([name]) => name), root, (px) => { const i = Math.min(values.length - 1, Math.max(0, Math.floor((px - left) / wide))); return { x: x(i) + wide / 2, text: `${stamp(values[i][0])}: ${say(values[i][1])}` }; });
 }
 // What electricity is made of: a bar for each source, renewables in green.
 export function sourceBars({ title, rows, say, names }) {
