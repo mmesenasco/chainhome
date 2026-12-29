@@ -78,11 +78,15 @@ class Stations:
 
     def near(self, text: str, last: tuple[float, float]) -> tuple[str, list[float]] | None:
         """A stop as boards shorten it, "MI ROGOREDO" or "CASTEL S.P.": each piece begins a word
-        of the full name, in order. Of several, the one closest to the stop before."""
+        of the full name, in order. Of several, the one closest to the stop before; the full
+        name wins, unless it is far and another is close: "VILLANOVA" after San Paolo Solbrito
+        is not the one of Bologna."""
         text = re.sub(r"c\.le\b", "centrale", text.lower().replace("'", " "))
         key = plain(text)
-        if key in self.at:
-            return self.at[key]
+        exact = self.at.get(key)
+        away = distance_km(*last, *exact[1]) if exact else 0
+        if exact and away <= 60:
+            return exact
         parts, best = key.split(), None
         for full, found in self.at.items():
             words = iter(full.split())
@@ -90,6 +94,8 @@ class Stations:
                 far = distance_km(*last, *found[1])
                 if far < 150 and (best is None or far < best[0]):
                     best = (far, found)
+        if exact and (best is None or best[0] > 25):
+            return exact
         return best[1] if best else None
 
     def place(self, notice: str) -> tuple[list[tuple[str, list[float]]], bool]:

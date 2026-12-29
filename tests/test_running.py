@@ -6,7 +6,7 @@ import pytest
 
 from chainhome.collectors.rail import ROME, station_table
 from chainhome.geo import distance_km
-from chainhome.running import clock, journeys, merge
+from chainhome.running import believable, clock, journeys, merge
 from chainhome.tracks import Tracks, length
 
 STATIONS = station_table()
@@ -78,3 +78,25 @@ def test_what_the_page_receives():
     [t] = doc["trains"]  # not the cancelled one, nor the one of two hours later
     assert t["hops"] == [[0, at("18:58"), at("19:13")]]
     assert doc["ways"][0][0] == pytest.approx([8.862, 44.9], abs=0.01)
+
+
+def test_a_stop_that_cannot_be_reached_is_left_out():
+    asti, pavia = STATIONS.find("Asti"), STATIONS.find("Villanova d’Ardenghi")
+    pessione, turin = STATIONS.find("Pessione"), STATIONS.find("Torino Lingotto")
+    stops = [[name, *place, NOW + minutes * 60] for (name, place), minutes in (
+        (asti, 0), (pavia, 20), (pessione, 26), (turin, 48))]
+    kept = believable(stops, "FM6")  # Pavia and back at 900 km/h
+    assert [s[0] for s in kept] == ["Asti", "Pessione", "Torino Lingotto"]
+    old = {"26620/28": {"n": "26620", "kind": "FM6", "to": "Torino", "stops": stops, "late": 0,
+                        "cancelled": None, "seen": NOW}}  # remembered by an earlier version
+    [t] = journeys(old, Tracks.bundled(), NOW)["trains"]
+    assert [s[0] for s in t["stops"]] == ["Asti", "Pessione", "Torino Lingotto"]
+    assert STATIONS.near("VILLANOVA", tuple(pessione[1]))[0] == "Villanova d’Asti"
+
+
+def test_no_train_is_faster_than_trains_are():
+    rome, milan = STATIONS.find("Roma Termini"), STATIONS.find("Milano Centrale")
+    ride = [[rome[0], *rome[1], NOW], [milan[0], *milan[1], NOW + 10800]]
+    assert len(believable(ride, "ALTA VELOCITA'")) == 2
+    ride[1][3] = NOW + 3600
+    assert len(believable(ride, "ALTA VELOCITA'")) == 1
