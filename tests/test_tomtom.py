@@ -7,9 +7,18 @@ from dataclasses import replace
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from chainhome import situations
-from chainhome.collector import RateLimited
-from chainhome.collectors.tomtom import MONTH, POINTS, TomTom, box, thin
+from chainhome.collectors.tomtom import (
+    DAY,
+    MONTH,
+    POINTS,
+    TomTom,
+    box,
+    readable,
+    spend,
+    thin,
+    used,
+)
+from chainhome.db import Batch, Sample, Track
 from chainhome.web import build_app
 
 KEY, NOW = "not-a-real-key", 1798560000
@@ -59,18 +68,15 @@ def test_the_area_is_within_the_limit():
     assert west < 8.87 < east and south < 44.9 < north
 
 
-def test_incidents(keyed, db):
+def test_incidents(keyed):
     lon, lat = keyed.lon, keyed.lat
     jam = incident(6, [[lon + i / 1000, lat + 0.05] for i in range(200)], delay=840)
     far = incident(1, [[lon + 0.55, lat]], uid="2")
-    batch = TomTom(keyed, db, None).build({"incidents": [jam, far]}, NOW)
-    first, second = batch.snapshot
-    assert first.data["what"] == "jam" and first.data["minutes"] == 14
-    assert first.data["length"] == 2.3 and len(first.data["path"]) <= POINTS + 1
-    assert first.data["closest"] < 6 < second.data["closest"] and "path" not in second.data
-    assert {s.series: s.value for s in batch.samples} == {
-        "count/jam": 1, "count/accident": 0, "minutes/jam": 14}
-    assert not batch.events  # they belong to TomTom: no archive
+    first, second = [f["properties"] for f in readable({"incidents": [jam, far]}, keyed, NOW)[
+        "features"]]
+    assert first["what"] == "jam" and first["minutes"] == 14
+    assert first["length"] == 2.3 and len(first["path"]) <= POINTS + 1
+    assert first["closest"] < 6 < second["closest"] and second["path"] is None
 
 
 def test_a_line_keeps_its_ends():
@@ -78,53 +84,78 @@ def test_a_line_keeps_its_ends():
     assert thin(line)[0] == [0, 0] and thin(line)[-1] == [1000, 1000]
 
 
-@pytest.mark.parametrize(("status", "said"), [(403, "refuses the key"), (500, "answers 500")])
-def test_the_key_never_shows_in_an_error(keyed, db, status, said):
-    with pytest.raises(RuntimeError, match=said) as caught:
-        asyncio.run(TomTom(keyed, db, Answer(status)).collect())
-    assert KEY not in str(caught.value)
+def asked(settings, db, answer, *paths):
+    async def scenario():
+        app = build_app(settings, db, [], answer)
+        async with TestClient(TestServer(app)) as client:
+            out = []
+            for p in paths:
+                response = await client.get(p)
+                out.append((response.status, await response.read(),
+                            response.headers.get("Cache-Control")))
+            return out
+    return asyncio.run(scenario())
+
+
+def test_nothing_is_kept_and_everyone_gets_an_answer_of_his_own(keyed, db):
+    lon, lat = keyed.lon, keyed.lat
+    body = json.dumps({"incidents": [incident(6, [[lon, lat], [lon, lat + 0.1]], 900)]}).encode()
+    answer = Answer(body=body, headers={"Cache-Control": "max-age=60"})
+    first, second = asked(keyed, db, answer, "/api/live/traffic", "/api/live/traffic")
+    assert first[0] == second[0] == 200 and len(answer.asked) == 2  # no copy for the second
+    assert first[2] == "max-age=60" and b"Casei Gerola" in first[1]
+    for table in ("snapshot", "samples", "events", "situations"):
+        assert not db.rows(f"SELECT * FROM {table}")  # noqa: S608
+    assert "Casei" not in "".join(r["value"] for r in db.rows("SELECT value FROM state"))
+
+
+def test_pictures_pass_through(config, keyed, db):
+    path = "/api/traffic/9/268/183.png"
+    answer = Answer(body=b"\x89PNG picture", headers={"Cache-Control": "max-age=30"})
+    assert [r[::2] for r in asked(keyed, db, answer, path, path)] == [(200, "max-age=30")] * 2
+    assert len(answer.asked) == 2
+    assert asked(keyed, db, Answer(body=b"\x89PNG"), path)[0][2] == "no-store"
+    assert asked(keyed, db, answer, "/api/traffic/2/1/1.png")[0][0] == 404
+    assert asked(config, db, answer, path)[0][0] == 404
+    assert asked(config, db, answer, "/api/live/trips")[0][0] == 404
+
+
+def test_the_key_never_shows(keyed, db):
+    for status, body, _ in asked(keyed, db, Answer(403), "/api/live/traffic", "/api/live/trips",
+                                 "/api/traffic/9/268/183.png", "/api/config"):
+        assert KEY.encode() not in body and status in (200, 502)
+    with pytest.raises(RuntimeError, match="refuses the key"):  # the list of the sources says so
+        asyncio.run(TomTom(keyed, db, None).collect())
+
+
+def test_trips(keyed, db):
+    body = json.dumps({"routes": [{"summary": {
+        "lengthInMeters": 71000, "travelTimeInSeconds": 4200,
+        "historicTrafficTravelTimeInSeconds": 3300, "noTrafficTravelTimeInSeconds": 3000}}]})
+    answer = Answer(body=body.encode())
+    [(status, said, keep)] = asked(keyed, db, answer, "/api/live/trips")
+    trips = json.loads(said)["trips"]
+    assert status == 200 and keep == "no-store" and len(trips) == len(keyed.trips) == 4
+    assert trips[0] == {"name": "Milano", "lat": 45.464, "lon": 9.19, "km": 71, "minutes": 70,
+                        "usual": 55}
+    assert all(KEY not in url for url, _ in answer.asked)
 
 
 def test_the_month_has_an_end(keyed, db):
-    answer = Answer(body=b'{"incidents": []}')
-    batch = asyncio.run(TomTom(keyed, db, answer).collect())
-    assert "1 readings this month" in batch.note
-    month = next(iter(json.loads(db.get_state("tomtom.used"))))
-    db.set_state("tomtom.used", json.dumps({month: MONTH}))
-    with pytest.raises(RateLimited):
-        asyncio.run(TomTom(keyed, db, answer).collect())
-    assert len(answer.asked) == 1
-    assert 2500 >= 31 * 86400 / TomTom.interval
+    for _ in range(DAY["incidents"]):
+        spend(db, "incidents")
+    [(status, _, _)] = asked(keyed, db, Answer(), "/api/live/traffic")
+    assert status == 429 and MONTH["incidents"] < 2500 and MONTH["routes"] < 20_000
+    spend(db, "tiles")  # each kind has its own count
+    assert sum(used(db).values()) == 2 * (DAY["incidents"] + 1)
 
 
-def test_the_pictures_are_kept_and_the_key_stays_here(config, keyed, db):
-    def ask(settings, answer, *paths):
-        async def scenario():
-            app = build_app(settings, db, [], answer)
-            async with TestClient(TestServer(app)) as client:
-                out = []
-                for p in paths:
-                    response = await client.get(p)
-                    out.append((response.status, await response.read()))
-                return out
-        return asyncio.run(scenario())
-    answer = Answer(body=b"\x89PNG picture")
-    path = "/api/traffic/9/268/183.png"
-    assert ask(keyed, answer, path, path) == [(200, answer.body)] * 2 and len(answer.asked) == 1
-    assert ask(keyed, answer, "/api/traffic/2/1/1.png")[0][0] == 404
-    assert ask(config, answer, path)[0][0] == 404
-    [(status, body)] = ask(keyed, Answer(403), path)
-    assert status == 502 and KEY.encode() not in body
-    [(_, body)] = ask(keyed, answer, "/api/config")
-    assert json.loads(body)["traffic"] is True and KEY.encode() not in body
-
-
-def test_a_long_queue_is_a_situation_and_joins_the_bulletin(keyed, db):
-    lon, lat = keyed.lon, keyed.lat
-    collector = TomTom(keyed, db, None)
-    queue = incident(6, [[lon, lat + 0.05], [lon, lat + 0.07]], delay=2000)
-    short = incident(6, [[lon, lat - 0.1]], delay=120, uid="2")
-    db.store("tomtom", collector.build({"incidents": [queue, short]}, NOW), private=False, now=NOW)
-    [(case, sure)] = [x for x in situations.examine(situations.View(db, keyed, NOW), [])[0]]
-    assert (case.kind, case.level, case.house, sure) == ("road", 2, 1, situations.LIKELY)
-    assert case.facts["minutes"] == 33 and case.facts["what"] == "queue"
+def test_what_the_first_version_kept_goes_away(keyed, db):
+    db.store("tomtom", Batch(samples=[Sample("count/jam", NOW, 3)],
+                             snapshot=[Track("1", NOW, 44.9, 8.8, {})]), private=False, now=NOW)
+    db.conn.execute("INSERT INTO situations VALUES ('a','road','tomtom-1',1,1,NULL,1,1,1,1,1,1,"
+                    "'{}'), ('b','road','road-1',1,1,NULL,1,1,1,1,1,1,'{}')")
+    batch = asyncio.run(TomTom(keyed, db, None).collect())
+    assert "0 of 2,400 incidents" in batch.note
+    assert not db.rows("SELECT * FROM snapshot") and not db.rows("SELECT * FROM samples")
+    assert [r["id"] for r in db.rows("SELECT id FROM situations")] == ["b"]

@@ -17,6 +17,7 @@ NEWS_FEEDS = ("Oggi Cronaca|https://www.oggicronaca.it/feed/,"
               "Giornale7|https://www.giornale7.it/feed/,"
               "VogheraNews|https://vogheranews.it/feed/,"
               "Alessandria Oggi|https://www.alessandriaoggi.info/sito/feed/")
+TRIPS = "Milano|45.464|9.190,Genova|44.407|8.934,Alessandria|44.913|8.615,Piacenza|45.052|9.693"
 STATIONS = ("Tortona,Voghera,Novi Ligure,Alessandria,Arquata Scrivia,Pavia,Milano Rogoredo,"
             "Milano Centrale,Genova Piazza Principe,Asti,Piacenza")
 
@@ -68,6 +69,18 @@ def _operators(text: str) -> tuple[tuple[str, int], ...]:
     if any(len(p) != 2 or not p[1].strip().isdigit() for p in pairs):
         raise ValueError("CHAINHOME_OPERATORS: write Name|AS number, separated by commas")
     return tuple((name.strip(), int(number)) for name, number in pairs)[:12]
+
+
+def _trips(text: str) -> tuple[tuple[str, float, float], ...]:
+    """'Name|latitude|longitude' separated by commas; at most six."""
+    try:
+        found = [(name.strip(), float(lat), float(lon)) for name, lat, lon in (
+            x.split("|") for x in text.split(",") if x.strip())]
+    except ValueError:
+        found = [("", 0.0, 0.0)]
+    if any(not name or abs(lat) > 90 or abs(lon) > 180 for name, lat, lon in found):
+        raise ValueError("CHAINHOME_TRIPS: write Name|latitude|longitude, separated by commas")
+    return tuple(found[:6])
 
 
 def _feeds(text: str) -> tuple[tuple[str, str], ...]:
@@ -153,6 +166,7 @@ class Config:
     flyitaly_key: str
     entsoe_token: str
     tomtom_key: str
+    trips: tuple[tuple[str, float, float], ...]  # where one drives to
     seismic_station: str  # network and code, as INGV writes them
     stations: tuple[str, ...]
     operators: tuple[tuple[str, int], ...]  # name and number of the network
@@ -200,6 +214,7 @@ class Config:
             flyitaly_key=_secret("FLYITALY_KEY"),
             entsoe_token=_secret("ENTSOE_TOKEN"),
             tomtom_key=_secret("TOMTOM_KEY"),
+            trips=_trips(_env("TRIPS", TRIPS if _profile() == "tortona" else "")),
             seismic_station=_station(_env("SEISMIC_STATION", "IV.SARZ")),
             stations=tuple(n for x in _env(
                 "STATIONS", STATIONS).split(",")
