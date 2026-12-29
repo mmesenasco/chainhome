@@ -46,7 +46,8 @@ def test_page_loads_only_its_own_files(config, db):
 
 
 def test_the_guided_view_loads_only_its_own_files(config, db):
-    files = ("explore.js", "explore.css", "themes.js", "relief.js", "vendor/archivo.woff2")
+    files = ("explore.js", "explore.css", "themes.js", "relief.js", "symbols.js",
+             "vendor/archivo.woff2")
     [(response, page), *_] = ask(config, db, "/explore", *(f"/static/{f}" for f in files[:4]))
     policy = response.headers["Content-Security-Policy"]
     assert "font-src 'self';" in policy
@@ -118,7 +119,7 @@ def test_stations_show_the_last_value_and_its_change(config, db):
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 def test_the_guided_view_in_words(tmp_path):
-    for name in ("themes", "plain", "past"):
+    for name in ("themes", "plain", "past", "symbols"):
         text = (STATIC / f"{name}.js").read_text("utf-8")
         (tmp_path / f"{name}.mjs").write_text(re.sub(r'"\./(\w+)\.js"', r'"./\1.mjs"', text))
     (tmp_path / "check.mjs").write_text("""
@@ -192,3 +193,39 @@ def test_the_phone_icon_is_all_there(config, db):
         blob = (STATIC / Path(icon["src"]).name).read_bytes()
         side = int.from_bytes(blob[16:20], "big")
         assert icon["sizes"] == f"{side}x{side}"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_a_train_lies_on_its_rails(tmp_path):
+    (tmp_path / "symbols.mjs").write_text((STATIC / "symbols.js").read_text("utf-8"))
+    (tmp_path / "check.mjs").write_text("""
+      const { SHAPES, trainAt, trainBody, trainFeatures, trainLength } =
+        await import("./symbols.mjs");
+      const ways = [[[9, 45], [9, 45.1], [9.1, 45.1]], [[9.1, 45.1], [9.1, 45.2]]];
+      const train = { kind: "RV", late: 12, hops: [[0, 1000, 2000], [1, 2000, 3000]] };
+      const long = (line) => line.slice(1).reduce((sum, [a, b], i) => sum + Math.hypot(
+        (a - line[i][0]) * Math.cos(45.1 * Math.PI / 180), b - line[i][1]) * 111.2, 0);
+      const body = (at) => trainBody(train, ways, at, 2);
+      const bend = body(1620), next = body(2010), start = body(990);
+      console.log(JSON.stringify({ shapes: Object.keys(SHAPES), bend, next, start,
+        long: [bend, next, start].map(long), head: trainAt(train, ways, 1620),
+        gone: [trainBody(train, ways, 600, 2), trainBody(train, ways, 3100, 2)],
+        parts: trainFeatures(train, ways, 1500, 9).map((f) => [f.properties.part,
+          f.properties.color]),
+        far: trainLength("RV", 9, 45), near: trainLength("RV", 17, 45),
+        fast: trainLength("FR", 17, 45) }));
+    """)
+    done = subprocess.run([shutil.which("node"), tmp_path / "check.mjs"],  # noqa: S603
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    out = json.loads(done.stdout)
+    assert all(1.98 < x < 2.02 for x in out["long"])
+    assert out["bend"][0] == out["head"]  # the front first, then back round the bend
+    assert [9, 45.1] in out["bend"] and out["bend"][-1][0] == 9
+    assert [9.1, 45.1] in out["next"] and out["next"][-1][1] == 45.1  # still on the way before
+    assert out["start"][-1] == [9, 45]  # at the platform it stands ahead
+    assert out["gone"] == [None, None]
+    assert out["parts"] == [["body", "#FFC55C"], ["nose", "#FFC55C"]]
+    assert out["far"] > 3 and (out["near"], out["fast"]) == (0.16, 0.3)
+    used = set(re.findall(r'shape: "(\w+)"', (STATIC / "themes.js").read_text("utf-8")))
+    assert used - {"clear"} <= set(out["shapes"])

@@ -1,5 +1,7 @@
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
-import { basemap } from "./basemap.js";
+import { basemap, light } from "./basemap.js";
+import { dayNow } from "./relief.js";
+import { NIGHT, TONES, drawing, lateTone, picture, trainAt, trainFeatures, trainLayers } from "./symbols.js";
 
 const $ = (id) => document.getElementById(id);
 const EMPTY = { type: "FeatureCollection", features: [] };
@@ -7,7 +9,7 @@ const REFRESH = 60_000;
 const LIVE = 30 * 60; // a position older than this is a trail, not a present aircraft
 const WINDOWS = { "1 h": 1, "6 h": 6, "24 h": 24, "7 d": 168 };
 const RINGS = [50, 150, 300]; // km
-const SEVERITY = ["#98a1ab", "#f5d547", "#f2863a", "#ff5c5c", "#ff5c5c"];
+const SEVERITY = [TONES.quiet, TONES.mid, "#FF9F5C", TONES.bad, TONES.bad];
 const ROLES = { recon: "#4cc9ba", awacs: "#4cc9ba", tanker: "#b79cff", combat: "#ff9fb2", government: "#dcc078",
   police: "#7ab8ff", rescue: "#7ab8ff", helicopter: "#b7d9f7", transport: "#d5dade", trainer: "#8f99a4", other: "#8f99a4" };
 const ROLE_NAMES = { recon: "reconnaissance or patrol", awacs: "airborne early warning", tanker: "tanker", combat: "combat",
@@ -17,23 +19,24 @@ const SHIPS = { // why a ship is shown: colour, name, explanation
   listed: ["#ff6fae", "On a sanctions or shadow fleet list"], military: ["#5b9dff", "Military"],
   authority: ["#7fd6ff", "Coast guard or rescue"], works: ["#c9a26b", "Dredging or underwater works"],
   slow: ["#f0b232", "Barely moving, away from ports"], traffic: ["#77828d", "Other traffic"] };
-const MESH = "#7fd1ff", RIVER = ["#5aa9e6", "#f5d547", "#f2863a", "#ff5c5c"], RIVER_BARE = "#6f8296";
+const MESH = "#7fd1ff", RIVER = ["#74C2F0", TONES.mid, TONES.bad, TONES.bad], RIVER_BARE = TONES.quiet;
 
 // ---- layers the reader can switch ----
 const shape = (inner) => `<svg viewBox="0 0 16 16" aria-hidden="true">${inner}</svg>`;
-const plane = (c) => shape(`<path fill="${c}" d="M8 1l1.2 5.2L15 10v1.4L9.3 9.8l-.5 3 1.7 1.2v1L8 14.4 5.5 15v-1l1.7-1.2-.5-3L1 11.4V10l5.8-3.8z"/>`);
+const plane = (c) => drawing("plane", c);
 const dot = (c, r = 5) => shape(`<circle cx="8" cy="8" r="${r}" fill="${c}"/>`);
 const ring = (c) => shape(`<circle cx="8" cy="8" r="5" fill="none" stroke="${c}" stroke-width="2"/>`);
-const ship = (c) => shape(`<path fill="${c}" d="M8 1.5c2 2 2.7 4 2.7 6.5v5.5H5.3V8c0-2.5.7-4.5 2.7-6.5z"/>`);
+const ship = (c) => drawing("ship", c);
 const square = (c) => shape(`<rect x="3" y="3" width="10" height="10" fill="${c}"/>`);
-const FLASH = ["#fff6a8", "#ffb13c", "#b5552e"], BOLT = shape(`<path d="M9 1L3 9h4l-1 6 6-8H8z" fill="${FLASH[0]}"/>`);
-const ROAD = { accident: "#ff8f5a", closed: "#ff5c5c", hazard: "#c77dff", queue: "#f5d547", works: "#8f99a4", other: "#c8b79a" };
-const FLOW = ["#ff5c5c", "#f5d547", "#6fd08c", "#7d8894"];
+const FLASH = ["#fff6a8", "#ffb13c", "#b5552e"], BOLT = drawing("bolt", FLASH[0]);
+const ROAD = { accident: "#FF9F5C", closed: TONES.bad, hazard: "#C9A7FF", queue: TONES.mid, works: TONES.quiet, other: "#C8B79A" };
+const FLOW = [TONES.bad, TONES.mid, TONES.ok, TONES.quiet];
 const roadColour = (p) => (p.closed && p.what !== "cleared" ? ROAD.closed : ROAD[p.what] || ROAD.other);
-const LENS = "M2 4.5h8.2v2.2L14 4.6v6.8l-3.8-2.1v2.2H2z", CAMERA = shape(`<path d="${LENS}" fill="#9fd8cf"/>`), WEBCAM = shape(`<path d="${LENS}" fill="#c9b6f2"/>`);
-const RAIL = { stopped: "#ff5c5c", slowed: "#f2863a" }, TRAIN = "M5 1.5h6c1.2 0 2 .9 2 2v7c0 1-.7 1.8-1.7 1.95L12.5 14.5h-1.7l-1-2H6.2l-1 2H3.5l1.2-2.05C3.700 12.300 3 11.500 3 10.500v-7c0-1.100.8-2 2-2z";
-const LATE = ["#6fd08c", "#f5d547", "#ff5c5c"];
-const HEAT = { fresh: "#ff8a3c", familiar: "#8a6a55" }, ALERT = "#ff5c5c", AIRSPACE = "#d58cff";
+const LENS = ["#9FD8CF", "#B7ADFF"], CAMERA = drawing("camera", LENS[0]), WEBCAM = drawing("camera", LENS[1]);
+const RAIL = { stopped: TONES.bad, slowed: TONES.mid };
+const CONVOY = shape(`<path d="M1.500 9.500C5 9.500 8 7 14 5.500" stroke="${TONES.ok}" stroke-width="4" fill="none" stroke-dasharray="3.600 .7"/>`);
+const LATE = [TONES.ok, TONES.mid, TONES.bad];
+const HEAT = { fresh: "#FF9F5C", familiar: TONES.quiet }, ALERT = TONES.bad, AIRSPACE = "#d58cff";
 const EXTRA = { sigmet: "#c9a7ff", navarea: "#ff9f6b", travel: "#ff7a8a", telecom: "#7fd6ff", overhead: "#b9c2cf" };
 const MARINE = { cable: "#5f7fa8", surveyed: "#8fd0ff", landing: "#8fd0ff", pipeline: "#c98f5a", platform: "#e0b080", wind: "#7fc7a0", military: "#d06a7c", nuclear: "#d8e06a" };
 // A line of a legend is also a filter: name, colour, and the test that finds its marks on the map.
@@ -41,13 +44,13 @@ const has = (key, ...values) => ["in", ["coalesce", ["get", key], "?"], ["litera
 const band = (key, from, to) => ["all", ["has", key], [">=", ["get", key], from], ["<", ["get", key], to]];
 const LAYERS = [
   { id: "radar", label: "Weather radar", about: "Rain seen by the two Arpa Piemonte radars, every 5 minutes. Colours are dBZ: above 40 heavy rain, above 55 probably hail. Darker map: out of their reach.", icon: square("#348ecf"), map: ["radar", "radar-reach", "blind"] },
-  { id: "roads", label: "Road incidents", about: "CCISS bulletins of the last three hours. A street is shown in the middle of its town.", icon: shape(`<path d="M8 2.5L14 13H2z" fill="${ROAD.accident}"/>`), map: ["roads"], kind: (k) => k === "road",
+  { id: "roads", label: "Road incidents", about: "CCISS bulletins of the last three hours. A street is shown in the middle of its town.", icon: drawing("sign", ROAD.accident), map: ["roads"], kind: (k) => k === "road",
     legend: [["accident", ROAD.accident, has("mark", "accident")], ["closed", ROAD.closed, has("mark", "closed")], ["flood, fire, landslide", ROAD.hazard, has("mark", "hazard")], ["queue", ROAD.queue, has("mark", "queue")], ["works", ROAD.works, has("mark", "works")], ["other", ROAD.other, has("mark", "other")]] },
-  { id: "rail", label: "Railway lines", about: "RFI notices on stopped or slowed lines. A notice may name only the line: then the mark is halfway.", icon: shape(`<path d="${TRAIN}" fill="${RAIL.slowed}"/>`), map: ["rail", "rail-line"], kind: (k) => k === "rail",
+  { id: "rail", label: "Railway lines", about: "RFI notices on stopped or slowed lines. A notice may name only the line: then the mark is halfway.", icon: drawing("train", RAIL.slowed), map: ["rail", "rail-line"], kind: (k) => k === "rail",
     legend: [["stopped", RAIL.stopped, has("mark", "stopped")], ["slowed", RAIL.slowed, has("mark", "slowed")]] },
-  { id: "running", label: "Moving trains, estimated", about: "Passenger trains placed by the clock between two stops, from the boards of RFI and the delay they give. Not a measured position: a train held on the line seems to move until the next reading.", icon: shape(`<path d="${TRAIN}" fill="${LATE[0]}"/>`), map: ["running"],
-    legend: [["on time", LATE[0], has("state", 0)], ["15 minutes late", LATE[1], has("state", 1)], ["30 minutes", LATE[2], has("state", 2)]] },
-  { id: "trains", label: "Station boards", about: "Next departures at the stations you follow. RFI gives delays in steps of five minutes.", icon: dot(LATE[1], 4), map: ["trains"], kind: (k) => k === "train_delays",
+  { id: "running", label: "Moving trains, estimated", about: "Passenger trains, white at the front, placed by the clock between two stops, from the boards of RFI and the delay they give. Not a measured position: a train held on the line seems to move until the next reading.", icon: CONVOY, map: ["running", "running-edge", "running-cars", "running-nose"],
+    legend: [["on time", LATE[0], has("state", 0)], ["5 minutes late", LATE[1], has("state", 1)], ["30 minutes", LATE[2], has("state", 2)]] },
+  { id: "trains", label: "Station boards", about: "Next departures at the stations you follow. RFI gives delays in steps of five minutes.", icon: ring(LATE[0]), map: ["trains"], kind: (k) => k === "train_delays",
     legend: [["on time", LATE[0], has("state", 0)], ["15 minutes late", LATE[1], has("state", 1)], ["30 minutes or cancelled", LATE[2], has("state", 2)]] },
   { id: "strikes", label: "Transport strikes", about: "National ones, and those of Piemonte, Liguria, Lombardia and Emilia-Romagna, from the ministry. They are in the Events tab, not on the map.", icon: ring("#c8b79a"), kind: (k) => k === "strike" },
   { id: "flow", label: "Traffic speed, Piemonte", about: "Measured on the road by 5T, compared with the usual speed of each point.", icon: dot(FLOW[2], 3), map: ["flow", "flow-labels"],
@@ -65,18 +68,18 @@ const LAYERS = [
       ["underwater works", SHIPS.works[0], has("why", "works")], ["drifting", SHIPS.slow[0], has("why", "slow")]] },
   { id: "traffic", label: "Other ships", about: "Every other ship that reports its position.", icon: dot(SHIPS.traffic[0], 3), map: ["traffic"] },
   { id: "gnss", label: "Poor GNSS quality", about: "Squares where several aircraft had poor satellite navigation: can be jamming.", icon: square("#b0444a"), map: ["gnss"] },
-  { id: "quake", label: "Earthquakes", about: "INGV: any size within 150 km, magnitude 2 or more in Italy. EMSC: 3.5 or more in the rest of Europe.", icon: dot("#98a1ab"), kind: (k) => !OTHER_KINDS.has(k) },
+  { id: "quake", label: "Earthquakes", about: "INGV: any size within 150 km, magnitude 2 or more in Italy. EMSC: 3.5 or more in the rest of Europe.", icon: dot(TONES.quiet), kind: (k) => !OTHER_KINDS.has(k) },
   { id: "alert", label: "Civil Protection alerts", about: "Weather and flood alert of each zone, today and tomorrow. Colour is the level.", icon: dot(SEVERITY[1]), kind: (k) => k === "weather_alert" },
-  { id: "fires", label: "Fires and heat, last day", about: "Hot spots seen by two NASA satellites, a few times a day, about 3 hours late.", icon: dot(HEAT.fresh), map: ["fires"], kind: (k) => k === "heat",
+  { id: "fires", label: "Fires and heat, last day", about: "Hot spots seen by two NASA satellites, a few times a day, about 3 hours late.", icon: drawing("flame", HEAT.fresh), map: ["fires"], kind: (k) => k === "heat",
     legend: [["new", HEAT.fresh, ["!", ["to-boolean", ["get", "familiar"]]]], ["familiar, such as a steelworks", HEAT.familiar, ["to-boolean", ["get", "familiar"]]]] },
   { id: "sirens", label: "Air alerts in Ukraine", about: "Stronger red: whole region. Faint: part of it, or on alert for more than a month.", icon: square(ALERT), map: ["sirens", "sirens-edge"], kind: (k) => k === "air_alert" },
   { id: "airspace", label: "Airspace warnings", about: "EASA bulletins on where it is dangerous to fly.", icon: ring(AIRSPACE), map: ["airspace"], kind: (k) => k === "airspace_warning" },
-  { id: "outage", label: "Internet outages", about: "By country, from IODA. Strong while it lasts, faint afterwards.", icon: square("#98a1ab"), map: ["outages"], kind: (k) => k === "internet_outage" },
+  { id: "outage", label: "Internet outages", about: "By country, from IODA. Strong while it lasts, faint afterwards.", icon: square(TONES.quiet), map: ["outages"], kind: (k) => k === "internet_outage" },
   { id: "line", label: "Our line and the operators", about: "Answer time of the line of this house, measured every minute, and operators or provinces where fewer networks answer than the day before.", icon: ring("#a8d86e"), kind: (k) => k === "line_down" || k === "network_drop" || k === "route_anomaly" },
   { id: "probes", label: "Internet probes", about: "RIPE Atlas: small measuring devices within 300 km, placed roughly. Many going off together mean a fault of the area or of an operator.", icon: dot("#a8d86e"), map: ["probes", "hubs"],
-    legend: [["on", "#6fd08c", has("state", 0)], ["off for less than half an hour", SEVERITY[3], has("state", 2)], ["off for longer", "#77828d", has("state", 1)], ["province or exchange", "#e8edf2", has("state", 3)]] },
+    legend: [["on", "#6FDCA4", has("state", 0)], ["off for less than half an hour", SEVERITY[3], has("state", 2)], ["off for longer", "#77828d", has("state", 1)], ["province or exchange", "#e8edf2", has("state", 3)]] },
   { id: "online", label: "Online services", about: "Faults that Google, Apple, Cloudflare and others report on their own pages, often late.", icon: ring(SEVERITY[2]), kind: (k) => k === "service_down" },
-  { id: "cyber", label: "Security warnings", about: "From CSIRT Italia. Yellow: already used in attacks.", icon: dot("#98a1ab", 3), kind: (k) => k === "cyber_alert" },
+  { id: "cyber", label: "Security warnings", about: "From CSIRT Italia. Yellow: already used in attacks.", icon: dot(TONES.quiet, 3), kind: (k) => k === "cyber_alert" },
   { id: "sigmet", label: "Dangerous weather for aircraft", about: "SIGMET: storms, turbulence, icing, mountain waves and volcanic ash over Europe.", icon: square(EXTRA.sigmet), map: ["x-sigmet", "x-sigmet-dot"] },
   { id: "navarea", label: "Warnings to ships", about: "NAVAREA III, Mediterranean and Black Sea: exercises, cable works, platforms, dangers. Not for navigation.", icon: square(EXTRA.navarea), map: ["x-navarea", "x-navarea-dot"] },
   { id: "travel", label: "Travel warnings", about: "Countries, or parts of them, that the British government tells people not to visit.", icon: ring(EXTRA.travel), map: ["x-travel", "x-travel-dot"] },
@@ -87,7 +90,7 @@ const LAYERS = [
   { id: "grid", label: "European power grid", about: "Its frequency, the same in the whole of continental Europe, measured in Germany or, when that source is away, in Hungary. Normal is within 0.05 Hz of 50; a jump of 0.2 means that a large part of supply or demand has gone.", icon: ring("#ffd27a"), kind: (k) => k === "grid_frequency" },
   { id: "space", label: "Space weather", about: "Solar and geomagnetic storms, from NOAA. They disturb radio and GNSS.", icon: ring(SEVERITY[1]), kind: (k) => k === "space_weather" },
   { id: "news", label: "Violence in the news", about: "Classified by a machine, not verified and often misplaced.", icon: dot("#7c6a6a", 3), kind: (k) => k === "news_violence" },
-  { id: "rivers", label: "River levels", about: "Each gauge against its own alert thresholds.", icon: dot(RIVER[0], 5), map: ["rivers", "river-labels"],
+  { id: "rivers", label: "River levels", about: "Each gauge against its own alert thresholds.", icon: drawing("drop", RIVER[0]), map: ["rivers", "river-labels"],
     legend: [["below", RIVER[0], has("over", 0)], ["attention", RIVER[1], has("over", 1)], ["guard", RIVER[2], has("over", 2)], ["danger", RIVER[3], has("over", 3)], ["no thresholds", RIVER_BARE, ["<", ["coalesce", ["get", "over"], -1], 0]]] },
   { id: "weather", label: "Weather in cities", about: "Measured at the nearest airport, or else from a model.", icon: ring("#ffd27a"), map: ["weather"] },
   { id: "air", label: "Air pollution", about: "Calculated by a European model, not measured. Colours follow the European index.", icon: square("#ebd750"), map: ["air"] },
@@ -231,19 +234,6 @@ const get = async (path) => {
   if (!response.ok) throw new Error(`${path}: ${response.status}`);
   return response.json();
 };
-
-// ---- icons drawn on a canvas, pointing north ----
-function icon(color, path) {
-  const size = 44, canvas = el("canvas", { width: size, height: size }), c = canvas.getContext("2d");
-  c.scale(size / 16, size / 16);
-  const p = new Path2D(path);
-  c.strokeStyle = "#101316"; c.lineWidth = 1.6; c.lineJoin = "round"; c.stroke(p);
-  c.fillStyle = color; c.fill(p);
-  return c.getImageData(0, 0, size, size);
-}
-const PLANE = "M8 1.5l1.2 4.7L14.5 9.8v1.3L9.3 9.6l-.4 2.7 1.6 1.1v1L8 13.8l-2.5.6v-1l1.6-1.1-.4-2.7L1.5 11.1V9.8l5.3-3.6z";
-const ROTOR = "M7.1 2h1.8v4.2l3.7-2.1.9 1.5-3.7 2.2 3.7 2.2-.9 1.5-3.7-2.1V14H7.1V9.4l-3.7 2.1-.9-1.5 3.7-2.2-3.7-2.2.9-1.5 3.7 2.1z";
-const HULL = "M8 1.5c2 2 2.7 4 2.7 6.5v5.5H5.3V8c0-2.5.7-4.5 2.7-6.5z";
 
 // ---- popups: every text comes from outside, so only text nodes are used ----
 let popup, opened = 0;
@@ -579,7 +569,7 @@ const describe = {
   },
   countries: (p) => {
     const all = outages(p.code);
-    return { nowhere: true, title: p.name, tag: all.some((e) => e.ongoing) ? [SEVERITY[2], "Internet outage now"] : ["#98a1ab", "Internet outage, over"],
+    return { nowhere: true, title: p.name, tag: all.some((e) => e.ongoing) ? [SEVERITY[2], "Internet outage now"] : [TONES.quiet, "Internet outage, over"],
       rows: all.slice(0, 6).map((e) => [time(e.ts), `${Math.round(e.duration / 60)} min, ${e.datasource}`]),
       notes: [all.length > 6 ? `And ${all.length - 6} more in this time window.` : "", "For the whole country: where exactly is not known."] };
   },
@@ -679,7 +669,7 @@ const config = await get("/api/config");
 const home = config.home;
 const sharedView = location.hash.includes("map="); // MapLibre writes the hash itself as soon as it starts
 const map = new maplibregl.Map({
-  container: "map", style: basemap(config.tiles), hash: "map", center: home, zoom: 5,
+  container: "map", style: basemap(config.tiles, dayNow(home)), hash: "map", center: home, zoom: 5,
   minZoom: 2.5, maxPitch: 0, dragRotate: false, attributionControl: false,
 });
 map.touchZoomRotate.disableRotation();
@@ -696,13 +686,15 @@ map.on("error", (e) => console.warn(e.error?.message || e));
 const bySeverity = ["match", ["get", "severity"], 1, SEVERITY[1], 2, SEVERITY[2], 3, SEVERITY[3], 4, SEVERITY[4], SEVERITY[0]];
 
 function addLayers() {
-  for (const [role, color] of Object.entries(ROLES)) map.addImage(`plane-${role}`, icon(color, PLANE), { pixelRatio: 2 });
-  for (const [role, color] of Object.entries(ROLES)) map.addImage(`heli-${role}`, icon(color, ROTOR), { pixelRatio: 2 });
-  for (const [why, [color]] of Object.entries(SHIPS)) map.addImage(`ship-${why}`, icon(color, HULL), { pixelRatio: 2 });
-  LATE.forEach((color, i) => map.addImage(`train-${i}`, icon(color, TRAIN), { pixelRatio: 2 }));
-  for (const [what, color] of Object.entries(RAIL)) map.addImage(`rail-${what}`, icon(color, TRAIN), { pixelRatio: 2 });
-  for (const [what, color] of Object.entries(ROAD)) map.addImage(`road-${what}`, icon(color, "M8 2.5L14 13H2z"), { pixelRatio: 2 });
-  map.addImage("camera", icon("#9fd8cf", LENS), { pixelRatio: 2 }); map.addImage("webcam", icon("#c9b6f2", LENS), { pixelRatio: 2 });
+  // The shapes of the guided view, smaller: here there are many more of them.
+  const image = (id, shape, color) => map.addImage(id, picture(shape, color), { pixelRatio: 3.4 });
+  for (const [role, color] of Object.entries(ROLES)) { image(`plane-${role}`, "plane", color); image(`heli-${role}`, "heli", color); }
+  for (const [why, [color]] of Object.entries(SHIPS)) image(`ship-${why}`, "ship", color);
+  for (const [what, color] of Object.entries(RAIL)) image(`rail-${what}`, "train", color);
+  for (const [what, color] of Object.entries(ROAD)) image(`road-${what}`, "sign", color);
+  for (const [what, color] of Object.entries(HEAT)) image(`heat-${what}`, "flame", color);
+  [RIVER_BARE, ...RIVER].forEach((color, i) => image(`river-${i - 1}`, "drop", color));
+  image("camera", "camera", LENS[0]); image("webcam", "camera", LENS[1]); image("clear", "clear");
   for (const id of ["gnss", "trails", "path", "events", "rivers", "mesh", "traffic", "ships", "aircraft", "blind", "cities", "infrastructure", "here", "fires", "airspace", "lightning", "roads", "rail", "trains", "running", "flow", "cameras", "webcams", "probes", "extra"]) {
     map.addSource(id, { type: "geojson", data: EMPTY });
   }
@@ -716,7 +708,7 @@ function addLayers() {
     coordinates: [[5, 46], [6, 46], [6, 45], [5, 45]] });
   map.addSource("radar-reach", { type: "geojson", data: EMPTY });
   const text = (size) => ({ "text-font": ["Noto Sans Regular"], "text-size": size });
-  const halo = { "text-halo-color": "#101316", "text-halo-width": 1.4 };
+  const halo = { "text-halo-color": NIGHT, "text-halo-width": 1.4 };
   const add = (layer, before) => map.addLayer(layer, before);
   map.addSource("air", { type: "image", url: "/static/blank.png", coordinates: [[5, 46], [6, 46], [6, 45], [5, 45]] });
   map.addSource("clouds", { type: "image", url: "/static/blank.png", coordinates: [[5, 46], [6, 46], [6, 45], [5, 45]] });
@@ -731,20 +723,19 @@ function addLayers() {
   add({ id: "rings", type: "line", source: "rings", filter: ["==", ["geometry-type"], "LineString"],
     paint: { "line-color": "#7d8894", "line-width": 1, "line-dasharray": [3, 4], "line-opacity": 0.7 } });
   add({ id: "ring-labels", type: "symbol", source: "rings", filter: ["has", "label"], minzoom: 4.5,
-    layout: { ...text(11), "text-field": ["get", "label"] }, paint: { "text-color": "#98a1ab", ...halo } });
+    layout: { ...text(11), "text-field": ["get", "label"] }, paint: { "text-color": TONES.quiet, ...halo } });
   add({ id: "home", type: "circle", source: "rings", filter: ["has", "home"],
-    paint: { "circle-radius": 4, "circle-color": "#101316", "circle-stroke-color": "#e6e8eb", "circle-stroke-width": 2 } });
+    paint: { "circle-radius": 4, "circle-color": NIGHT, "circle-stroke-color": "#e6e8eb", "circle-stroke-width": 2 } });
   add({ id: "trails", type: "line", source: "trails", paint: { "line-color": "#a9b2bc", "line-width": 1, "line-opacity": 0.4 } });
   const stage = ["match", ["coalesce", ["get", "over"], -1], 0, RIVER[0], 1, RIVER[1], 2, RIVER[2], 3, RIVER[3], RIVER_BARE];
-  add({ id: "rivers", type: "circle", source: "rivers", minzoom: 5.5, layout: { "circle-sort-key": ["coalesce", ["get", "over"], -1] },
-    paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, ["+", 2.2, ["*", 1.6, ["max", 0, ["coalesce", ["get", "over"], 0]]]],
-      10, ["+", 5, ["*", 2, ["max", 0, ["coalesce", ["get", "over"], 0]]]]],
-      "circle-color": stage, "circle-stroke-color": "#101316", "circle-stroke-width": 1 } });
+  const over = ["coalesce", ["get", "over"], -1];
+  add({ id: "rivers", type: "symbol", source: "rivers", minzoom: 5.5, layout: { "icon-image": ["concat", "river-", ["to-string", over]], "icon-allow-overlap": true, "icon-ignore-placement": true, "symbol-sort-key": over,
+    "icon-size": ["interpolate", ["linear"], ["zoom"], 6, ["+", 0.34, ["*", 0.14, ["max", 0, over]]], 10, ["+", 0.72, ["*", 0.16, ["max", 0, over]]]] } });
   add({ id: "river-labels", type: "symbol", source: "rivers", minzoom: 9.5,
     layout: { ...text(11), "text-field": ["concat", ["number-format", ["get", "value"], { "min-fraction-digits": 2, "max-fraction-digits": 2 }], " m"],
       "text-offset": [0, 1.2] }, paint: { "text-color": stage, ...halo } });
   add({ id: "mesh", type: "circle", source: "mesh", minzoom: 6,
-    paint: { "circle-radius": 3.5, "circle-color": MESH, "circle-stroke-color": "#101316", "circle-stroke-width": 1 } });
+    paint: { "circle-radius": 3.5, "circle-color": MESH, "circle-stroke-color": NIGHT, "circle-stroke-width": 1 } });
   const size = ["interpolate", ["linear"], ["zoom"], 4, ["+", 3, ["*", 1.5, ["get", "severity"]]], 10, ["+", 6, ["*", 2, ["get", "severity"]]]];
   add({ id: "events", type: "circle", source: "events", layout: { "circle-sort-key": ["get", "severity"] },
     paint: { "circle-radius": size, "circle-color": bySeverity,
@@ -757,7 +748,7 @@ function addLayers() {
     paint: { "text-color": AIRSPACE, ...halo } });
   const pace = ["case", ["!", ["has", "ratio"]], FLOW[3], ["<", ["get", "ratio"], 0.6], FLOW[0], ["<", ["get", "ratio"], 0.8], FLOW[1], FLOW[2]];
   add({ id: "flow", type: "circle", source: "flow", minzoom: 6.5, layout: { "circle-sort-key": ["-", ["coalesce", ["get", "ratio"], 9]] },
-    paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 7, 2, 12, 6], "circle-color": pace, "circle-stroke-color": "#101316", "circle-stroke-width": 0.8 } });
+    paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 7, 2, 12, 6], "circle-color": pace, "circle-stroke-color": NIGHT, "circle-stroke-width": 0.8 } });
   add({ id: "flow-labels", type: "symbol", source: "flow", minzoom: 10, filter: [">", ["get", "flow"], 0],
     layout: { ...text(11), "text-field": ["concat", ["to-string", ["get", "speed"]], " km/h"], "text-offset": ["case", ["==", ["get", "direction"], "positive"], ["literal", [0, -1.1]], ["literal", [0, 1.1]]] }, paint: { "text-color": pace, ...halo } });
   add({ id: "webcams", type: "symbol", source: "webcams", minzoom: 7, layout: { "icon-image": "webcam", "icon-padding": 0,
@@ -767,14 +758,16 @@ function addLayers() {
   for (const [id, colour] of Object.entries(EXTRA)) {
     const mine = (shape) => ["all", ["==", ["get", "layer"], id], ["==", ["geometry-type"], shape]];
     add({ id: `x-${id}`, type: "fill", source: "extra", filter: mine("Polygon"), paint: { "fill-color": colour, "fill-opacity": 0.14, "fill-outline-color": colour } });
-    add({ id: `x-${id}-dot`, type: "circle", source: "extra", filter: mine("Point"), paint: { "circle-radius": ["match", ["coalesce", ["get", "what"], ""], ["mast", "exchange"], 3, 5], "circle-color": colour, "circle-stroke-color": "#101316", "circle-stroke-width": ["match", ["coalesce", ["get", "what"], ""], ["mast", "exchange"], 0.5, 1.5] } });
+    if (id === "overhead") { add({ id: "x-overhead-dot", type: "symbol", source: "extra", filter: mine("Point"), layout: { "icon-image": "plane-other", "icon-rotate": ["coalesce", ["get", "track"], 0], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-size": 0.8 } }); continue; }
+    add({ id: `x-${id}-dot`, type: "circle", source: "extra", filter: mine("Point"), paint: { "circle-radius": ["match", ["coalesce", ["get", "what"], ""], ["mast", "exchange"], 3, 5], "circle-color": colour, "circle-stroke-color": NIGHT, "circle-stroke-width": ["match", ["coalesce", ["get", "what"], ""], ["mast", "exchange"], 0.5, 1.5] } });
   }
-  add({ id: "probes", type: "circle", source: "probes", filter: ["!=", ["get", "state"], 3], paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 2, 10, 5.5], "circle-color": ["match", ["get", "state"], 0, "#6fd08c", 2, SEVERITY[3], "#77828d"], "circle-stroke-color": "#101316", "circle-stroke-width": 1 } });
+  add({ id: "probes", type: "circle", source: "probes", filter: ["!=", ["get", "state"], 3], paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 2, 10, 5.5], "circle-color": ["match", ["get", "state"], 0, "#6FDCA4", 2, SEVERITY[3], "#77828d"], "circle-stroke-color": NIGHT, "circle-stroke-width": 1 } });
   add({ id: "hubs", type: "circle", source: "probes", filter: ["==", ["get", "state"], 3], paint: { "circle-radius": 9, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": ["match", ["get", "level"], 0, "#e8edf2", 1, SEVERITY[1], SEVERITY[3]], "circle-stroke-width": 2 } });
-  add({ id: "trains", type: "circle", source: "trains", minzoom: 6.5, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 7, 4, 11, 7], "circle-color": "#101316",
+  add({ id: "trains", type: "circle", source: "trains", minzoom: 6.5, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 7, 4, 11, 7], "circle-color": NIGHT,
     "circle-stroke-color": ["match", ["get", "state"], 2, LATE[2], 1, LATE[1], LATE[0]], "circle-stroke-width": 3 } });
-  add({ id: "running", type: "symbol", source: "running", minzoom: 7, layout: { "icon-image": ["concat", "train-", ["to-string", ["get", "state"]]], "icon-allow-overlap": true,
-    "icon-size": ["interpolate", ["linear"], ["zoom"], 7, 0.4, 11, 0.85] } });
+  for (const layer of trainLayers("running", "running", 7)) add(layer);
+  add({ id: "running", type: "symbol", source: "running", minzoom: 7, filter: ["==", ["geometry-type"], "Point"], layout: { "icon-image": "clear", "icon-allow-overlap": true, "icon-ignore-placement": true,
+    ...text(11), "text-field": ["step", ["zoom"], "", 10, ["concat", "to ", ["get", "to"]]], "text-optional": true, "text-variable-anchor": ["left", "right"], "text-radial-offset": 1.4 }, paint: { "text-color": "#eef4fc", ...halo } });
   const railColour = ["match", ["get", "mark"], "stopped", RAIL.stopped, RAIL.slowed];
   add({ id: "rail-line", type: "line", source: "rail", filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": railColour, "line-width": 2, "line-dasharray": [2, 2], "line-opacity": 0.8 } });
   add({ id: "rail", type: "symbol", source: "rail", filter: ["==", ["geometry-type"], "Point"], layout: { "icon-image": ["concat", "rail-", ["get", "mark"]], "icon-allow-overlap": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.8, 10, 1.2] } });
@@ -783,9 +776,8 @@ function addLayers() {
   add({ id: "lightning", type: "circle", source: "lightning", layout: { "circle-sort-key": ["-", ["get", "age"]] },
     paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, ["interpolate", ["linear"], ["get", "n"], 1, 1.6, 20, 3.5], 9, ["interpolate", ["linear"], ["get", "n"], 1, 5, 20, 11]],
       "circle-color": ["step", ["get", "age"], FLASH[0], 600, FLASH[1], 1800, FLASH[2]], "circle-opacity": ["step", ["get", "age"], 0.95, 600, 0.75, 1800, 0.45] } });
-  add({ id: "fires", type: "circle", source: "fires", layout: { "circle-sort-key": ["get", "mw"] },
-    paint: { "circle-radius": ["interpolate", ["linear"], ["sqrt", ["get", "mw"]], 0, 3, 5, 5, 20, 11], "circle-color": ["case", ["get", "familiar"], HEAT.familiar, HEAT.fresh],
-      "circle-opacity": 0.85, "circle-stroke-color": "#101316", "circle-stroke-width": 1 } });
+  add({ id: "fires", type: "symbol", source: "fires", layout: { "icon-image": ["case", ["to-boolean", ["get", "familiar"]], "heat-familiar", "heat-fresh"], "icon-allow-overlap": true, "icon-ignore-placement": true, "symbol-sort-key": ["get", "mw"],
+    "icon-size": ["interpolate", ["linear"], ["sqrt", ["get", "mw"]], 0, 0.5, 5, 0.75, 20, 1.3] } });
   add({ id: "outages", type: "fill", source: "borders", filter: ["in", ["get", "code"], ["literal", []]],
     paint: { "fill-color": SEVERITY[1], "fill-opacity": 0.1 } }, "water");
   add({ id: "blind", type: "fill", source: "blind", minzoom: 5.5,
@@ -798,9 +790,9 @@ function addLayers() {
   marine("cable", { type: "line", paint: { "line-color": MARINE.cable, "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 9, 1.8], "line-opacity": 0.55 } });
   marine("surveyed", { type: "line", minzoom: 5, paint: { "line-color": MARINE.surveyed, "line-width": 1.2, "line-opacity": gone } });
   marine("pipeline", { type: "line", paint: { "line-color": MARINE.pipeline, "line-width": 1.2, "line-opacity": gone } });
-  marine("landing", { type: "circle", minzoom: 6.5, paint: { "circle-radius": 3, "circle-color": "#101316", "circle-stroke-color": MARINE.landing, "circle-stroke-width": 1.2 } });
+  marine("landing", { type: "circle", minzoom: 6.5, paint: { "circle-radius": 3, "circle-color": NIGHT, "circle-stroke-color": MARINE.landing, "circle-stroke-width": 1.2 } });
   marine("platform", { type: "circle", minzoom: 5, paint: { "circle-radius": 3, "circle-color": MARINE.platform, "circle-opacity": gone } });
-  marine("nuclear", { type: "circle", paint: { "circle-radius": 5, "circle-color": MARINE.nuclear, "circle-opacity": gone, "circle-stroke-color": "#101316", "circle-stroke-width": 1.5 } });
+  marine("nuclear", { type: "circle", paint: { "circle-radius": 5, "circle-color": MARINE.nuclear, "circle-opacity": gone, "circle-stroke-color": NIGHT, "circle-stroke-width": 1.5 } });
   add({ id: "here", type: "line", source: "here", paint: { "line-color": "#4cc9ba", "line-width": 1.5, "line-opacity": 0.9 } });
   add({ id: "path", type: "line", source: "path", paint: { "line-color": "#e6e8eb", "line-width": 2, "line-opacity": 0.8 } });
   add({ id: "traffic", type: "circle", source: "traffic", minzoom: 4.5,
@@ -823,7 +815,7 @@ function addLayers() {
     "symbol-sort-key": ["get", "order"] },
     paint: { "text-color": ["interpolate", ["linear"], ["get", "temp"], -10, "#8ab4ff", 5, "#cfe3ee", 18, "#ffe08a", 30, "#ff9a5c", 40, "#ff5c5c"], ...halo } });
 
-  const clickable = ["probes", "hubs", ...Object.keys(EXTRA).map((id) => `x-${id}-dot`), "aircraft", "ships", "events", "rail", "running", "trains", "roads", "fires", "lightning", "airspace", "mesh", "rivers", "weather", "cameras", "webcams", "flow", "traffic", "nuclear", "platform", "landing", "pipeline", "surveyed", "cable", "wind", "military", "gnss", "sirens", "outages"]; // first found wins
+  const clickable = ["probes", "hubs", ...Object.keys(EXTRA).map((id) => `x-${id}-dot`), "aircraft", "ships", "events", "rail", "running", "running-edge", "trains", "roads", "fires", "lightning", "airspace", "mesh", "rivers", "weather", "cameras", "webcams", "flow", "traffic", "nuclear", "platform", "landing", "pipeline", "surveyed", "cable", "wind", "military", "gnss", "sirens", "outages"]; // first found wins
   // The library closes the open card before the click arrives here, so remember if there was one.
   let waiting, openBefore = false;
   map.getCanvas().addEventListener("pointerdown", () => { openBefore = Boolean(popup?.isOpen()); }, true);
@@ -857,24 +849,13 @@ function roadsNow() {
 
 // ---- trains on their way: placed by the clock between two stops ----
 const moving = { ways: [], trains: [] };
-const along = new Map(); // how far each point of a way is from its beginning
-function whereIs(train, at) {
-  const { hops } = train, hop = hops.find((h) => at < h[2]);
-  if (!hop) return hops.length && at - hops.at(-1)[2] < 60 ? moving.ways[hops.at(-1)[0]].at(-1) : null;
-  if (at < hop[1]) return hop === hops[0] && hop[1] - at > 300 ? null : moving.ways[hop[0]][0];
-  const way = moving.ways[hop[0]];
-  if (!along.has(way)) along.set(way, way.reduce((sum, p, i) => [...sum, i ? sum[i - 1] + km(way[i - 1], p) : 0], []));
-  const far = along.get(way), stop = Math.min(45, (hop[2] - hop[1]) / 4); // it waits a little before leaving again
-  const goal = Math.min(1, (at - hop[1]) / (hop[2] - hop[1] - stop)) * far.at(-1);
-  const i = Math.max(1, far.findIndex((d) => d >= goal)), f = far[i] > far[i - 1] ? (goal - far[i - 1]) / (far[i] - far[i - 1]) : 0;
-  return [0, 1].map((k) => way[i - 1][k] + f * (way[i][k] - way[i - 1][k]));
-}
+const whereIs = (train, at) => trainAt(train, moving.ways, at);
 function moveTrains() {
   if (document.hidden || state.at || !shown("running") || map.getZoom() < 7) return;
   const at = now();
   map.getSource("running")?.setData(fc(moving.trains.flatMap((t) => {
-    const point = whereIs(t, at);
-    return point ? [{ type: "Feature", geometry: { type: "Point", coordinates: point }, properties: { n: t.n, kind: t.kind, to: t.to, late: t.late, state: t.late == null || t.late >= 15 ? (t.late >= 30 ? 2 : 1) : 0 } }] : [];
+    const point = whereIs(t, at), properties = { n: t.n, kind: t.kind, to: t.to, late: t.late, state: ["ok", "mid", "bad"].indexOf(lateTone(t.late)) };
+    return point ? [{ type: "Feature", geometry: { type: "Point", coordinates: point }, properties }, ...trainFeatures(t, moving.ways, at, map.getZoom(), properties)] : [];
   })));
 }
 
@@ -1561,7 +1542,12 @@ const tick = () => {
   const d = new Date();
   $("clock").textContent = `${pad(d.getHours())}:${pad(d.getMinutes())} · ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
 };
-tick(); setInterval(tick, 5000); setInterval(moveTrains, 1000); map.on("zoomend", moveTrains);
+tick(); setInterval(tick, 5000); setInterval(moveTrains, 1000);
+let day = dayNow(home);
+setInterval(() => { if (map.loaded() && day !== dayNow(home)) { day = !day; light(map, day); } }, 60_000);
+ 
+let trainsWait = 0;
+map.on("zoom", () => { trainsWait ||= requestAnimationFrame(() => { trainsWait = 0; moveTrains(); }); });
 
 const begin = async () => {
   setBand(); addLayers(); setGround(state.ground); setPanel(state.closed); drawBar();

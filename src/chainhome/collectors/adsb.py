@@ -107,7 +107,8 @@ def identify(ac: dict[str, Any], known: dict[str, Any] | None) -> str:
 
 def track(ac: dict[str, Any], kind: str, known: dict[str, Any] | None, ts: int) -> Track:
     data = {
-        "flight": (ac.get("flight") or "").strip(), "reg": ac.get("r"), "type": ac.get("t"),
+        "flight": (ac.get("flight") or "").replace("@", "").strip(), "reg": ac.get("r"),
+        "type": ac.get("t"),
         "role": kind, "alt": ac.get("alt_baro"), "gs": ac.get("gs"),
         "track": ac.get("track"), "squawk": ac.get("squawk"), "climb": ac.get("baro_rate"),
         "model": None if known else ac.get("desc"),

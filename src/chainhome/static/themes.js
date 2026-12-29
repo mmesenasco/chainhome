@@ -1,3 +1,4 @@
+import { lateTone, trainAt } from "./symbols.js";
 import { plainCamera, plainRoad, strikeDays, strikeHours, strikeWho } from "./plain.js";
 
 // What the thematic paths show, and in which words. No map and no page here:
@@ -59,23 +60,6 @@ export function sea(d, home) {
 const inside = ([[w, s], [e, n]], [x, y]) => x >= w && x <= e && y >= s && y <= n;
 
 // ---- trains ----
-// The place of a train is estimated: between two stations it is assumed to run at one speed.
-const LENGTHS = new WeakMap();
-function along(way, share) {
-  if (!LENGTHS.has(way)) { const sums = [0]; for (let i = 1; i < way.length; i++) sums.push(sums[i - 1] + km(way[i - 1], way[i])); LENGTHS.set(way, sums); }
-  const sums = LENGTHS.get(way), goal = share * sums.at(-1), i = Math.max(1, sums.findIndex((s) => s >= goal));
-  if (way.length < 2) return way[0];
-  const span = sums[i] - sums[i - 1] || 1, k = (goal - sums[i - 1]) / span;
-  return [0, 1].map((c) => way[i - 1][c] + (way[i][c] - way[i - 1][c]) * k);
-}
-export function trainAt(train, ways, at) {
-  const hop = train.hops.find(([, , end]) => at < end);
-  if (!hop) return null;
-  const [way, start, end] = hop;
-  if (at < start) return hop === train.hops[0] && start - at > 300 ? null : ways[way][0];
-  return along(ways[way], (at - start) / (end - start || 1));
-}
-
 // ---- cameras ----
 const camera = (x, extra = {}) => ({ id: `cam-${x.p.entity}`, at: x.at, shape: "camera", tone: "theme", size: 1,
   title: ITALIAN ? plainCamera(x.p.name) : x.p.name, detail: away(x.d),
@@ -92,7 +76,7 @@ const roads = {
       // A notice without an end is dropped after three hours: nobody says when it is over.
       .filter((x) => x.p.what !== "cleared" && x.p.ts <= t && (x.p.end ? x.p.end > t : t - x.p.ts <= 3 * HOUR))
       .map((x) => ({ ...x, what: WHAT[x.p.closed ? "closed" : x.p.what] || WHAT.other })).sort((a, b) => b.what[2] - a.what[2] || a.d - b.d);
-    const marks = all.map((x, i) => ({ id: `road-${x.p.uid}`, at: x.at, shape: "dot", tone: x.what[1], size: x.what[2] > 1 ? 1.25 : x.what[2] ? 1 : 0.7,
+    const marks = all.map((x, i) => ({ id: `road-${x.p.uid}`, at: x.at, shape: "sign", tone: x.what[1], size: x.what[2] > 1 ? 1.15 : x.what[2] ? 0.95 : 0.65,
       label: i < 4 && x.what[2] ? x.what[0] : "", title: `${x.what[0]}, ${x.p.road}`, detail: upper(ITALIAN ? plainRoad(x.p.text) : x.p.text), note: L(`Avviso originale: ${x.p.text}`, ""), rows: [[L("Distanza", "Distance"), away(x.d)], [L("Segnalato", "Reported"), when(x.p.ts)], ...(x.p.end ? [[L("Fino a", "Until"), when(x.p.end)]] : [])], path: x.p.path }));
     const serious = all.filter((x) => x.what[2] >= 2), works = all.filter((x) => !x.what[2]).length;
     return { marks, brief: serious.length ? count(serious.length, L("problema", "problem"), L("problemi", "problems")) : L("scorrono", "nothing serious"),
@@ -107,7 +91,7 @@ const trains = {
     const t = now(), all = d.running?.trains || [], marks = [];
     for (const f of list(d.boards)) {
       const next = (f.properties.trains || []).slice(0, 6);
-      marks.push({ id: `st-${f.properties.entity}`, at: spot(f), shape: "ring", tone: "quiet", size: 1, title: L("Stazione di ", "Station: ") + f.properties.name,
+      marks.push({ id: `st-${f.properties.entity}`, at: spot(f), shape: "ring", tone: ["quiet", "mid", "bad"][f.properties.state] || "quiet", size: 0.8, title: L("Stazione di ", "Station: ") + f.properties.name,
         detail: L("Prossime partenze", "Next departures"), board: next });
     }
     let moving = 0, late = [];
@@ -117,14 +101,14 @@ const trains = {
       if (distance > 100) continue;
       moving++;
       const slow = train.late >= 5, next = train.stops.find(([, ts]) => ts > t);
-      const mark = { id: `train-${train.n}`, at, shape: "square", tone: train.late >= 30 ? "bad" : slow ? "mid" : "ok", size: 1, label: distance < 45 ? L(`per ${train.to}`, `to ${train.to}`) : "",
+      const mark = { id: `train-${train.n}`, at, shape: "clear", run: { train, ways: d.running.ways }, tone: lateTone(train.late), size: 1, label: distance < 45 ? L(`per ${train.to}`, `to ${train.to}`) : "",
         title: L(`Treno ${train.n} per ${train.to}`, `Train ${train.n} to ${train.to}`), detail: train.late > 0 ? L(`${count(train.late, "minuto", "minuti")} di ritardo`, `${count(train.late, "minute", "minutes")} late`) : L("In orario", "On time"),
         rows: next ? [[L("Prossima fermata", "Next stop"), `${next[0]}, ${clock(next[1])}`]] : [], note: L("Posizione stimata dagli orari e dai ritardi.", "Position estimated from times and delays.") };
       marks.push(mark);
       if (slow) late.push({ mark, late: train.late, distance });
     }
     const stops = near(events(d.events, "rail"), home, 120).filter((x) => !x.p.over && (x.p.end || x.p.ts + DAY) > t)
-      .map((x) => ({ id: `rail-${x.p.uid}`, at: x.at, shape: "dot", tone: x.p.severity >= 2 ? "bad" : "mid", size: 1.25, label: x.p.stations?.[0] || "", title: L("Avviso sulla linea", "Notice on the line"), detail: x.p.title, link: x.p.url, path: x.p.path }));
+      .map((x) => ({ id: `rail-${x.p.uid}`, at: x.at, shape: "train", tone: x.p.severity >= 2 ? "bad" : "mid", size: 1, label: x.p.stations?.[0] || "", title: L("Avviso sulla linea", "Notice on the line"), detail: x.p.title, link: x.p.url, path: x.p.path }));
     marks.push(...stops);
     late.sort((a, b) => b.late - a.late);
     const worst = late[0];
@@ -168,7 +152,7 @@ const rivers = {
     const all = near(list(d.stations).filter((f) => f.properties.kind === "level_m" && f.properties.value != null && now() - f.properties.ts < 6 * HOUR), home, 75);
     const mark = (x) => {
       const p = x.p, levels = (p.thresholds || []).filter((v) => v != null), bare = !levels.length, trend = p.change_1h == null ? null : Math.abs(p.change_1h) < 0.03 ? L("fermo", "steady") : p.change_1h > 0 ? L(`in salita, ${number(p.change_1h * 100)} cm in un’ora`, `rising, ${number(p.change_1h * 100)} cm in an hour`) : L(`in calo, ${number(-p.change_1h * 100)} cm in un’ora`, `falling, ${number(-p.change_1h * 100)} cm in an hour`);
-      return { id: `river-${p.series}`, at: x.at, shape: "drop", tone: bare ? "quiet" : ["ok", "mid", "bad", "bad"][p.over] || "ok", size: p.over > 0 ? 1.3 : bare ? 0.8 : 1, label: p.over > 0 ? p.name : "",
+      return { id: `river-${p.series}`, at: x.at, shape: "drop", tone: bare ? "quiet" : ["theme", "mid", "bad", "bad"][p.over] || "theme", size: p.over > 0 ? 1.3 : bare ? 0.8 : 1, label: p.over > 0 ? p.name : "",
         title: p.river && !p.name.toLowerCase().includes(p.river.toLowerCase()) ? `${p.river}, ${p.name}` : p.name, detail: `${number(p.value, 2)} m, ${bare ? L("senza soglie ufficiali", "no official thresholds") : LEVEL[p.over || 0]}`,
         rows: [[L("Andamento", "Trend"), trend], [L("Misurato", "Measured"), when(p.ts)]].filter((r) => r[1]), gauge: levels.length === 3 ? { value: p.value, thresholds: levels } : null,
         note: p.value < 0 ? L("Lo zero è un segno di riferimento, non il fondo: sotto zero il fiume è solo basso.", "Zero is a reference mark, not the river bed: below zero the river is just low.") : "" };
@@ -231,7 +215,7 @@ const waterCameras = {
 
 const ROLE = { recon: L("Ricognizione o pattuglia", "Reconnaissance or patrol"), awacs: L("Radar volante", "Airborne early warning"), tanker: L("Aereo cisterna", "Tanker"), combat: L("Caccia", "Combat"), government: L("Volo di Stato", "Government"),
   police: L("Polizia o guardia costiera", "Police or coast guard"), rescue: L("Soccorso o antincendio", "Rescue or firefighting"), helicopter: L("Elicottero, spesso soccorso", "Helicopter, often an air ambulance"), transport: L("Trasporto militare", "Military transport"), trainer: L("Addestramento", "Training"), other: L("Ruolo non noto", "Role not known") };
-const plane = (x) => ({ id: `plane-${x.p.entity}`, at: x.at, shape: "plane", turn: x.p.track || 0, tone: ["rescue", "police"].includes(x.p.role) ? "mid" : "theme", size: 1.15, label: x.p.flight || x.p.reg || "",
+const plane = (x) => ({ id: `plane-${x.p.entity}`, at: x.at, shape: x.p.heli || x.p.role === "helicopter" ? "heli" : "plane", turn: x.p.track || 0, tone: ["rescue", "police"].includes(x.p.role) ? "mid" : "theme", size: 1.15, label: x.p.flight || x.p.reg || "",
   title: x.p.flight || x.p.reg || L("Senza nome", "Unnamed"), detail: x.p.source === "adsb_military" || x.p.role ? ROLE[x.p.role] || ROLE.other : upper((x.p.model || "").toLowerCase()) || L("Volo civile", "Civil flight"),
   rows: [[L("Modello", "Model"), x.p.model], [L("Quota", "Altitude"), x.p.alt == null ? null : `${number(x.p.alt * 0.3048)} m`], [L("Velocità", "Speed"), x.p.gs ? `${number(x.p.gs * 1.852)} km/h` : null], [L("Visto", "Seen"), when(x.p.ts)]].filter((r) => r[1]) });
 const freshest = (...docs) => { const best = new Map(); for (const f of docs.flatMap(list)) if (now() - f.properties.ts < 1800 && !(best.get(f.properties.entity)?.properties.ts >= f.properties.ts)) best.set(f.properties.entity, f); return [...best.values()]; };
