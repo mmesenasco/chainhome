@@ -1,8 +1,9 @@
 """Italian power plants that stand still, from the outage notices of the ENTSO-E platform.
 
-A notice names the unit, how much it can make and how much is left, but not where it is: known
-names are put in their town, the others are only listed. Some Italian units write kilowatts and
-call them megawatts: no unit of the country goes beyond 2,000 MW, so larger numbers are divided.
+A notice names the unit by a code, how much it can make and how much is left, but not where it
+is: known codes are put where their plant is, the others are only listed. Some Italian units write
+kilowatts and call them megawatts: no unit of the country goes beyond 2,000 MW, so larger numbers
+are divided.
 """
 
 from __future__ import annotations
@@ -23,37 +24,129 @@ PAGE, PAGES = 200, 8  # notices in one answer, and answers at most
 LARGEST = 2000  # MW
 AHEAD = 7 * 86400
 SMALL = 10  # MW: less than this is a trim, not a stop
-GREAT = 300  # MW: a sudden stop worth telling
+GREAT = 500  # MW: a sudden stop worth telling
 UNZIPPED = 3_000_000  # bytes of one notice: a real one has a few thousand
 ONE_STEP = STEP | {"PT1M": 60, "PT5M": 300, "P1D": 86400}
-# Part of the name of the unit, town, and where the town is.
-TOWNS: dict[str, tuple[str, float, float]] = {
-    "VOGHERA": ("Voghera", 44.99, 9.01), "ERBOGNONE": ("Ferrera Erbognone", 45.11, 8.87),
-    "FERRERA": ("Ferrera Erbognone", 45.11, 8.87), "CASELLA": ("La Casella", 45.09, 9.48),
-    "PIACENZA": ("Piacenza", 45.06, 9.70), "TAVAZZANO": ("Tavazzano", 45.33, 9.41),
-    "TURBIGO": ("Turbigo", 45.53, 8.74), "CHIVASSO": ("Chivasso", 45.19, 7.89),
-    "MONCALIERI": ("Moncalieri", 45.00, 7.68), "FERRARIS": ("Livorno Ferraris", 45.28, 8.08),
-    "LEINI": ("Leini", 45.18, 7.71), "VADO": ("Vado Ligure", 44.27, 8.44),
-    "TORINO": ("Torino", 45.07, 7.69), "ENTRACQUE": ("Entracque", 44.24, 7.40),
-    "CASSANO": ("Cassano d’Adda", 45.53, 9.52), "MANTOVA": ("Mantova", 45.16, 10.79),
-    "OSTIGLIA": ("Ostiglia", 45.07, 11.14), "SERMIDE": ("Sermide", 45.01, 11.30),
-    "MINCIO": ("Ponti sul Mincio", 45.41, 10.69), "EDOLO": ("Edolo", 46.18, 10.33),
-    "RONCOVAL": ("Roncovalgrande", 46.07, 8.73), "RAVENNA": ("Ravenna", 44.42, 12.20),
-    "CORSINI": ("Porto Corsini", 44.49, 12.28), "FERRARA": ("Ferrara", 44.84, 11.62),
-    "TORVISCOSA": ("Torviscosa", 45.82, 13.28), "MONFALCONE": ("Monfalcone", 45.81, 13.54),
-    "FUSINA": ("Fusina", 45.43, 12.24), "MARGHERA": ("Marghera", 45.46, 12.23),
-    "ROSIGNANO": ("Rosignano", 43.39, 10.44), "TORREVALDALIGA": ("Civitavecchia", 42.13, 11.76),
-    "MONTALTO": ("Montalto di Castro", 42.35, 11.53), "APRILIA": ("Aprilia", 41.59, 12.65),
-    "GISSI": ("Gissi", 42.02, 14.55), "TERMOLI": ("Termoli", 42.00, 15.00),
-    "CANDELA": ("Candela", 41.14, 15.52), "SEVERO": ("San Severo", 41.69, 15.38),
-    "MODUGNO": ("Modugno", 41.08, 16.78), "BRINDISI": ("Brindisi", 40.63, 17.94),
-    "TEVEROLA": ("Teverola", 40.99, 14.21), "SPARANISE": ("Sparanise", 41.19, 14.10),
-    "PRESENZANO": ("Presenzano", 41.37, 14.08), "NAPOLI": ("Napoli", 40.83, 14.25),
-    "ALTOMONTE": ("Altomonte", 39.70, 16.13), "RIZZICONI": ("Rizziconi", 38.41, 15.96),
-    "SIMERI": ("Simeri Crichi", 38.88, 16.68), "SCANDALE": ("Scandale", 39.12, 16.96),
-    "PRIOLO": ("Priolo Gargallo", 37.16, 15.18), "TERMINI": ("Termini Imerese", 37.98, 13.70),
-    "FIUME": ("Fiume Santo", 40.85, 8.30), "SULCIS": ("Portovesme", 39.20, 8.40),
-    "SARROCH": ("Sarroch", 39.07, 9.01),
+# How the code of a unit begins, without "UP_", signs and digits: the plant, and where it is.
+# Codes from the list of production units of Terna; places from powerplantmatching (CC BY 4.0).
+PLACES: dict[str, tuple[str, float, float]] = {
+    "TAVAZZANO": ("Tavazzano", 45.33, 9.44),
+    "CNTRLDSCND": ("Scandale", 39.10, 17.03),
+    "SCANDALE": ("Scandale", 39.10, 17.03),
+    "NAPOLIL": ("Napoli Levante", 40.83, 14.30),
+    "LEVANTE": ("Marghera Levante", 45.45, 12.26),
+    "TORREVALN": ("Torrevaldaliga Nord", 42.13, 11.76),
+    "TORREVALD": ("Torrevaldaliga Sud", 42.12, 11.76),
+    "TRRVLDLIGA": ("Torrevaldaliga Sud", 42.12, 11.76),
+    "BRNDSSUDCE": ("Brindisi Sud", 40.56, 18.03),
+    "BRINDISI": ("Brindisi Nord", 40.64, 17.98),
+    "NPWRBRNDSI": ("Brindisi, Enipower", 40.63, 17.99),
+    "NPWRFRRRRB": ("Ferrera Erbognone", 45.10, 8.87),
+    "NPWRRVENNA": ("Ravenna", 44.45, 12.24),
+    "NPWRMNTOVA": ("Mantova", 45.15, 10.83),
+    "SCTNPWPFRR": ("Ferrara", 44.86, 11.59),
+    "NCTLVRNFRR": ("Livorno Ferraris", 45.28, 8.08),
+    "FUSINA": ("Fusina", 45.43, 12.25),
+    "FIUMESANT": ("Fiume Santo", 40.85, 8.31),
+    "OSTIGLIA": ("Ostiglia", 45.06, 11.14),
+    "SERMIDE": ("Sermide", 45.03, 11.25),
+    "LACASELL": ("La Casella", 45.09, 9.48),
+    "PIACENZA": ("Piacenza", 45.05, 9.71),
+    "TURBIGO": ("Turbigo", 45.52, 8.74),
+    "CHIVASSO": ("Chivasso", 45.19, 7.90),
+    "CASSANO": ("Cassano d’Adda", 45.51, 9.51),
+    "MONCAL": ("Moncalieri", 44.99, 7.68),
+    "VOGHERA": ("Voghera", 45.03, 8.97),
+    "LEINI": ("Leini", 45.16, 7.75),
+    "CTEDELM": ("Ponti sul Mincio", 45.40, 10.71),
+    "VADOTERM": ("Vado Ligure", 44.28, 8.43),
+    "SPEZIA": ("La Spezia", 44.11, 9.88),
+    "GENOVAT": ("Genova", 44.40, 8.90),
+    "ETQ": ("Entracque", 44.18, 7.42),
+    "RONCOVALG": ("Roncovalgrande", 46.07, 8.73),
+    "EDOLO": ("Edolo", 46.17, 10.34),
+    "PREMGROSIO": ("Grosio e Premadio", 46.29, 10.27),
+    "MONFALCO": ("Monfalcone", 45.80, 13.55),
+    "TORVISCOSA": ("Torviscosa", 45.82, 13.29),
+    "PORTOCOR": ("Porto Corsini", 44.48, 12.27),
+    "PORTOMAR": ("Porto Marghera", 45.46, 12.23),
+    "AZOTATI": ("Marghera Azotati", 45.45, 12.22),
+    "PORTOVIR": ("Porto Viro", 45.02, 12.24),
+    "SARMATO": ("Sarmato", 45.05, 9.51),
+    "SSTSNGVNN": ("Sesto San Giovanni", 45.54, 9.25),
+    "SBARBARA": ("Santa Barbara, Cavriglia", 43.56, 11.48),
+    "PIETRAFIT": ("Pietrafitta", 43.00, 12.20),
+    "BASTARDO": ("Gualdo Cattaneo", 42.90, 12.54),
+    "ROSELECTRA": ("Rosignano", 43.38, 10.45),
+    "ROSIGNANO": ("Rosignano", 43.38, 10.45),
+    "LIVORNOM": ("Livorno", 43.58, 10.34),
+    "PIOMBINO": ("Piombino", 42.94, 10.54),
+    "BARGI": ("Bargi, Suviana", 44.12, 11.04),
+    "JESI": ("Jesi", 43.55, 13.29),
+    "MONTALTO": ("Montalto di Castro", 42.36, 11.54),
+    "TORDIVA": ("Roma, Tor di Valle", 41.81, 12.42),
+    "APRILIA": ("Aprilia", 41.56, 12.63),
+    "GALLETO": ("Galleto", 42.55, 12.70),
+    "BUSSI": ("Bussi", 42.20, 13.84),
+    "GISSI": ("Gissi", 42.05, 14.56),
+    "NRGAMOLISE": ("Termoli", 41.94, 15.00),
+    "LARINO": ("Larino", 41.82, 14.97),
+    "CANDELA": ("Candela", 41.20, 15.48),
+    "SRGNPGLCNT": ("Modugno", 41.10, 16.76),
+    "CNTRLDTVRL": ("Teverola", 41.01, 14.23),
+    "SPARANISE": ("Sparanise", 41.18, 14.11),
+    "PRESENZAN": ("Presenzano", 41.39, 14.09),
+    "CAPRIATI": ("Capriati a Volturno", 41.48, 14.13),
+    "MADDALONI": ("Maddaloni", 41.03, 14.38),
+    "GIUGLIANO": ("Giugliano", 40.96, 14.11),
+    "SMRICRICHI": ("Simeri Crichi", 38.88, 16.66),
+    "RIZZICONI": ("Rizziconi", 38.45, 15.99),
+    "ALTOMONTE": ("Altomonte", 39.71, 16.21),
+    "ROSSANO": ("Rossano", 39.62, 16.61),
+    "TIMPAGRAN": ("Timpagrande", 39.18, 16.78),
+    "ORICHELLA": ("Orichella", 39.19, 16.73),
+    "MUCONE": ("Mucone", 39.47, 16.41),
+    "PRIOLO": ("Priolo Gargallo, Archimede", 37.14, 15.22),
+    "ANAPO": ("Priolo Gargallo, Anapo", 37.11, 15.15),
+    "AUGUSTA": ("Augusta", 37.21, 15.17),
+    "SFDEL": ("San Filippo del Mela", 38.20, 15.28),
+    "TERMINII": ("Termini Imerese", 37.97, 13.75),
+    "TERMINI": ("Termini Imerese", 37.97, 13.75),
+    "TRAPANI": ("Trapani", 37.88, 12.59),
+    "PORTOEMP": ("Porto Empedocle", 37.29, 13.52),
+    "GUADALAMI": ("Guadalami", 37.87, 13.34),
+    "SULCIS": ("Portovesme, Sulcis", 39.20, 8.40),
+    "PORTOSCU": ("Portoscuso", 39.20, 8.40),
+    "SARROCH": ("Sarroch", 39.08, 9.02),
+    "ASSEMINI": ("Assemini", 39.23, 9.00),
+    "STTNNRGSRL": ("Ottana", 40.23, 9.04),
+    "TALORO": ("Taloro", 40.13, 9.14),
+    "SMASSCL": ("Santa Massenza", 46.07, 10.98),
+    "SFIORANO": ("San Fiorano", 46.04, 10.35),
+    "SGIACOMO": ("San Giacomo al Vomano", 42.56, 13.56),
+    "PROVVIDEN": ("Provvidenza", 42.51, 13.41),
+    "MONTORIO": ("Montorio al Vomano", 42.59, 13.71),
+    "LANZADA": ("Lanzada", 46.27, 9.88),
+    "CIMEGO": ("Cimego", 45.92, 10.63),
+    "GARGNANO": ("Gargnano", 45.70, 10.69),
+    "RIVADEL": ("Riva del Garda", 45.88, 10.84),
+    "FADALTO": ("Fadalto", 46.07, 12.33),
+    "SOVERZENE": ("Soverzene", 46.20, 12.30),
+    "SOMPLAGO": ("Somplago", 46.34, 13.07),
+    "VENAUS": ("Venaus", 45.16, 7.01),
+    "PNTVENTOUX": ("Pont Ventoux", 45.15, 7.02),
+    "ROSONE": ("Rosone", 45.44, 7.42),
+    "VALPELLIN": ("Valpelline", 45.83, 7.33),
+    "SLDGLRENZA": ("Glorenza", 46.67, 10.58),
+    "CNTRLNTRNO": ("Naturno", 46.65, 10.99),
+    "LESSANDRIA": ("Alessandria", 44.91, 8.61),
+    "CARPITUR": ("Carpi", 44.78, 10.88),
+    "CMRTPICENA": ("Camerata Picena", 43.58, 13.35),
+    "CAMPOMARI": ("Campomarino", 41.96, 15.03),
+    "CNTRLLTTRG": ("Gorizia", 45.94, 13.62),
+    "TORINONORD": ("Torino Nord", 45.10, 7.61),
+    "TURANO": ("Turano Lodigiano", 45.23, 9.64),
+    "SANSEVERO": ("San Severo", 41.63, 15.42),
 }
 
 
@@ -119,12 +212,14 @@ def outage(body: bytes) -> dict[str, Any] | None:
 
 
 def town(name: str) -> tuple[str, float, float] | None:
-    flat = re.sub(r"[^A-Z]", "", name.upper())
-    return next((place for key, place in TOWNS.items() if key in flat), None)
+    flat = re.sub(r"[^A-Z]", "", re.sub(r"^UP[_ ]", "", name.upper()))
+    known = [key for key in PLACES if flat.startswith(key)]
+    return PLACES[max(known, key=len)] if known else None
 
 
 class Plants(Entsoe):
     name = "plants"
+    attribution = "ENTSO-E Transparency Platform; places from powerplantmatching, CC BY 4.0"
     interval = 1800
     max_data_age = 6 * 3600
     sample_days = 730

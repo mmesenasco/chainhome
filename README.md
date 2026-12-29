@@ -51,7 +51,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `travel_advice` | Countries, or parts of them, that the British government advises against visiting | 6 h | FCDO, Open Government Licence; only changed pages are read again |
 | `telecom` | Data centres within 250 km, telecom masts and telephone exchanges within 40 km | 7 days | OpenStreetMap, ODbL, through Overpass |
 | `power_cuts` | Faults and planned works on the electricity network, added up by town, for most of Italy | 30 min | e-distribuzione; the service behind its public map, undocumented, may change. A fault that has just begun may be missing |
-| `plants` | Italian power plants stopped or reduced, by a fault or for planned works, now and in the next week | 30 min | ENTSO-E, same token |
+| `plants` | Italian power plants stopped or reduced, by a fault or for planned works, now and in the next week | 30 min | ENTSO-E, same token; places from powerplantmatching, CC BY 4.0 |
 | `power_prices` | Wholesale price of electricity today in 25 countries of Europe | 3 h | ENTSO-E, same token |
 | `entsoe` | Electricity in Italy: use against the forecast, what makes it, exchanges with the neighbours, price in the north | 30 min | ENTSO-E Transparency Platform, with your own free token |
 | `fuel` | Fuel prices: every pump within 25 km, the middle price of each province and of Italy, with the last four quarters | 6 h | Ministry of Enterprises (MIMIT), IODL 2.0; each past quarter is an archive of about 50 MB, read once and deleted |
