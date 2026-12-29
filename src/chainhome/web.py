@@ -28,6 +28,7 @@ from . import (
     settings,
     ships,
     situations,
+    smoke,
 )
 from .collector import Collector, source_state
 from .collectors import arpa_radar, cameras, forecast, satellite, tomtom, weather
@@ -369,6 +370,11 @@ async def api_situations(request: web.Request) -> web.Response:
 async def api_forecasts(request: web.Request) -> web.Response:
     """What is expected, and how often the forecasts were right."""
     return web.json_response(forecasts.report(request.app[DB]))
+
+
+async def api_smoke(request: web.Request) -> web.Response:
+    """Where the smoke of the new fires near home would go."""
+    return web.json_response(smoke.plumes(request.app[DB], request.app[CONFIG], int(time.time())))
 
 
 async def api_energy(request: web.Request) -> web.Response:
@@ -859,7 +865,8 @@ def build_app(
         web.get(r"/api/clouds/{ts:\d+}.png", api_clouds_frame),
         web.get(r"/api/cables/{id:[a-z0-9-]+}", api_cable),
         web.get("/api/cities", api_cities), web.get("/api/air", api_air),
-        web.get("/api/wind", api_wind), web.get(r"/api/wind/{ts:\d+}.bin", api_wind_hour),
+        web.get("/api/wind", api_wind), web.get("/api/smoke", api_smoke),
+        web.get(r"/api/wind/{ts:\d+}.bin", api_wind_hour),
         web.get("/api/{key:flood|slides}", api_zones),
         web.get("/api/{key:flood|slides}.png", api_zones_picture),
         web.get("/api/air/{key}.png", api_air_picture), web.get("/api/radar", api_radar),

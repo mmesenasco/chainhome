@@ -157,6 +157,24 @@ power plants => centrali
 power plant => centrale elettrica
 Told by the owner to ENTSO-E. The place is the town, not the plant. => Dichiarato dal proprietario a ENTSO-E. La posizione è quella del comune, non dell’impianto.
 Told by the owner to ENTSO-E. One plant that stops does not cause a power cut. => Dichiarato dal proprietario a ENTSO-E. Una sola centrale che si ferma non toglie la corrente.
+Thermometers => Termometri
+Stations of OMIRL (Liguria) within 80 km, every twenty minutes: degrees, or centimetres of snow where they measure only that. => Stazioni OMIRL (Liguria) entro 80 km, ogni venti minuti: gradi, o centimetri di neve dove misurano solo quella.
+thermometers => termometri
+smoke => fumo
+Snow gauge => Misura della neve
+Snow => Neve
+Smoke, where it would go => Fumo, dove andrebbe
+For each new heat source of the last 12 hours within 150 km: where the forecast wind would carry smoke in the next six hours. Not a measure: something may not be burning. => Per ogni nuova fonte di calore delle ultime 12 ore entro 150 km: dove il vento previsto porterebbe il fumo nelle prossime sei ore. Non è una misura: può darsi che non stia bruciando nulla.
+Where smoke would go => Dove andrebbe il fumo
+Little wind: it would stay there => Poco vento: resterebbe lì
+Heat source => Fonte di calore
+At home => A casa
+not expected => non previsto
+at once => subito
+Worked out from the forecast wind near the ground. Higher up it can be stronger and turned, and what the satellite sees may not make smoke. => Calcolato con il vento previsto vicino al suolo. Più in alto può essere più forte e girato, e ciò che vede il satellite può non fare fumo.
+Next days => Prossimi giorni
+Next days at home => Prossimi giorni a casa
+Forecast of Open-Meteo. Beyond three days it is only a hint. => Previsione di Open-Meteo. Oltre i tre giorni è indicativa.
 Charging points => Colonnine di ricarica
 Open Charge Map, an open list written by volunteers, within 40 km. Large: 50 kW or more. Prices are often missing or old, and it does not tell which are free. => Open Charge Map, un elenco aperto scritto da volontari, entro 40 km. Grandi: da 50 kW. I prezzi spesso mancano o sono vecchi, e non dice quali sono libere.
 Fuel prices => Prezzi dei carburanti
@@ -761,6 +779,7 @@ const days = (n) => `${n} ${n === "1" ? "giorno" : "giorni"}`;
 const POINT = { N: "N", NNE: "NNE", NE: "NE", ENE: "ENE", E: "E", ESE: "ESE", SE: "SE", SSE: "SSE", S: "S", SSW: "SSO", SW: "SO", WSW: "OSO", W: "O", WNW: "ONO", NW: "NO", NNW: "NNO" };
 // Sentences with something inside: how they begin in English, and what to write.
 const SENTENCES = [
+  [/^([\d.]+) km in ([\d.]+) h$/, "$1 km in $2 ore"], [/^([\d.]+) km from home, ([\d.]+) MW$/, "a $1 km da casa, $2 MW"], [/^after ([\d.]+) h$/, (m, n) => `dopo ${n.replace(".", ",")} ${n === "1" ? "ora" : "ore"}`],
   [/^Power plant stopped: (.+), (\d+) MW less$/, "Centrale ferma: $1, $2 MW in meno"], [/^(\d+) MW of (\d+)$/, "$1 MW su $2"],
   [/^(\d+) min ago$/, "$1 min fa"], [/^(\d+) h ago$/, (m, n) => (n === "1" ? "un’ora fa" : `${n} ore fa`)], [/^(\d+) d ago$/, (m, n) => `${days(n)} fa`],
   [/^(data|checked|Asked) (.+)$/, (m, a, b) => `${{ data: "dati di", checked: "controllato", Asked: "Chiesto" }[a]} ${say(b)}`],
