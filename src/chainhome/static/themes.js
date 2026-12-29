@@ -64,6 +64,8 @@ const inside = ([[w, s], [e, n]], [x, y]) => x >= w && x <= e && y >= s && y <= 
 const camera = (x, extra = {}) => ({ id: `cam-${x.p.entity}`, at: x.at, shape: "camera", tone: "theme", size: 1,
   title: ITALIAN ? plainCamera(x.p.name) : x.p.name, detail: away(x.d),
   media: x.p.operator ? { video: x.p.video, pictures: x.p.pictures, credit: x.p.operator } : { windy: x.p.entity }, link: x.p.page, ...extra });
+// Written by hand in the settings. A picture that has stopped looks like any other: its age is told.
+const mine = (d, home, radius) => near(list(d.mine), home, radius).map((x) => { const old = x.p.taken && now() - x.p.taken > 3 * HOUR; return camera(x, old ? { tone: "quiet", detail: `${L("Immagine ferma da", "Picture unchanged since")} ${day(x.p.taken)}, ${away(x.d)}` } : {}); });
 const about = (x, ...words) => words.some((w) => (x.p.about || []).includes(w));
 
 // ---- stages ----
@@ -119,9 +121,9 @@ const trains = {
   },
 };
 const roadCameras = {
-  id: "cameras", name: L("Telecamere", "Cameras"), needs: ["cameras", "webcams"], sources: ["cameras", "webcams"], view: (d, home) => around(home, 48),
+  id: "cameras", name: L("Telecamere", "Cameras"), needs: ["cameras", "webcams", "mine"], sources: ["cameras", "webcams", "my_webcams"], view: (d, home) => around(home, 48),
   build(d, home) {
-    const all = near([...list(d.cameras), ...list(d.webcams)], home, 80).map((x) => camera(x));
+    const own = mine(d, home, 80), all = [...own, ...near([...list(d.cameras), ...list(d.webcams)], home, 80).map((x) => camera(x))];
     return { marks: all, items: all.slice(0, 6), brief: all.length ? count(all.length, L("vicina", "nearby"), L("vicine", "nearby")) : L("nessuna", "none"),
       more: all.length > 6 ? L("Tocca le altre sulla mappa.", "Tap the others on the map.") : "", empty: L("Nessuna telecamera entro 80 km.", "No camera within 80 km.") };
   },
@@ -228,10 +230,10 @@ const warnings = {
   },
 };
 const waterCameras = {
-  id: "watercams", name: L("Telecamere", "Cameras"), needs: ["webcams"], sources: ["webcams"], view: (d, home) => around(home, 60),
+  id: "watercams", name: L("Telecamere", "Cameras"), needs: ["webcams", "mine"], sources: ["webcams", "my_webcams"], view: (d, home) => around(home, 60),
   build(d, home) {
-    const all = near(list(d.webcams), home, 90), wet = all.filter((x) => about(x, "river", "lake", "waterfall", "bridge", "port")), marks = (wet.length ? wet : all).map((x) => camera(x));
-    return { marks, items: marks.slice(0, 6), brief: marks.length ? (wet.length ? L("lungo l’acqua", "by the water") : L("in zona", "nearby")) : L("nessuna", "none"), empty: L("Nessuna webcam entro 90 km.", "No webcam within 90 km.") };
+    const all = near(list(d.webcams), home, 90), wet = all.filter((x) => about(x, "river", "lake", "waterfall", "bridge", "port")), own = mine(d, home, 90), marks = [...own, ...(wet.length ? wet : all).map((x) => camera(x))];
+    return { marks, items: marks.slice(0, 8), brief: marks.length ? (wet.length && !own.length ? L("lungo l’acqua", "by the water") : L("in zona", "nearby")) : L("nessuna", "none"), empty: L("Nessuna webcam entro 90 km.", "No webcam within 90 km.") };
   },
 };
 

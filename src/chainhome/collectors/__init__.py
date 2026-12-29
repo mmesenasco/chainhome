@@ -3,7 +3,7 @@
 from .adsb import AdsbArea, AdsbMilitary, Overhead
 from .alerts import Emergencies, MeteoAlarm
 from .arpa_radar import ArpaRadar
-from .cameras import Cameras, Webcams
+from .cameras import Cameras, MyWebcams, Webcams
 from .cloudflare import CloudflareRadar
 from .dpc import DpcBulletin
 from .easa import Easa
@@ -47,7 +47,7 @@ ALL = [
     ArpaRadar, AdsbMilitary, AdsbArea, Overhead,
     Gdelt, Ioda, Grid, NoaaScales, Ingv, DpcBulletin, Omirl,
     ArpaRivers, EmiliaRivers, LombardyRivers, Weather, Air,
-    Roads, RoadFlow, Rail, Trains, Strikes, Cameras, Webcams, LocalNews,
+    Roads, RoadFlow, Rail, Trains, Strikes, Cameras, Webcams, MyWebcams, LocalNews,
     HomeLine, Atlas, Networks, Exchanges, Services, Blocked, Cyber,
     CloudflareRadar, Telecom,
     Emsc, Sigmet, Navarea, TravelAdvice,

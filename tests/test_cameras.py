@@ -1,11 +1,16 @@
 """Public road cameras."""
 
+import asyncio
 import json
 from datetime import datetime
 
+import pytest
+from aiohttp.test_utils import TestClient, TestServer
 from test_map import ask
 
-from chainhome.collectors.cameras import ROME, Cameras, finnish, italian
+from chainhome.collectors.cameras import ROME, Cameras, MyWebcams, finnish, italian
+from chainhome.config import Config
+from chainhome.web import build_app
 
 NOW = int(datetime(2026, 12, 28, 17, 30, tzinfo=ROME).timestamp())
 
@@ -59,3 +64,58 @@ def test_one_country_is_enough(config, db, monkeypatch):
     (page, _), (_, doc) = ask(config, db, "/", "/api/now/cameras")
     assert doc["features"][0]["geometry"]["coordinates"] == [8.8, 44.85]
     assert "media-src https://video.autostrade.it;" in page.headers["Content-Security-Policy"]
+
+
+def test_own_webcams_come_from_the_settings(monkeypatch, config, db):
+    monkeypatch.setenv("CHAINHOME_MY_WEBCAMS", (
+        "Antola|44.57|9.15|https://cams.example/live/a.jpg|Parco Antola|https://parco.example/ ;\n"
+        "Old|44.8|9.3|http://old.example:8080/get.php?webcam=x|Somebody;"
+        "Gone|44.8|9.4|https://gone.example/a.jpg|Nobody"))
+    config = Config.from_env()
+
+    class Answer:
+        def __init__(self, status, headers):
+            self.status, self.headers = status, headers
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return False
+
+    class Session:
+        def head(self, url, **_):
+            if "gone" in url:
+                return Answer(200, {"Content-Type": "text/html"})  # a page that says "not found"
+            return Answer(200, {"Content-Type": "image/jpeg"} | (
+                {"Last-Modified": "Thu, 24 Aug 2023 19:07:00 GMT"} if "old" in url else {}))
+
+    own = MyWebcams(config, db, Session())
+    batch = asyncio.run(own.collect())
+    assert [t.data["name"] for t in batch.snapshot] == ["Antola", "Old"]
+    assert batch.snapshot[0].data["taken"] is None  # not said: nothing is claimed
+    assert batch.snapshot[1].data["taken"] == 1692904020
+    assert "Gone" in batch.note
+    app = build_app(config, db, [own])
+
+    async def scenario():
+        async with TestClient(TestServer(app)) as client:
+            return (await client.get("/explore")).headers["Content-Security-Policy"]
+
+    policy = asyncio.run(scenario())
+    assert "https://*.windy.com http://old.example:8080 https://cams.example;" in policy.replace(
+        " https://gone.example", "")
+
+
+@pytest.mark.parametrize("wrong", [
+    "Antola|44.57|9.15|https://cams.example/a.jpg", "A|north|9|https://x.example/a.jpg|B",
+    "A|44|9|javascript:alert(1)|B", "A|44|9|https://x.example;script-src *|B",
+    "A|44|9|https://x.example/a.jpg|B|ftp://x.example/"])
+def test_a_wrong_webcam_is_explained(monkeypatch, config, wrong):
+    monkeypatch.setenv("CHAINHOME_MY_WEBCAMS", wrong)
+    with pytest.raises(ValueError, match="CHAINHOME_MY_WEBCAMS"):
+        Config.from_env()
+
+
+def test_without_own_webcams_nothing_is_asked(config, db):
+    assert not MyWebcams(config, db, None).enabled()
