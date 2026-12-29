@@ -100,3 +100,19 @@ def test_no_train_is_faster_than_trains_are():
     assert len(believable(ride, "ALTA VELOCITA'")) == 2
     ride[1][3] = NOW + 3600
     assert len(believable(ride, "ALTA VELOCITA'")) == 1
+
+
+def test_where_a_train_comes_from(config, db):
+    """The arrivals say it; who leaves and is not expected to arrive begins there."""
+    import json
+
+    from chainhome.collectors.rail import ROME, Trains
+    now = int(datetime(2026, 12, 29, 12, 0, tzinfo=ROME).timestamp())
+    collector = Trains(config, db, None)
+    db.set_state("trains.origins", json.dumps({"ts": now, "from": {"119": ["Zurich Hb", now]}}))
+    collector.arriving = {"Tortona": {"119"}}
+    rows = [{"n": n, "at": at} for n, at in (("119", "13:00"), ("77", "13:10"), ("5", "12:02"))]
+    collector.starting({"Tortona": (now, rows)}, now)
+    known = json.loads(db.get_state("trains.origins"))["from"]
+    assert known["119"][0] == "Zurich Hb" and known["77"][0] == "Tortona"
+    assert "5" not in known  # it may have just arrived

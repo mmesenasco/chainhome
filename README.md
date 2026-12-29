@@ -46,6 +46,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `travel_advice` | Countries, or parts of them, that the British government advises against visiting | 6 h | FCDO, Open Government Licence; only changed pages are read again |
 | `telecom` | Data centres within 250 km, telecom masts and telephone exchanges within 40 km | 7 days | OpenStreetMap, ODbL, through Overpass |
 | `power_cuts` | Faults and planned works on the electricity network, added up by town, for most of Italy | 30 min | e-distribuzione; the service behind its public map, undocumented, may change. A fault that has just begun may be missing |
+| `power_prices` | Wholesale price of electricity today in 25 countries of Europe | 3 h | ENTSO-E, same token |
 | `entsoe` | Electricity in Italy: use against the forecast, what makes it, exchanges with the neighbours, price in the north | 30 min | ENTSO-E Transparency Platform, with your own free token |
 | `fuel` | Fuel prices: every pump within 25 km, the middle price of each province and of Italy, with the last four quarters | 6 h | Ministry of Enterprises (MIMIT), IODL 2.0; each past quarter is an archive of about 50 MB, read once and deleted |
 | `seismograph` | Shaking of the ground at the nearest station, a minute after it happens | 5 min | INGV, CC BY 4.0; about 25 MB a day. One station cannot tell a quake from a blast or from works nearby |
@@ -127,6 +128,9 @@ Trains are drawn as convoys lying on the rails: white at the front, coloured by 
 left as Italian trains do. From afar they are longer than they are, or nobody would see them; from close by
 they have the length of a real one. Their position is estimated. Both views share shapes and colours, in
 `static/symbols.js`.
+
+Charts and tables lie in a panel over the part of the map that is not needed; "Nascondi" folds it. On a phone they
+stay in the list.
 
 **Radar**, on the home page, keeps home still in the middle of the screen. The wheel, or two fingers, is its only
 control: from far it shows what crosses Europe (military flights, jamming, air alerts, storms), then what threatens

@@ -302,7 +302,7 @@ NOW = ("fires", "sirens", "easa_airspace", "road_flow", "cameras", "webcams", "t
        "local_news", "home_line", "atlas", "networks", "exchanges", "services", "blocked",
        "cf_radar", "sigmet", "navarea", "travel_advice", "telecom",
        "overhead", "power_cuts", "rain_forecast", "meteoalarm", "emergencies",
-       "my_webcams", "wind", "entsoe", "fuel", "air_measured",
+       "my_webcams", "wind", "entsoe", "power_prices", "fuel", "air_measured",
        "wind_measured", "air_piedmont", "pollen", "charging")
 
 
@@ -323,6 +323,26 @@ async def api_normal(request: web.Request) -> web.Response:
     if not kept or time.time() - kept[0] > 300:
         kept[:] = [int(time.time()), normal.look(request.app[DB])]
     return web.json_response({"ts": kept[0], "measures": kept[1]})
+
+
+HISTORY = {"services": ("level/%", "max"), "grid": ("%", "avg"), "home_line": ("ms", "avg")}
+
+
+async def api_history(request: web.Request) -> web.Response:
+    """The series of a source over some days, in at most 400 steps: for the charts."""
+    source, days = request.match_info["source"], _int(request, "days", 1, 1, 30)
+    if source not in HISTORY:
+        raise web.HTTPNotFound(text=f"one of {', '.join(HISTORY)}")
+    pattern, how = HISTORY[source]
+    now = int(time.time())
+    step = max(60, days * 86400 // 400)
+    out: dict[str, list] = {}
+    for r in request.app[DB].rows(
+            f"SELECT series, ts / ? * ? AS at, {how}(value) AS value FROM samples WHERE source=? "
+            "AND series LIKE ? AND ts > ? GROUP BY series, at ORDER BY series, at",
+            (step, step, source, pattern, now - days * 86400)):
+        out.setdefault(r["series"], []).append([r["at"], round(r["value"], 4)])
+    return web.json_response({"ts": now, "step": step, "series": out})
 
 
 async def api_records(request: web.Request) -> web.Response:
@@ -471,7 +491,8 @@ async def api_trains(request: web.Request) -> web.Response:
     trains = json.loads(app[DB].get_state("trains.running") or "{}")
     if app[TRACKS][0] is None:
         app[TRACKS][0] = await asyncio.to_thread(Tracks.bundled)
-    doc = await asyncio.to_thread(journeys, trains, app[TRACKS][0], int(time.time()))
+    origins = json.loads(app[DB].get_state("trains.origins") or "{}").get("from")
+    doc = await asyncio.to_thread(journeys, trains, app[TRACKS][0], int(time.time()), origins)
     return web.json_response(doc)
 
 
@@ -720,6 +741,7 @@ def build_app(
         web.get("/api/place", api_place), web.get("/api/search", api_search),
         web.get("/api/normal", api_normal), web.get("/api/replay", api_replay),
         web.get("/api/situations", api_situations),
+        web.get(r"/api/history/{source:\w+}", api_history),
         web.get("/api/energy", api_energy), web.get("/api/records", api_records),
         web.get("/api/replay", api_replay),
         web.get("/api/now/{source}", api_now),

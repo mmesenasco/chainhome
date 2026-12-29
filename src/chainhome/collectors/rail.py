@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import html
 import json
+import logging
 import re
 import time
 import unicodedata
@@ -17,10 +18,14 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import aiohttp
+
 from ..collector import Collector
 from ..db import Batch, Event, Sample, Track
 from ..geo import distance_km
-from ..running import merge, passes
+from ..running import clock, merge, passes
+
+log = logging.getLogger("chainhome")
 
 ROME = ZoneInfo("Europe/Rome")
 NOTICES = "https://www.rfi.it/content/rfi/it/news-e-media/infomobilita.rss.updates.xml"
@@ -246,6 +251,7 @@ class Trains(Collector):
     max_data_age = 3600
     local = True
     sample_days = 60
+    arriving: dict[str, set[str]] = {}  # noqa: RUF012 - replaced at each reading, never changed
     attribution = "RFI, monitor arrivi e partenze"
 
     def enabled(self) -> bool:
@@ -268,6 +274,38 @@ class Trains(Collector):
             {"wanted": wanted, "ids": found, "ts": int(time.time())}))
         return found
 
+    async def origins(self, now: int) -> None:
+        """Where trains come from: only the boards of the arrivals say it. Every third time."""
+        kept = json.loads(self.db.get_state("trains.origins") or "{}")
+        if now - kept.get("ts", 0) < 1700:
+            return
+        known = {k: v for k, v in kept.get("from", {}).items() if now - v[1] < 86400}
+        self.arriving = {}
+        for name, number in (await self.ids()).items():
+            await asyncio.sleep(1)
+            try:
+                _, body, _ = await self.get(BOARDS + "Monitor", params={
+                    "placeId": number, "arrivals": "True"})
+                rows = {t["n"]: t["to"] for t in board(body.decode("utf-8"))[1]
+                        if t["n"] and t["to"]}
+                known |= {n: [place, now] for n, place in rows.items()}
+                self.arriving[name] = set(rows)
+            except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
+                log.info("trains: no arrivals, %s", type(exc).__name__)
+        self.db.set_state("trains.origins", json.dumps({"ts": now, "from": known}))
+
+    def starting(self, boards: dict[str, tuple[int, list[dict[str, Any]]]], now: int) -> None:
+        """A train that leaves later and is not expected to arrive begins its journey there."""
+        kept = json.loads(self.db.get_state("trains.origins") or "{}")
+        known, soon = kept.setdefault("from", {}), datetime.fromtimestamp(now + 900, ROME)
+        for name, arriving in self.arriving.items():
+            for t in boards.get(name, (0, []))[1]:
+                leaves = clock(t["at"], soon)
+                if t["n"] not in arriving and t["n"] not in known and leaves and leaves > soon:
+                    known[t["n"]] = [name, now]
+        self.arriving = {}
+        self.db.set_state("trains.origins", json.dumps(kept))
+
     async def collect(self) -> Batch:
         boards, problems = {}, []
         for i, (name, number) in enumerate((await self.ids()).items()):
@@ -284,9 +322,12 @@ class Trains(Collector):
             raise last
         episode = json.loads(self.db.get_state("trains.episode") or "null")
         now, stations = int(time.time()), station_table()
+        await self.origins(now)
         known = json.loads(self.db.get_state("trains.running") or "{}")
         running = merge(known, boards, stations, ROME, now)
         self.db.set_state("trains.running", json.dumps(running))
+        if self.arriving:
+            self.starting(boards, now)
         near = {t["n"] for t in running.values()
                 if passes(t, self.config.lat, self.config.lon, REACH)}
         batch, episode = self.build(boards, stations, episode, now, near)

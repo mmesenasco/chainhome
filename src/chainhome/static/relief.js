@@ -68,7 +68,8 @@ export function look(map, day, theme) {
   const c = LIGHT[day ? "day" : "night"], roads = theme === "travel", wet = theme === "water";
   const set = (layer, props) => Object.entries(props).forEach(([k, v]) => map.setPaintProperty(layer, k, v)), show = (layer, themes) => map.setLayoutProperty(layer, "visibility", only(themes, theme));
   set("ground", { "background-color": c.land }); set("wood", { "fill-color": c.wood }); set("water", { "fill-color": wet ? (day ? "#2F6F9C" : "#235F8C") : c.water }); set("border", { "line-color": c.border });
-  set("town", { "fill-color": c.town, "fill-opacity": c.townFill });
+  // Warm lights on the cover, where they are the picture; elsewhere a quiet grey, or they look like data.
+  set("town", theme === "cover" ? { "fill-color": c.town, "fill-opacity": c.townFill } : { "fill-color": day ? "#7E93A6" : "#4E6484", "fill-opacity": ["interpolate", ["linear"], ["zoom"], 6, 0, 8, 0.34, 11, 0.42] });
   set("hills", { "hillshade-shadow-color": c.shadow, "hillshade-highlight-color": c.shine, "hillshade-accent-color": c.accent, "hillshade-exaggeration": c.relief });
   set("river", { "line-color": wet ? "#4BA3DF" : c.river, "line-width": ["interpolate", ["linear"], ["zoom"], 7, wet ? 1.6 : 0.8, 12, wet ? 6 : 3] });
   set("motor", { "line-color": roads ? "#E8A33D" : c.motor }); set("main", { "line-color": roads ? (day ? "#A9B8C6" : "#7C90AE") : c.main }); set("minor", { "line-color": c.minor }); set("rail", { "line-color": roads ? "#B9D0EC" : c.rail });

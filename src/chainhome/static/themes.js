@@ -1,5 +1,5 @@
 import { lateTone, trainAt } from "./symbols.js";
-import { AMBER, BLUE, CLEAN, GREY, cheapest, crossings, hourBars, hourly, lineChart, sourceBars } from "./chart.js";
+import { AMBER, BLUE, CLEAN, GREEN, GREY, RAMP, bars, cheapest, crossings, figures, hourBars, hourly, lineChart, sourceBars, statusStrip, table } from "./chart.js";
 import { SHAPE, speak } from "./situations.js";
 import { plainCamera, plainRoad, strikeDays, strikeHours, strikeWho } from "./plain.js";
 
@@ -89,6 +89,10 @@ const roads = {
       news: serious.length ? { rank: serious[0].what[2], tone: serious[0].what[1], text: `${serious[0].what[0]}, ${serious[0].p.road}` } : { rank: 0, text: L("Strade senza problemi segnalati", "No road problems reported") } };
   },
 };
+const TRAIN = { REG: L("Regionale", "Regional"), RV: L("Regionale veloce", "Fast regional"), RE: L("RegioExpress", "RegioExpress"), S: L("Suburbano", "Suburban"), IC: "Intercity", ICN: L("Intercity notte", "Night Intercity"), EC: "EuroCity", EN: "EuroNight", AV: L("Alta velocità", "High speed"), "ALTA VELOCITA'": L("Alta velocità", "High speed") };
+const stop = (name) => name.replace(/ Centrale$/, " C.le").replace(/ Porta Nuova$/, " P.N.").replace(/ Piazza Principe$/, " P.P.").replace(/^Zurich Hb$/i, L("Zurigo", "Zurich")).replace(/ Hb$/, "");
+const trip = (t) => (t.origin ? `${stop(t.from)} → ${stop(t.to)}` : L(`per ${stop(t.to)}`, `to ${stop(t.to)}`));
+const placeOf = (train, t) => { const i = train.stops.findIndex(([, ts]) => ts > t); return i > 0 && train.stops[i - 1][0] !== train.stops[i][0] ? L(`tra ${stop(train.stops[i - 1][0])} e ${stop(train.stops[i][0])}`, `between ${stop(train.stops[i - 1][0])} and ${stop(train.stops[i][0])}`) : ""; };
 const trains = {
   id: "trains", name: L("Treni", "Trains"), italian: true, reach: 40, needs: ["running", "boards", "events", "normal"], sources: ["trains", "rail"], live: true, usual: "late_trains", view: (d, home) => around(home, 48),
   build(d, home) {
@@ -105,9 +109,9 @@ const trains = {
       if (distance > 100) continue;
       moving++;
       const slow = train.late >= 5, next = train.stops.find(([, ts]) => ts > t);
-      const mark = { id: `train-${train.n}`, at, shape: "clear", run: { train, ways: d.running.ways }, tone: lateTone(train.late), size: 1, label: distance < 45 ? L(`per ${train.to}`, `to ${train.to}`) : "",
-        title: L(`Treno ${train.n} per ${train.to}`, `Train ${train.n} to ${train.to}`), detail: train.late > 0 ? L(`${count(train.late, "minuto", "minuti")} di ritardo`, `${count(train.late, "minute", "minutes")} late`) : L("In orario", "On time"),
-        rows: next ? [[L("Prossima fermata", "Next stop"), `${next[0]}, ${clock(next[1])}`]] : [], note: L("Posizione stimata dagli orari e dai ritardi.", "Position estimated from times and delays.") };
+      const mark = { id: `train-${train.n}`, at, shape: "clear", run: { train, ways: d.running.ways }, tone: lateTone(train.late), size: 1, label: distance < 45 ? trip(train) : "",
+        title: trip(train), detail: [`${TRAIN[train.kind] || upper((train.kind || L("treno", "train")).toLowerCase())} ${train.n}`, train.late > 0 ? L(`${count(train.late, "minuto", "minuti")} di ritardo`, `${count(train.late, "minute", "minutes")} late`) : L("in orario", "on time"), placeOf(train, t)].filter(Boolean).join(", "),
+        rows: [[L("Da", "From"), `${train.from}${train.origin ? "" : L(" o prima", " or before")}`], [L("A", "To"), train.to], ...(next ? [[L("Prossima fermata", "Next stop"), `${next[0]}, ${clock(next[1])}`]] : [])], note: L("Posizione stimata dagli orari e dai ritardi.", "Position estimated from times and delays.") };
       marks.push(mark);
       if (slow) late.push({ mark, late: train.late, distance });
     }
@@ -119,7 +123,7 @@ const trains = {
     return { marks, brief: stops.length ? count(stops.length, L("avviso", "notice"), L("avvisi", "notices")) : late.length ? L(`${late.length} in ritardo`, `${late.length} late`) : moving ? L("puntuali", "on time") : L("nessuno in viaggio", "none running"),
       items: [...stops, ...late.slice(0, 5).map((x) => x.mark)], more: moving ? L(`${count(moving, "treno", "treni")} in viaggio entro 100 km, posizione stimata.`, `${count(moving, "train", "trains")} running within 100 km, position estimated.`) : "",
       empty: moving ? L("Nessun ritardo oltre i 5 minuti.", "No delay over 5 minutes.") : L("In questo momento non risultano treni in viaggio.", "No trains running at the moment."),
-      news: stops.length ? { rank: stops[0].tone === "bad" ? 4 : 2, tone: stops[0].tone, text: L("Problemi su una linea ferroviaria", "Trouble on a railway line") } : worst?.late >= 15 ? { rank: 2, tone: "mid", text: L(`${worst.mark.title} in ritardo di ${worst.late} minuti`, `${worst.mark.title}, ${worst.late} minutes late`) } : { rank: 0, text: moving ? L("Treni quasi puntuali", "Trains nearly on time") : L("Nessun treno in viaggio", "No trains running") } };
+      news: stops.length ? { rank: stops[0].tone === "bad" ? 4 : 2, tone: stops[0].tone, text: L("Problemi su una linea ferroviaria", "Trouble on a railway line") } : worst?.late >= 15 ? { rank: 2, tone: "mid", text: L(`Treno ${worst.mark.title}, ${worst.late} minuti di ritardo`, `Train ${worst.mark.title}, ${worst.late} minutes late`) } : { rank: 0, text: moving ? L("Treni quasi puntuali", "Trains nearly on time") : L("Nessun treno in viaggio", "No trains running") } };
   },
 };
 const roadCameras = {
@@ -519,13 +523,18 @@ const operators = {
   },
 };
 const services_ = {
-  id: "online", name: L("Servizi", "Services"), needs: ["online"], sources: ["services"], view: () => EUROPE,
+  id: "online", name: L("Servizi", "Services"), needs: ["online", "line", "services7", "line24"], sources: ["services"], view: () => EUROPE,
   build(d) {
     const word = [L("Nessun guasto segnalato", "No fault reported"), L("Problema minore", "Minor problem"), L("Guasto", "Fault"), L("Guasto grave", "Serious fault")], all = list(d.online).map((f) => f.properties).sort((a, b) => b.level - a.level), bad = all.filter((p) => p.level), fine = all.filter((p) => !p.level);
     const items = bad.map((p) => ({ tone: p.level > 1 ? "bad" : "mid", title: p.name, detail: `${word[p.level]}${p.text ? `: ${p.text}` : ""}` }));
     if (fine.length) items.push({ tone: "ok", title: word[0], detail: fine.map((p) => p.name).join(", ") });
-    const serious = bad.filter((p) => p.level > 1);
-    return { marks: [], items, brief: serious.length ? count(serious.length, L("guasto", "fault"), L("guasti", "faults")) : bad.length ? L("problemi minori", "minor problems") : L("tutto regolare", "fine"), empty: L("Nessuna pagina di stato risponde.", "No status page answers."), more: L("Lo dicono i servizi stessi, spesso in ritardo. WhatsApp e Netflix non hanno una pagina di stato leggibile.", "This is what the services say, often late. WhatsApp and Netflix have no status page that can be read."),
+    const serious = bad.filter((p) => p.level > 1), past = d.services7?.series || {}, ms = list(d.line)[0]?.properties.sites?.ms || {}, answers = Object.entries(ms).sort((a, b) => (b[1] ?? 1e6) - (a[1] ?? 1e6));
+    const charts = centre ? [] : [
+      statusStrip({ title: L("Gli ultimi sette giorni", "The last seven days"), days: 7, now: now(), rows: all.map((p) => ({ name: p.name, values: past[`level/${p.name}`] || [] })), names: [L("regolare", "fine"), L("problema minore", "minor problem"), L("guasto", "fault"), L("guasto grave", "serious fault")], none: L("non ancora raccolto", "not collected yet"), stamp: (ts) => `${day(ts)}, ${clock(ts)}` }),
+      bars({ title: L("Quanto ci mettono a rispondere, da casa", "How long they take to answer, from home"), note: L("In millisecondi: sotto 100 non te ne accorgi", "In milliseconds: below 100 nobody notices"), rows: answers.map(([name, v]) => ({ name, value: v ?? 0, text: v == null ? L("muto", "silent") : `${number(v)} ms`, colour: v == null ? "#e0524d" : v > 200 ? AMBER : GREEN })) }),
+      lineChart({ title: L("La nostra linea nelle ultime 24 ore, in millisecondi", "Our line in the last 24 hours, in milliseconds"), lines: [{ name: L("Risposta", "Answer"), colour: BLUE, values: d.line24?.series?.ms || [] }], say: (v) => number(v), stamp: clock }),
+      table({ title: L("Problemi in corso", "Problems now"), heads: [L("Servizio", "Service"), L("Che cosa dice", "What it says"), L("Da", "Since")], rows: bad.map((p) => [{ text: p.name, colour: p.level > 1 ? "#e0524d" : "#e8b93c", strong: true }, p.text || word[p.level], p.since ? when(p.since) : ""]) })];
+    return { marks: [], items, charts, wide: true, brief: serious.length ? count(serious.length, L("guasto", "fault"), L("guasti", "faults")) : bad.length ? L("problemi minori", "minor problems") : L("tutto regolare", "fine"), empty: L("Nessuna pagina di stato risponde.", "No status page answers."), more: L("Lo dicono i servizi stessi, spesso in ritardo. WhatsApp e Netflix non hanno una pagina di stato leggibile.", "This is what the services say, often late. WhatsApp and Netflix have no status page that can be read."),
       news: serious.length ? { rank: 3, tone: "bad", text: L(`${serious[0].name}: guasto segnalato`, `${serious[0].name} reports a fault`) } : null };
   },
 };
@@ -550,7 +559,12 @@ const safety = {
   build(d) {
     const all = list(d.cyber).map((f) => f.properties).sort((a, b) => b.house - a.house || b.ts - a.ts), mine = all.filter((p) => p.house);
     const item = (p) => ({ id: `cyber-${p.uid}`, tone: p.exploited ? "bad" : p.house ? "mid" : "quiet", title: p.title, detail: `${p.exploited ? L("Già usata per attacchi. ", "Already used in attacks. ") : ""}${upper(when(p.ts))}`, links: [{ text: L("Leggi l’avviso", "Read the warning"), url: p.url }] });
-    return { marks: [], items: (mine.length ? mine : all).slice(0, 6).map(item), brief: mine.length ? L(`${mine.length} per la casa`, `${mine.length} for the house`) : L("nulla per la casa", "none for the house"), empty: L("Nessun avviso nelle ultime due settimane.", "No warning in the last two weeks."),
+    const lab = all.filter((p) => p.group === "lab"), used = all.filter((p) => p.exploited), FOR = { house: L("Casa", "Home"), lab: L("Server di casa", "Home server"), firms: L("Aziende", "Companies") }, order = ["house", "lab", "firms"], kind = (p) => (p.house ? "house" : p.group || "firms");
+    const charts = [
+      figures([[String(all.length), L("avvisi in due settimane", "warnings in two weeks")], [String(used.length), L("già usati per attacchi", "already used in attacks"), used.length ? "#ff8a78" : ""], [String(mine.length), L("su prodotti di casa", "about things at home"), mine.length ? "#ffc55c" : ""], [String(lab.length), L("su programmi da server", "about server programs")]]),
+      table({ title: L("Tutti gli avvisi, prima quelli che ti riguardano", "All the warnings, first those that concern you"), heads: [L("Per chi", "For whom"), L("Avviso", "Warning"), L("Già sfruttato", "Exploited"), L("Data", "Date")],
+        rows: [...all].sort((a, b) => order.indexOf(kind(a)) - order.indexOf(kind(b)) || b.exploited - a.exploited || b.ts - a.ts).slice(0, 40).map((p) => [{ text: FOR[kind(p)], colour: p.exploited ? "#e0524d" : kind(p) === "firms" ? "#5d7391" : "#e8b93c" }, { text: p.title, url: p.url, strong: kind(p) !== "firms" }, p.exploited ? L("sì", "yes") : "", new Date(p.ts * 1000).toLocaleDateString(LOCALE, { day: "numeric", month: "short" })]) })];
+    return { marks: [], charts, wide: true, items: (mine.length ? mine : all).slice(0, 6).map(item), brief: mine.length ? L(`${mine.length} per la casa`, `${mine.length} for the house`) : L("nulla per la casa", "none for the house"), empty: L("Nessun avviso nelle ultime due settimane.", "No warning in the last two weeks."),
       more: L("Avvisi dell’agenzia italiana per la cybersicurezza. Di solito basta aggiornare il programma o l’apparecchio.", "Warnings of the Italian cybersecurity agency. Usually an update of the program or device is enough.") };
   },
 };
@@ -583,17 +597,26 @@ const normal = {
     const all = (d.normal?.measures || []).filter((m) => MEASURED[m.key] && (!centre || !m.near)), known = all.filter((m) => m.level != null), odd = known.filter((m) => m.level), learning = all.filter((m) => m.level == null);
     const items = [...odd, ...known.filter((m) => !m.level)].map((m) => ({ tone: m.level ? "mid" : "ok", title: `${MEASURED[m.key][0]}${m.level ? (m.level > 0 ? L(": più del solito", ": more than usual") : L(": meno del solito", ": less than usual")) : ""}`, detail: upper(against(m)) }));
     items.push(...learning.slice(0, known.length ? 3 : 8).map((m) => ({ tone: "quiet", title: MEASURED[m.key][0], detail: L(`Raccolgo dati: ${m.days} giorni su ${m.needed}`, `Still learning: ${m.days} days of ${m.needed}`) })));
-    return { marks: [], items, brief: odd.length ? count(odd.length, L("fuori dalla norma", "unusual"), L("fuori dalla norma", "unusual")) : known.length ? L("sì", "yes") : L("raccolgo dati", "learning"), empty: L("Nessun dato in questo momento.", "Nothing measured right now."),
+    const value = (m, v) => `${number(v, Math.abs(v) < 10 ? 1 : 0)}${MEASURED[m.key][1] || ""}`, charts = [table({ title: L("Adesso, rispetto al solito", "Now, against the usual"), heads: [L("Che cosa", "What"), L("Adesso", "Now"), L("Di solito", "Usually"), L("Giudizio", "Verdict")],
+      rows: [...odd, ...known.filter((m) => !m.level), ...learning].map((m) => [{ text: MEASURED[m.key][0], colour: m.level == null ? "#5d7391" : m.level ? "#e8b93c" : GREEN, strong: Boolean(m.level) }, value(m, m.value), m.level == null ? "" : value(m, m.usual), m.level == null ? L(`imparo: ${m.days} giorni su ${m.needed}`, `learning: ${m.days} days of ${m.needed}`) : m.level > 0 ? L("più del solito", "more than usual") : m.level < 0 ? L("meno del solito", "less than usual") : L("nella norma", "as usual")]) })];
+    return { marks: [], items, charts, wide: true, brief: odd.length ? count(odd.length, L("fuori dalla norma", "unusual"), L("fuori dalla norma", "unusual")) : known.length ? L("sì", "yes") : L("raccolgo dati", "learning"), empty: L("Nessun dato in questo momento.", "Nothing measured right now."),
       more: L("Confronto con la stessa ora dei giorni passati, fino a otto settimane. Fuori dalla norma non significa pericoloso: può essere una festa o un’esercitazione.", "Compared with the same hour of the days before, up to eight weeks. Unusual does not mean dangerous: it may be a holiday or an exercise."),
       news: odd.length ? { rank: 2, tone: "mid", text: `${MEASURED[odd[0].key][0]}: ${odd[0].level > 0 ? L("più del solito", "more than usual") : L("meno del solito", "less than usual")}` } : null };
   },
 };
 const power = {
-  id: "power", name: L("Rete europea", "European grid"), needs: ["grid"], sources: ["grid"], view: () => EUROPE,
+  id: "power", name: L("Rete europea", "European grid"), needs: ["grid", "grid24", "prices", "countries"], sources: ["grid"], view: () => [[-10, 36], [32, 62]],
   build(d) {
+    const costs = list(d.prices).map((f) => ({ ...f.properties, at: spot(f) })).filter((p) => now() - p.ts < 1.5 * DAY).sort((a, b) => a.mean - b.mean), fifth = (i) => RAMP[Math.min(4, Math.floor(i / costs.length * 5))], paint = new Map(costs.map((p, i) => [p.country, fifth(i)])), italy = costs.findIndex((p) => p.country === "IT"), cents = (v) => `${number(v / 10, 1)}`, past = d.grid24?.series || {}, mean = past.mean || [], low = Math.min(...(past.low || mean).map((p) => p[1])), high = Math.max(...(past.high || mean).map((p) => p[1]));
+    const charts = [
+      lineChart({ title: L("Frequenza nelle ultime 24 ore, in hertz", "Frequency in the last 24 hours, in hertz"), lines: [{ name: L("Media", "Mean"), colour: BLUE, values: mean }, { name: L("Minima", "Lowest"), colour: GREY, dash: true, values: past.low || [] }, { name: L("Massima", "Highest"), colour: GREY, dash: true, values: past.high || [] }], say: (v) => number(v, 2), stamp: clock }),
+      mean.length > 10 ? figures([[number(low, 2), L("minimo in 24 ore", "lowest in 24 hours")], [number(high, 2), L("massimo in 24 ore", "highest in 24 hours")], ["49,80".replace(",", L(",", ".")), L("qui scattano gli allarmi", "here alarms start")]]) : null,
+      table({ title: L("Quanto costa oggi l’elettricità", "What electricity costs today"), note: L("Prezzo all’ingrosso medio, centesimi al kWh", "Mean wholesale price, cents per kWh"), heads: [L("Paese", "Country"), L("Media", "Mean"), L("Minimo", "Lowest"), L("Massimo", "Highest")], rows: costs.map((p) => [{ text: country(p.country), colour: paint.get(p.country), strong: p.country === "IT" }, { text: cents(p.mean), strong: p.country === "IT" }, cents(p.low), cents(p.high)]) })];
+    const shade = list(d.countries).filter((f) => paint.has(f.properties.code)).map((f) => ({ ...f, properties: { tone: paint.get(f.properties.code) } })), priced = costs.map((p) => ({ id: `price-${p.country}`, at: p.at, shape: "square", tone: paint.get(p.country), size: 0.55, label: cents(p.mean), title: country(p.country), detail: L(`Oggi in media ${cents(p.mean)} centesimi al kWh all’ingrosso`, `Today ${cents(p.mean)} cents per kWh on average, wholesale`), rows: [[L("Adesso", "Now"), cents(p.now)], [L("Minimo", "Lowest"), cents(p.low)], [L("Massimo", "Highest"), cents(p.high)]] }));
+    const rank = italy < 0 ? [] : [{ tone: "quiet", title: L(`Oggi in Italia: ${cents(costs[italy].mean)} centesimi al kWh`, `Italy today: ${cents(costs[italy].mean)} cents per kWh`), detail: L(`${italy + 1}ª meno cara su ${costs.length} Paesi. La più economica: ${country(costs[0].country)}, ${cents(costs[0].mean)}`, `${italy + 1} of ${costs.length} countries, cheapest first. The cheapest: ${country(costs[0].country)}, ${cents(costs[0].mean)}`) }];
     const [ts, value] = (d.grid?.values || []).at(-1) || [], off = Math.abs(value - 50), fresh = ts && now() - ts < 1800, tone = off > 0.2 ? "bad" : off > 0.1 ? "mid" : "ok";
-    return { marks: [], brief: fresh ? (tone === "ok" ? L("in equilibrio", "balanced") : L("in difficoltà", "strained")) : L("nessun dato", "no data"), empty: L("Il dato non è aggiornato.", "The reading is not recent."),
-      items: fresh ? [{ tone, title: `${number(value, 2)} Hz`, detail: tone === "ok" ? L("La rete europea lavora a 50 Hz. Un valore così vicino indica che produzione e consumi sono in equilibrio.", "The European grid runs at 50 Hz. This close means supply and demand match.") : L("La rete europea lavora a 50 Hz. Uno scarto così è insolito.", "The European grid runs at 50 Hz. Such a gap is unusual.") }] : [],
+    return { marks: priced, shade, charts, more: costs.length ? L("Più il colore è chiaro, più l’elettricità costa oggi. È il prezzo all’ingrosso, senza tasse e trasporto; nei Paesi con più zone ne è mostrata una.", "The lighter the colour, the dearer electricity is today. Wholesale price, without taxes and transport; of countries with several zones one is shown.") : "", brief: fresh ? (tone === "ok" ? L("in equilibrio", "balanced") : L("in difficoltà", "strained")) : L("nessun dato", "no data"), empty: L("Il dato non è aggiornato.", "The reading is not recent."),
+      items: fresh ? [{ tone, title: `${number(value, 2)} Hz`, detail: tone === "ok" ? L("La rete europea lavora a 50 Hz. Un valore così vicino indica che produzione e consumi sono in equilibrio.", "The European grid runs at 50 Hz. This close means supply and demand match.") : L("La rete europea lavora a 50 Hz. Uno scarto così è insolito.", "The European grid runs at 50 Hz. Such a gap is unusual.") }, ...rank] : rank,
       news: fresh && tone !== "ok" ? { rank: 3, tone, text: L("Rete elettrica europea in difficoltà", "European power grid strained") } : fresh ? { rank: 0, text: L("Rete elettrica in equilibrio", "The power grid is balanced") } : null };
   },
 };

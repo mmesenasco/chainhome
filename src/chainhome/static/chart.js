@@ -67,6 +67,44 @@ export function sourceBars({ title, rows, say, names }) {
   box.append(head, said, ...rows.map((r) => { const bar = document.createElement("i"), line = div("chart-row", Object.assign(document.createElement("span"), { textContent: r.name }), div("chart-track", bar), Object.assign(document.createElement("span"), { textContent: say(r.value) })); bar.style.width = `${Math.max(1, r.value / top * 100)}%`; bar.style.background = r.clean ? GREEN : GREY; return line; }));
   return box;
 }
+const node = (tag, props = {}, ...inside) => { const e = Object.assign(document.createElement(tag), props); e.append(...inside); return e; };
+// One bar for each thing measured now: rows of { name, value, text, colour }.
+export function bars({ title, rows, note = "" }) {
+  if (!rows.length) return null;
+  const top = Math.max(...rows.map((r) => r.value), 1), box = div("chart", node("b", { textContent: title }), div("chart-said", note));
+  for (const r of rows) { const bar = document.createElement("i"); bar.style.width = `${Math.max(1, r.value / top * 100)}%`; bar.style.background = r.colour || BLUE; box.append(div("chart-row", node("span", { textContent: r.name }), div("chart-track", bar), node("span", { textContent: r.text }))); }
+  return box;
+}
+// A row of days for each service, as status pages do. rows: { name, values: [[ts, level]] }.
+const STATE = [GREEN, "#e8b93c", "#e8803c", "#e0524d"];
+export function statusStrip({ title, rows, days, now, names, none, stamp, cells = 28 }) {
+  const span = days * 86400 / cells, start = Math.ceil(now / span) * span - days * 86400, said = div("chart-said"), rest = () => said.replaceChildren(...[...names.map((n, i) => [n, STATE[i]]), [none, "#33445f"]].map(([n, colour]) => { const i = document.createElement("i"); i.style.borderTopColor = colour; return node("span", {}, i, n); }));
+  rest();
+  const box = div("chart strip", node("b", { textContent: title }), said);
+  for (const r of rows) {
+    const line = div("strip-cells");
+    for (let c = 0; c < cells; c++) {
+      const from = start + c * span, some = r.values.filter(([t]) => t >= from && t < from + span).map((p) => p[1]), worst = some.length ? Math.max(...some) : null, cell = document.createElement("i");
+      cell.style.background = worst == null ? "#33445f" : STATE[Math.min(3, Math.round(worst))];
+      cell.onpointerenter = () => { said.textContent = `${r.name}, ${stamp(from)}: ${worst == null ? none : names[Math.min(3, Math.round(worst))]}`; };
+      line.append(cell);
+    }
+    line.onpointerleave = rest;
+    box.append(div("strip-row", node("span", { textContent: r.name }), line));
+  }
+  return box;
+}
+// heads: names of the columns; rows: cells as text, or { text, url, colour, strong }.
+export function table({ title, heads, rows, note = "" }) {
+  if (!rows.length) return null;
+  const cell = (c) => { const v = c && typeof c === "object" ? c : { text: c }, td = node("td", { className: v.strong ? "strong" : "" }); if (v.colour) { const i = document.createElement("i"); i.style.background = v.colour; td.append(i); } td.append(v.url ? node("a", { href: v.url, target: "_blank", rel: "noopener noreferrer", textContent: v.text }) : v.text ?? ""); return td; };
+  return div("chart sheet-table", node("b", { textContent: title }), ...(note ? [div("chart-said", note)] : []), node("table", {}, node("thead", {}, node("tr", {}, ...heads.map((h) => node("th", { textContent: h })))), node("tbody", {}, ...rows.map((r) => node("tr", {}, ...r.map(cell))))));
+}
+// A few numbers that sum up the rest.
+export const figures = (list) => div("chart figures", ...list.map(([value, name, colour]) => { const b = node("strong", { textContent: value }); if (colour) b.style.color = colour; return node("div", {}, b, node("span", { textContent: name })); }));
+// From cheap to dear, in one hue: the darker, the cheaper.
+export const RAMP = ["#23466b", "#2f669a", "#4a8bc4", "#86b6e0", "#cfe3f6"];
+
 // Fifteen-minute prices, one value for each hour from the start of today.
 export function hourly(values, from) {
   const hours = new Map();
