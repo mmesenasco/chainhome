@@ -22,7 +22,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `overhead` | Airliners within 60 km now, with the route they usually fly; nothing is kept, private aircraft are left out | 1 min | Off until you set a FlyItalyADSB key; CC BY-SA 4.0 |
 | `gdelt` | News volume and conflict per country, violent events | 15 min | Media attention, not facts; single events are often misfiled |
 | `ioda` | Internet outages per country | 15 min | Two methods agreeing is a confirmation |
-| `grid` | Frequency of the European power grid, second by second | 3 min | energy-charts.info, CC BY 4.0; at most two requests a minute allowed, about two minutes late |
+| `grid` | Frequency of the European power grid, second by second; minute by minute from the reserve | 3 min | energy-charts.info, CC BY 4.0; at most two requests a minute allowed, about two minutes late. When it is away: MAVIR through the [Rebase Grid API](https://grid.rebase.energy), no key; MAVIR publishes no terms, so do not republish these |
 | `noaa_scales` | Solar and geomagnetic storms | 30 min | Rules out a natural cause for GNSS trouble |
 | `ingv` | Earthquakes: any within 150 km, M 2+ in Italy | 5 min | |
 | `dpc_bulletin` | Civil Protection alert level for each zone, today and tomorrow | 30 min | Tortona is in zone "Scrivia" |

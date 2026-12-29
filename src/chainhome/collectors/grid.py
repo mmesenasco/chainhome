@@ -2,6 +2,10 @@
 
 It falls when power is missing and rises when there is too much. A large jump is the first sign,
 within seconds, that a power station, a line or a whole country has gone.
+
+Energy-Charts gives a value a second, but is sometimes away for days. Then the reserve is asked: a
+value a minute from the Hungarian operator MAVIR, through the Rebase Grid API, which needs no key.
+A minute hides a jump of a few seconds, so the first is tried again every quarter of an hour.
 """
 
 from __future__ import annotations
@@ -11,10 +15,14 @@ import statistics
 import time
 from typing import Any
 
-from ..collector import Collector
+import aiohttp
+
+from ..collector import Collector, RateLimited, parse_utc
 from ..db import Batch, Event, Sample
 
 URL = "https://api.energy-charts.info/frequency"
+RESERVE = "https://grid.rebase.energy/api/v1/views/frequency"
+TRY_AGAIN = 900
 WINDOW = 1800  # seconds asked for each time: enough to judge a quarter of an hour
 # Minutes on end beyond a deviation, in hertz, that put the grid in the "alert state" of the
 # European rules (Commission Regulation 2017/1485, article 18 and annex III).
@@ -42,16 +50,49 @@ class Grid(Collector):
     interval = 180  # the limit is two requests a minute
     max_data_age = 1800
     sample_days = 60
-    attribution = "energy-charts.info, Fraunhofer ISE, CC BY 4.0"
+    attribution = ("energy-charts.info, Fraunhofer ISE, CC BY 4.0; in reserve MAVIR through "
+                   "the Rebase Grid API")
 
     async def collect(self) -> Batch:
         now = int(time.time())
-        _, body, _ = await self.get(URL, params={
-            "region": "DE-Freiburg", "start": str(now - WINDOW), "end": str(now)})
         episode = json.loads(self.db.get_state("grid.episode") or "null")
-        batch, episode = self.build(body, episode)
+        problem = "Energy-Charts is away"
+        result = None
+        if now >= int(self.db.get_state("grid.first_again") or 0):
+            try:
+                _, body, _ = await self.get(URL, params={
+                    "region": "DE-Freiburg", "start": str(now - WINDOW), "end": str(now)})
+                result = self.build(body, episode)
+                if now - (result[0].data_ts or 0) > self.max_data_age:
+                    raise ValueError("no recent measurement")
+            except (RateLimited, aiohttp.ClientError, TimeoutError, ValueError, KeyError) as exc:
+                result = None
+                problem = f"Energy-Charts: {type(exc).__name__} {exc}"[:120]
+                wait = exc.seconds if isinstance(exc, RateLimited) else 0
+                self.db.set_state("grid.first_again", str(int(now + max(TRY_AGAIN, wait))))
+        if result is None:
+            try:
+                _, body, _ = await self.get(RESERVE)
+                result = self.build_reserve(body, episode)
+            except (RateLimited, aiohttp.ClientError, TimeoutError, ValueError, KeyError) as exc:
+                raise RuntimeError(f"{problem}; reserve: {type(exc).__name__} {exc}") from None
+            result[0].note += f"; from the reserve. {problem}"
+        batch, episode = result
         self.db.set_state("grid.episode", json.dumps(episode))
         return batch
+
+    def build_reserve(self, body: bytes, episode: dict[str, Any] | None
+                      ) -> tuple[Batch, dict[str, Any] | None]:
+        area = next(a for a in json.loads(body)["areas"] if a["area"] == "CESA")
+        values = sorted((parse_utc(s["t"]), s["hz"]) for s in area["samples"]
+                        if s["hz"] is not None and 45 < s["hz"] < 55)
+        values = [x for x in values if x[0] > values[-1][0] - WINDOW]
+        if len(values) < 5:
+            raise ValueError("no recent measurement")
+        minutes: dict[int, list[float]] = {}
+        for t, v in values:
+            minutes.setdefault(t // 60, []).append(v)
+        return self.judge(values, minutes, values[-1], episode)
 
     def build(self, body: bytes, episode: dict[str, Any] | None
               ) -> tuple[Batch, dict[str, Any] | None]:
@@ -60,7 +101,6 @@ class Grid(Collector):
                   if v is not None and 45 < v < 55]
         if len(values) < 60:
             raise ValueError("no recent measurement")
-        ts = values[-1][0]
         # The median of five seconds: one wrong reading is not a jump.
         smooth = [(values[i][0], statistics.median(v for _, v in values[i - 2:i + 3]))
                   for i in range(2, len(values) - 2)]
@@ -69,7 +109,12 @@ class Grid(Collector):
             groups.setdefault(t // 60, []).append(v)
         # A minute that has just begun would be judged on a few seconds.
         minutes = {m: v for m, v in groups.items() if len(v) >= 40}
-        batch = Batch(data_ts=ts)
+        return self.judge(smooth, minutes, values[-1], episode)
+
+    def judge(self, smooth: list[tuple[int, float]], minutes: dict[int, list[float]],
+              last: tuple[int, float], episode: dict[str, Any] | None
+              ) -> tuple[Batch, dict[str, Any] | None]:
+        batch = Batch(data_ts=last[0])
         for m, v in minutes.items():
             batch.samples += [Sample("mean", m * 60, round(statistics.fmean(v), 4)),
                               Sample("low", m * 60, min(v)), Sample("high", m * 60, max(v))]
@@ -89,6 +134,6 @@ class Grid(Collector):
                 severity=3 if off >= GRAVE else 2 if off >= LARGE else 1,
                 title=f"European grid frequency {word}: {episode['worst']:.3f} Hz",
                 data={"worst": round(episode["worst"], 4), "until": episode["last"]}))
-        batch.note = f"{values[-1][1]:.3f} Hz, between {min(v for _, v in smooth):.3f} and " \
+        batch.note = f"{last[1]:.3f} Hz, between {min(v for _, v in smooth):.3f} and " \
                      f"{max(v for _, v in smooth):.3f} in the last half hour"
         return batch, episode
