@@ -15,12 +15,14 @@ from collections import Counter
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import aiohttp
 
 from .. import normal
 from ..collector import Collector, RateLimited, parse_utc, retry_after
 from ..db import Batch, Event, Sample, Track
+from ..geo import COUNTRY_POINTS
 
 API = "https://web-api.tp.entsoe.eu/api"
 ITALY, NORTH = "10YIT-GRTN-----B", "10Y1001A1001A73I"
@@ -39,9 +41,12 @@ log = logging.getLogger("chainhome")
 PAST = 56 * 86400  # asked once, to know at once what is usual
 SPAN = 30 * 3600  # figures come one or two hours late, sometimes more
 STEP = {"PT15M": 900, "PT30M": 1800, "PT60M": 3600, "PT1H": 3600}
-# Use so far below the forecast, for two readings on end, is not a mild day: something is off.
+# The newest figures of Italy come one zone at a time: until all are in, the sum is far too low. A
+# reading so far below the forecast is not believed until it has stayed so for hours.
 MISSING = 0.75
+SETTLED = 4 * 3600
 CENTRE = (42.5, 12.5)
+ROME = ZoneInfo("Europe/Rome")
 NAMES = {"electricity": ("Electricity used in Italy:", ("GW", 1000)),
          "power_import": ("Electricity from the north:", ("GW", 1000)),
          "power_price": ("Price of electricity in the north:", ("€/MWh", 1))}
@@ -145,7 +150,17 @@ class Entsoe(Collector):
         batch = await self.latest(now)
         self.db.store(self.name, batch, private=self.private)
         batch.events += self.unusual(now)
+        self.withdraw({e.uid for e in batch.events}, now)
         return batch
+
+    def withdraw(self, current: set[str], now: int) -> None:
+        """What was said on figures that later changed is taken back."""
+        for r in self.db.rows("SELECT uid FROM events WHERE source=? AND ts > ? AND kind IN "
+                              "('power_missing', 'power_odd')", (self.name, now - 86400)):
+            if r["uid"] not in current:
+                with self.db.conn:
+                    self.db.conn.execute("DELETE FROM events WHERE source=? AND uid=?",
+                                         (self.name, r["uid"]))
 
     def unusual(self, now: int) -> list[Event]:
         """What is far from the same hours of the last weeks, told once a day."""
@@ -191,8 +206,15 @@ class Entsoe(Collector):
     def build(self, docs: dict[str, bytes], now: int) -> Batch:
         load, plan, price = (total(docs[k]) for k in ("load", "plan", "price"))
         made = generation(docs["made"])
+        whole_day = dict(load)
+        load = {t: v for t, v in load.items() if now - t > SETTLED
+                or v >= MISSING * self.planned(plan, t)}
         if not load:
             raise ValueError("ENTSO-E has no recent figures for Italy")
+        for t in whole_day.keys() - load.keys():  # kept by an earlier version
+            with self.db.conn:
+                self.db.conn.execute("DELETE FROM samples WHERE source=? AND series='load' "
+                                     "AND ts=?", (self.name, t))
         batch = Batch(data_ts=max(load))
         for key, rows in (("load", load), ("plan", plan), ("price/north", price)):
             batch.samples += [Sample(key, t, round(v, 2)) for t, v in rows.items()]
@@ -215,7 +237,12 @@ class Entsoe(Collector):
         # The last moment told by most kinds of plant: some are later than others.
         told = Counter(t for rows in made.values() for t in rows)
         if told:
-            full = max(t for t, n in told.items() if n >= 0.8 * max(told.values()))
+            def enough(t: int) -> bool:
+                """Not only most kinds of plant, but most of the zones too."""
+                sent = sum(rows.get(t, 0) for rows in made.values()) + sum(whole.get(t, [0]))
+                return sent >= 0.6 * self.planned(plan, t)
+            many = [t for t, n in told.items() if n >= 0.8 * max(told.values())]
+            full = max([t for t in many if enough(t)] or many)
             mix = {k: round(rows[full]) for k, rows in made.items() if rows.get(full)}
             supply = sum(v for v in mix.values() if v > 0)
             data |= {"mix": mix, "mix_ts": full, "clean": round(
@@ -231,8 +258,8 @@ class Entsoe(Collector):
             low = min(ahead, key=lambda t: (ahead[t], t))
             data |= {"cheapest": low, "cheapest_price": round(ahead[low], 1)}
         batch.snapshot = [Track("italy", at, *CENTRE, data)]
-        last = sorted(load)[-2:]
-        if len(last) == 2 and all((p := self.planned(plan, t)) and load[t] < MISSING * p
+        last = sorted(load)[-4:]
+        if len(last) == 4 and all((p := self.planned(plan, t)) and load[t] < MISSING * p
                                   for t in last):
             batch.events.append(Event(
                 uid=f"load-{datetime.fromtimestamp(at, UTC):%Y%m%d}", kind="power_missing",
@@ -246,3 +273,63 @@ class Entsoe(Collector):
     def planned(plan: dict[int, float], ts: int) -> float:
         """The forecast in force at a time: it may have longer steps than the readings."""
         return next((plan[t] for t in range(ts - ts % 900, ts - 3600, -900) if t in plan), 0)
+
+
+PRICE_ZONES = {  # one zone speaks for a country that has several
+    "IT": NORTH, "FR": "10YFR-RTE------C", "DE": "10Y1001A1001A82H", "AT": "10YAT-APG------L",
+    "CH": "10YCH-SWISSGRIDZ", "SI": "10YSI-ELES-----O", "HR": "10YHR-HEP------M",
+    "ES": "10YES-REE------0", "PT": "10YPT-REN------W", "BE": "10YBE----------2",
+    "NL": "10YNL----------L", "PL": "10YPL-AREA-----S", "CZ": "10YCZ-CEPS-----N",
+    "SK": "10YSK-SEPS-----K", "HU": "10YHU-MAVIR----U", "RO": "10YRO-TEL------P",
+    "BG": "10YCA-BULGARIA-R", "GR": "10YGR-HTSO-----Y", "DK": "10YDK-1--------W",
+    "NO": "10YNO-2--------T", "SE": "10Y1001A1001A46L", "FI": "10YFI-1--------U",
+    "EE": "10Y1001A1001A39I", "LV": "10YLV-1001A00074", "LT": "10YLT-1001A0008Q",
+}
+
+
+class PowerPrices(Entsoe):
+    """What electricity costs today on the exchanges of Europe, country by country."""
+
+    name = "power_prices"
+    interval = 3 * 3600
+    max_data_age = 36 * 3600
+    local = False
+
+    async def collect(self) -> Batch:
+        now, found, silent = int(time.time()), {}, []
+        start = now - now % 86400 - 2 * 3600
+        for code, zone in PRICE_ZONES.items():
+            try:
+                found[code] = total(await self.ask(start, now + 86400, documentType="A44",
+                                                   in_Domain=zone, out_Domain=zone))
+            except RateLimited:
+                raise
+            except (RuntimeError, ValueError) as exc:
+                if "token" in str(exc):
+                    raise
+                silent.append(code)
+            await asyncio.sleep(0.3)
+        batch = self.prices(found, now)
+        if silent:
+            batch.note += f"; PARTIAL, no answer for {', '.join(silent)}"
+        return batch
+
+    def prices(self, found: dict[str, dict[int, float]], now: int) -> Batch:
+        batch = Batch(snapshot=[])
+        today = datetime.fromtimestamp(now, ROME).date()
+        for code, rows in found.items():
+            day = {t: v for t, v in rows.items()
+                   if datetime.fromtimestamp(t, ROME).date() == today}
+            if len(day) < 12:
+                continue
+            here = max((t for t in day if t <= now), default=min(day))
+            mean = round(sum(day.values()) / len(day), 1)
+            batch.snapshot.append(Track(code, here, *COUNTRY_POINTS.get(code, CENTRE), {
+                "country": code, "mean": mean, "now": round(day[here], 1),
+                "low": round(min(day.values()), 1), "high": round(max(day.values()), 1)}))
+            batch.samples.append(Sample(f"day/{code}", min(day), mean))
+        if not batch.snapshot:
+            raise ValueError("ENTSO-E has no price for today")
+        batch.data_ts = max(t.ts for t in batch.snapshot)
+        batch.note = f"prices of today in {len(batch.snapshot)} countries"
+        return batch

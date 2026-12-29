@@ -32,7 +32,7 @@ const SPAN = 48 * 3600, URLS = {
   events: () => `/api/events?since=${Math.floor(now() - SPAN)}&limit=8000`, running: () => "/api/trains", boards: () => "/api/now/trains", cameras: () => "/api/now/cameras", webcams: () => "/api/now/webcams", mine: () => "/api/now/my_webcams",
   stations: () => "/api/stations", cities: () => "/api/cities", replay: () => "/api/replay?hours=24", radarDay: () => "/api/radar?hours=24", radar: () => "/api/radar?hours=3", clouds: () => "/api/clouds", lightning: () => "/api/lightning", planes: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_area`,
   military: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_military`, cells: () => `/api/cells?since=${Math.floor(now() - 86400)}`, fires: () => "/api/now/fires", air: () => "/api/air", ships: () => "/api/ships",
-  infrastructure: () => "/api/infrastructure", sirens: () => "/api/now/sirens", ukraine: () => "/static/ukraine.json", airspace: () => "/api/now/easa_airspace", grid: () => `/api/samples?source=grid&series=mean&since=${Math.floor(now() - 3600)}`, news: () => "/api/now/local_news", line: () => "/api/now/home_line", atlas: () => "/api/now/atlas", networks: () => "/api/now/networks", exchanges: () => "/api/now/exchanges", online: () => "/api/now/services", blocked: () => "/api/now/blocked", cloudflare: () => "/api/now/cf_radar", sigmet: () => "/api/now/sigmet", navarea: () => "/api/now/navarea", travel: () => "/api/now/travel_advice", normal: () => "/api/normal", situations: () => "/api/situations", airliners: () => "/api/now/overhead", cuts: () => "/api/now/power_cuts", italy: () => "/api/now/entsoe", records: () => "/api/records", airYesterday: () => "/api/now/air_piedmont", pollen: () => "/api/now/pollen", charging: () => "/api/now/charging", airStations: () => "/api/now/air_measured", windStations: () => "/api/now/wind_measured", slides: () => "/api/slides", power: () => "/api/energy", pumps: () => "/api/now/fuel", forecast: () => "/api/now/rain_forecast", breeze: () => "/api/now/wind", meteoalarm: () => "/api/now/meteoalarm", emergencies: () => "/api/now/emergencies", flood: () => "/api/flood", tremor: () => `/api/samples?source=seismograph&series=strength&since=${Math.floor(now() - 3600)}`, seveso: () => "/static/seveso.json", countries: () => "/static/countries.json", cyber: () => `/api/events?source=cyber&since=${Math.floor(now() - 14 * 86400)}`, status: () => "/api/status",
+  infrastructure: () => "/api/infrastructure", sirens: () => "/api/now/sirens", ukraine: () => "/static/ukraine.json", airspace: () => "/api/now/easa_airspace", grid: () => `/api/samples?source=grid&series=mean&since=${Math.floor(now() - 3600)}`, news: () => "/api/now/local_news", line: () => "/api/now/home_line", atlas: () => "/api/now/atlas", networks: () => "/api/now/networks", exchanges: () => "/api/now/exchanges", online: () => "/api/now/services", blocked: () => "/api/now/blocked", cloudflare: () => "/api/now/cf_radar", sigmet: () => "/api/now/sigmet", navarea: () => "/api/now/navarea", travel: () => "/api/now/travel_advice", services7: () => "/api/history/services?days=7", line24: () => "/api/history/home_line?days=1", grid24: () => "/api/history/grid?days=1", prices: () => "/api/now/power_prices", normal: () => "/api/normal", situations: () => "/api/situations", airliners: () => "/api/now/overhead", cuts: () => "/api/now/power_cuts", italy: () => "/api/now/entsoe", records: () => "/api/records", airYesterday: () => "/api/now/air_piedmont", pollen: () => "/api/now/pollen", charging: () => "/api/now/charging", airStations: () => "/api/now/air_measured", windStations: () => "/api/now/wind_measured", slides: () => "/api/slides", power: () => "/api/energy", pumps: () => "/api/now/fuel", forecast: () => "/api/now/rain_forecast", breeze: () => "/api/now/wind", meteoalarm: () => "/api/now/meteoalarm", emergencies: () => "/api/now/emergencies", flood: () => "/api/flood", tremor: () => `/api/samples?source=seismograph&series=strength&since=${Math.floor(now() - 3600)}`, seveso: () => "/static/seveso.json", countries: () => "/static/countries.json", cyber: () => `/api/events?source=cyber&since=${Math.floor(now() - 14 * 86400)}`, status: () => "/api/status",
 };
 const FIXED = new Set(["infrastructure", "ukraine", "countries", "flood", "slides", "seveso"]), memory = new Map();
 let home, base, config, spot = null; // home: the centre of everything shown; spot: another place, if one was searched
@@ -285,18 +285,33 @@ function stages() {
         body.append(row);
       }
       if (!doc.items.length && doc.empty) body.append(el("p", { textContent: doc.empty }));
-      for (const chart of doc.charts || []) if (chart) body.append(chart);
+      if (phone.matches) for (const chart of doc.charts || []) if (chart) body.append(chart);
       if (doc.more) body.append(el("p", { textContent: doc.more }));
       part.append(body);
     }
     return part;
   }));
+  sheet(docs[stage], theme.stages[stage]);
   if (focus >= 0) box.querySelectorAll("button")[focus]?.focus({ preventScroll: true }); // a refresh must not lose the place
   const last = stage === theme.stages.length - 1, next = $("next");
   next.replaceChildren(last ? L("Tutti i percorsi", "All paths") : `${L("Avanti:", "Next:")} ${theme.stages[stage + 1].name}`, icon(ARROW));
   next.onclick = () => (last ? go(null) : go(theme, stage + 1));
 }
-const padding = () => (phone.matches ? { top: 90, bottom: Math.round(innerHeight * 0.5), left: 24, right: 24 } : { top: 100, bottom: 50, left: 470, right: 60 });
+// Charts and tables lie over the part of the map that is not needed: beside it, or on all of it.
+let folded = false;
+function sheet(doc, stage) {
+  const box = $("sheet"), charts = (!phone.matches && doc?.charts || []).filter(Boolean), kept = box.dataset.stage === stage?.id ? box.scrollTop : 0;
+  box.hidden = !charts.length;
+  if (box.hidden) { box.replaceChildren(); return; }
+  box.dataset.stage = stage.id;
+  box.className = `${doc.wide ? "wide" : ""} ${folded ? "folded" : ""}`;
+  const fold = el("button", { className: "plain", textContent: folded ? L("Mostra grafici e tabelle", "Show charts and tables") : L("Nascondi", "Hide"), ariaExpanded: String(!folded) });
+  fold.onclick = () => { folded = !folded; sheet(doc, stage); };
+  box.replaceChildren(el("div", { className: "sheet-top" }, folded ? "" : el("h2", { textContent: stage.name }), fold), ...(folded ? [] : [el("div", { className: "sheet-body" }, ...charts)]));
+  box.scrollTop = kept;
+}
+const beside = () => { const doc = view.docs[view.stage]; return !phone.matches && !folded && !doc?.wide && doc?.charts?.some(Boolean); };
+const padding = () => (phone.matches ? { top: 90, bottom: Math.round(innerHeight * 0.5), left: 24, right: 24 } : { top: 100, bottom: 50, left: 470, right: beside() ? 480 : 60 });
 function frame() {
   map.fitBounds(view.theme.stages[view.stage].view(view.data, home), { padding: padding(), pitch: 0, bearing: 0, duration: travelTime(1600), maxZoom: 12 });
 }
@@ -548,6 +563,7 @@ async function route() {
   view = { theme, stage, docs: theme && !changed ? view.docs : [], data: theme && !changed ? view.data : {} };
   $("veil").hidden = Boolean(theme);
   document.title = theme ? `${theme.name}, Chainhome` : "Chainhome";
+  if (!theme || theme === RADAR) sheet(null);
   if (!theme) {
     turn++; pick(null); leavePast(); player(null); cover(); dress();
     paint(map, { marks: [] }, THEMES[0]);

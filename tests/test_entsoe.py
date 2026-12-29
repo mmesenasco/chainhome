@@ -5,7 +5,15 @@ from dataclasses import replace
 
 import pytest
 
-from chainhome.collectors.entsoe import NEIGHBOURS, Entsoe, generation, series, total
+from chainhome.collectors.entsoe import (
+    NEIGHBOURS,
+    Entsoe,
+    PowerPrices,
+    generation,
+    series,
+    total,
+)
+from chainhome.db import Batch, Event, Sample
 
 T0 = 1798545600  # 2026-12-29 12:00 UTC
 TOKEN = "not-a-real-token"  # noqa: S105
@@ -66,11 +74,35 @@ def test_the_picture_of_italy(config, db):
     assert batch.events == []
 
 
-def test_two_low_readings_are_an_event_one_is_not(config, db):
-    source = Entsoe(config, db, None)
-    assert not source.build(docs({1: 38000, 2: 20000}), T0 + 3700).events
-    [event] = source.build(docs({1: 21000, 2: 20000}), T0 + 3700).events
+def test_figures_that_are_still_incomplete_are_not_believed(config, db):
+    """Seen on 29 December 2026: the newest sum held a part of the zones, 75% below the forecast."""
+    db.store("entsoe", Batch(samples=[Sample("load", T0 + 7200, 9300)], events=[Event(
+        "load-20261229", "power_missing", T0 + 7200, "x")]), private=False)
+    collector = Entsoe(config, db, None)
+    batch = collector.build(docs({1: 39000, 2: 38000, 3: 9300}), T0 + 9000)
+    assert batch.snapshot[0].data["load"] == 38000 and not batch.events
+    assert not db.rows("SELECT * FROM samples WHERE series='load'")
+    collector.withdraw(set(), T0 + 9000)
+    assert not db.rows("SELECT * FROM events")
+    # Hours later the same reading has settled: now it is what Italy used.
+    late = collector.build(docs({1: 39000, 2: 38000, 3: 9300}), T0 + 7 * 3600)
+    assert late.snapshot[0].data["load"] == 9300
+
+
+def test_a_long_and_settled_fall_is_an_event(config, db):
+    low = docs({})
+    low["load"] = doc(("", {1: 20000, 2: 20000, 3: 20000, 4: 20000}), end="16:00")
+    low["plan"] = doc(("", {i: 40000 for i in range(1, 5)}), end="16:00")
+    [event] = Entsoe(config, db, None).build(low, T0 + 9 * 3600).events
     assert event.kind == "power_missing" and "50% less" in event.title
+
+
+def test_prices_of_europe(config, db):
+    config = replace(config, entsoe_token=TOKEN)
+    day = {T0 - 13 * 3600 + i * 3600: 100 + i for i in range(24)}
+    batch = PowerPrices(config, db, None).prices({"IT": day, "FR": {T0: 5}}, T0)
+    [italy] = batch.snapshot  # a day with one price is not a day
+    assert italy.data == {"country": "IT", "mean": 111.5, "now": 113, "low": 100, "high": 123}
 
 
 @pytest.mark.parametrize("status", [401, 503, None])

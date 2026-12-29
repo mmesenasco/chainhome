@@ -461,6 +461,7 @@ class Services(Collector):
         for name, (level, text) in answers.items():
             text = " ".join(str(text).split())[:160]
             lasting = episode(state, name, level > 0, now, level=level, text=text)
+            batch.samples.append(Sample(f"level/{name}", now, level))
             batch.snapshot.append(Track(name, now, c.lat, c.lon, {
                 "name": name, "level": level, "text": text, "placed": False,
                 "since": lasting["start"] if level and lasting else None}))
@@ -526,6 +527,18 @@ HOUSE = re.compile(
     r"campagna|\binps\b|\bspid\b|poste|agenzia delle entrate|pagopa", re.I)
 
 
+LAB = re.compile(  # what runs on a server at home
+    r"open ?ssh|docker|portainer|grafana|nextcloud|samba|\bsmb\b|postgre|mariadb|mysql|mongodb|"
+    r"redis|proxmox|debian|ubuntu|\blinux\b|nginx|traefik|apache|asterisk|freepbx|truenas|"
+    r"tailscale|wireguard|openvpn|strongswan|raspberry|kubernetes|\bk3s\b|git(?:ea|lab)|node\.js|\bphp\b|"
+    r"python|wordpress|jellyfin|vmware|crowdsec|influxdb|prometheus|mosquitto|openwrt|keycloak|authentik|"
+    r"wireshark|libreoffice|rust\b|curl\b|openssl|sudo\b|systemd", re.I)
+
+
+def group_of(title: str) -> str:
+    return "house" if HOUSE.search(title) else "lab" if LAB.search(title) else "firms"
+
+
 class Cyber(Collector):
     name = "cyber"
     interval = HOUR
@@ -552,7 +565,7 @@ class Cyber(Collector):
             batch.events.append(Event(
                 uid=url.rsplit("/", 1)[1][:120], kind="cyber_alert", ts=ts, severity=int(used),
                 title=title[:240], data={"url": url, "house": bool(HOUSE.search(title)),
-                                         "exploited": used}))
+                                         "group": group_of(title), "exploited": used}))
         if not batch.events:
             raise ValueError("no warning in the feed")
         batch.data_ts = max(e.ts for e in batch.events)

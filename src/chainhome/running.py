@@ -113,7 +113,8 @@ def merge(known: dict[str, Any], boards: dict[str, Any], stations: Any, zone: An
     return out
 
 
-def journeys(trains: dict[str, Any], tracks: Tracks, now: int) -> dict[str, Any]:
+def journeys(trains: dict[str, Any], tracks: Tracks, now: int,
+             origins: dict[str, Any] | None = None) -> dict[str, Any]:
     """For the page: each way once, and each train as places and times."""
     ways: list[list[list[float]]] = []
     number: dict[tuple[Point, Point], int] = {}
@@ -133,7 +134,10 @@ def journeys(trains: dict[str, Any], tracks: Tracks, now: int) -> dict[str, Any]
                 number[pair] = len(ways)
                 ways.append([[round(x, 5), round(y, 5)] for y, x in tracks.way(*pair)])
             hops.append([number[pair], a[3] + late, b[3] + late])
+        # Without an origin, the first station of ours where it was seen.
+        start = (origins or {}).get(t["n"])
         out.append({"n": t["n"], "kind": t["kind"], "to": t["to"], "late": t["late"],
+                    "from": start[0] if start else stops[0][0], "origin": bool(start),
                     "seen": t["seen"], "hops": hops,
                     "stops": [[s[0], s[3] + late] for s in stops]})
     return {"ways": ways, "trains": out}

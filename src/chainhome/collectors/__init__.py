@@ -9,7 +9,7 @@ from .charging import Charging
 from .cloudflare import CloudflareRadar
 from .dpc import DpcBulletin
 from .easa import Easa
-from .entsoe import Entsoe
+from .entsoe import Entsoe, PowerPrices
 from .europe import Emsc, Navarea, Sigmet, TravelAdvice
 from .exposed import FloodZones, SlideZones
 from .fires import Fires
@@ -59,7 +59,7 @@ ALL = [
     HomeLine, Atlas, Networks, Exchanges, Services, Blocked, Cyber,
     CloudflareRadar, Telecom,
     Emsc, Sigmet, Navarea, TravelAdvice,
-    PowerCuts, Entsoe, Fuel, Seismograph, ArpaRain, RainForecast, Wind,
+    PowerCuts, Entsoe, PowerPrices, Fuel, Seismograph, ArpaRain, RainForecast, Wind,
     ArpaArchive, AirPiedmont, Pollen, Charging,
     AirMeasured, WindMeasured, FloodZones, SlideZones, MeteoAlarm, Emergencies,
     Lightning, Clouds, Fires, Sirens, Easa,
