@@ -3,6 +3,7 @@
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
 import { choice, dayNow, style, look } from "./relief.js";
 import { dayAt } from "./past.js";
+import { FARTHEST, FIRST, NEAREST, RADAR, bandAt, compose, reachAt, reachWords, rings, within } from "./radar.js";
 import { TONES, picture, trainFeatures } from "./symbols.js";
 import { compass, windBox, windOn } from "./wind.js";
 import { L, LOCALE, THEMES, around, clock, compared, houseLevel, km, setCentre, setClock, when } from "./themes.js";
@@ -77,6 +78,7 @@ function health(stage) {
   return known.length ? (last ? L(`Ultimo aggiornamento: ${when(last)}.`, `No fresh data since ${when(last)}.`) : L("La fonte non risponde.", "The source does not answer.")) : L("Questa fonte non è attivata.", "This source is not active here.");
 }
 function build(stage, data) {
+  if (stage.parts) return compose(stage, data, build, home);
   if (spot && ((stage.italian && !spot.italian) || (stage.reach && km(base, home) > stage.reach))) {
     return { marks: [], items: [], brief: L("fuori zona", "not covered"), empty: L("Qui questi dati non arrivano: coprono solo la zona intorno a casa.", "No data here: it covers only the area around home.") };
   }
@@ -91,7 +93,7 @@ function build(stage, data) {
 const checkup = async () => { sources = new Map(((await load("status"))?.sources || []).map((s) => [s.source, s])); };
 const headline = (docs) => docs.map((d) => d.news).filter(Boolean).reduce((best, n) => (!best || n.rank > best.rank ? n : best), null)
   || { rank: -1, text: L("Dati non ancora disponibili", "No data for now") };
-const colour = (tone, theme) => (tone === "theme" || !TONES[tone] ? theme.color : TONES[tone]);
+const colour = (tone, theme) => (tone?.startsWith?.("#") ? tone : tone === "theme" || !TONES[tone] ? theme.color : TONES[tone]);
 
 // ---- day or night, always dark ----
 let light = choice.get();
@@ -155,7 +157,7 @@ function moveTo(next) { // everything is told again around another place, or aro
   return true;
 }
 const place = () => {
-  const [, id, step] = location.hash.replace(/^#/, "").split("?")[0].split("/"), theme = THEMES.find((t) => t.id === id) || null;
+  const [, id, step] = location.hash.replace(/^#/, "").split("?")[0].split("/"), theme = [...THEMES, RADAR].find((t) => t.id === id) || null;
   return { theme, stage: theme ? Math.min(Math.max((parseInt(step, 10) || 1) - 1, 0), theme.stages.length - 1) : 0 };
 };
 
@@ -187,7 +189,7 @@ function cover() {
   });
   $("page").className = "cover";
   $("page").replaceChildren(
-    el("header", {}, el("span", { className: "brand" }, icon(LOGO, 28), el("span", { textContent: "Chainhome" })), el("span", { className: "tools" }, finder(), lightButton(), el("a", { className: "plain", href: "/", textContent: L("Modalità esperto", "Expert view") }))),
+    el("header", {}, el("span", { className: "brand" }, icon(LOGO, 28), el("span", { textContent: "Chainhome" })), el("span", { className: "tools" }, finder(), lightButton(), el("a", { className: "plain scope", href: link(RADAR) }, icon(RADAR.icon, 20), "Radar"), el("a", { className: "plain", href: "/", textContent: L("Modalità esperto", "Expert view") }))),
     el("div", { className: "intro" }, el("h1", { textContent: spot ? L(`Che cosa succede intorno a ${spot.name}`, `What is happening around ${spot.name}`) : L("Che cosa succede intorno a noi", "What is happening around us") }), el("p", { id: "summary", textContent: greeting(), role: "status" }),
       spot ? el("a", { className: "plain homeward", href: "#/", textContent: L("Torna a casa", "Back home") }) : ""),
     spot ? "" : el("a", { className: "house", id: "house", href: link(THEMES[0]), hidden: true }),
@@ -316,6 +318,55 @@ async function showStage(move) {
   blow(view.docs[stage]);
   if (move || $("player").hidden) player(theme.stages[stage]);
   if (move) frame();
+}
+
+// ---- the radar: the wheel, or two fingers, is the only control ----
+const HANDS = ["dragPan", "dragRotate", "keyboard", "doubleClickZoom", "boxZoom", "touchPitch"];
+function hold(still) { // home stays in the middle of the screen
+  for (const name of HANDS) map[name][still ? "disable" : "enable"]();
+  for (const name of ["scrollZoom", "touchZoomRotate"]) { map[name].disable(); map[name].enable(still ? { around: "center" } : undefined); }
+  map.touchZoomRotate[still ? "disableRotation" : "enableRotation"]();
+  map.setMinZoom(still ? FARTHEST : null); map.setMaxZoom(still ? NEAREST : null);
+  if (!still) { map.getSource("rings").setData(fc([])); ringed = ""; }
+}
+let ringed = "", telling = 0, scope = null; // the zoom is kept while the page is open
+function radarPage() {
+  const page = $("page");
+  page.className = "radar"; page.style.setProperty("--tint", RADAR.color);
+  page.replaceChildren(el("div", { className: "sweep", ariaHidden: "true" }), el("aside", {},
+    el("div", { className: "top" }, el("a", { className: "back", href: link(null) }, icon(BACK, 18), L("Pagina principale", "Home page"))),
+    el("h1", { id: "band" }), el("p", { id: "reach" }), el("ul", { id: "readout", ariaLive: "polite" }),
+    el("p", { className: "hint", textContent: phone.matches ? L("Avvicina o allontana con due dita: cambia quello che vedi.", "Pinch to go near or far: what you see changes.") : L("Scorri con la rotella per avvicinarti o allontanarti: cambia quello che vedi.", "Scroll to go near or far: what you see changes.") })), credit());
+}
+function readout() {
+  const band = RADAR.stages[view.stage], doc = view.docs[view.stage];
+  if (!$("band")) return;
+  $("band").textContent = band.name;
+  $("readout").replaceChildren(...(doc ? within(doc.readout, reachAt(map)).map((r) => { const dot = el("i"); dot.style.background = r.tone ? colour(r.tone, RADAR) : r.color; return el("li", {}, dot, el("a", { href: r.to + tail(), textContent: r.name }), el("span", { textContent: r.text })); }) : [el("li", { textContent: L("Raccolgo i dati…", "Collecting the data…") })]));
+}
+function scale() { // at every movement of the wheel
+  if (view.theme !== RADAR) return;
+  scope = map.getZoom();
+  const km = reachAt(map), drawn = rings(home, km), at = bandAt(scope, view.stage);
+  $("reach").textContent = reachWords(km).replace(L("casa", "home"), spot?.name || L("casa", "home"));
+  if (drawn.key !== ringed) { ringed = drawn.key; map.getSource("rings").setData(fc(drawn.features)); }
+  if (at === view.stage) { if (view.docs[at]) { clearTimeout(telling); telling = setTimeout(readout, 120); } return; }
+  view.stage = at; pick(null);
+  drawBand();
+}
+const HOME = () => ({ id: "home", at: home, shape: "house", tone: "ok", size: 1.2, title: spot?.name || L("Casa", "Home"), detail: "" });
+async function drawBand() {
+  const run = ++turn, at = view.stage, band = RADAR.stages[at];
+  readout();
+  if (view.docs[at]) paint(map, view.docs[at], RADAR);
+  const [data] = await Promise.all([gather(band.needs), checkup()]);
+  if (run !== turn || view.theme !== RADAR) return;
+  Object.assign(view.data, data);
+  view.docs[at] = build(band, view.data);
+  view.docs[at].marks.push(HOME());
+  readout();
+  paint(map, view.docs[at], RADAR);
+  for (const other of RADAR.stages) gather(other.needs); // the next scale opens at once
 }
 
 // ---- the day, played back in steps of ten minutes ----
@@ -500,6 +551,7 @@ async function route() {
   if (!theme) {
     turn++; pick(null); leavePast(); player(null); cover(); dress();
     paint(map, { marks: [] }, THEMES[0]);
+    hold(false);
     map.setPadding({ top: 0, bottom: phone.matches ? innerHeight * 0.35 : 0, left: 0, right: 0 });
     map.setTerrain({ source: "terrain", exaggeration: 2.1 });
     map.jumpTo({ center: home, zoom: 11, pitch: phone.matches ? 60 : 66, bearing: 180 });
@@ -507,6 +559,19 @@ async function route() {
     return;
   }
   coverRun++;
+  if (theme === RADAR) {
+    turn++; pick(null); leavePast(); player(null); blow(null);
+    view = { theme, stage: bandAt(scope ?? FIRST), docs: [], data: {} };
+    radarPage(); dress();
+    if (map.getTerrain()) map.setTerrain(null);
+    paint(map, { marks: [HOME()] }, RADAR);
+    map.setPadding({ top: 0, bottom: phone.matches ? Math.round(innerHeight * 0.3) : 0, left: 0, right: 0 });
+    map.jumpTo({ center: home, zoom: scope ?? FIRST, pitch: 0, bearing: 0 });
+    hold(true); scale();
+    await drawBand();
+    return;
+  }
+  hold(false);
   if (changed) { path(); dress(); if (map.getTerrain()) { map.setTerrain(null); map.jumpTo({ center: home, zoom: 9, pitch: 0, bearing: 0 }); } }
   map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
   const stay = keep; keep = null;
@@ -535,16 +600,21 @@ async function start() {
   map.on("zoom", () => { if (map.running?.length) waiting ||= requestAnimationFrame(() => { waiting = 0; setTrains(map); }); });
   map.on("mousemove", ["marks", "moving"], () => { map.getCanvas().style.cursor = view.theme ? "pointer" : ""; });
   map.on("mouseleave", ["marks", "moving"], () => { map.getCanvas().style.cursor = ""; });
-  addEventListener("keydown", (e) => { if (e.key === "Escape") pick(null); });
+  map.on("zoom", scale); map.on("resize", scale);
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape") pick(null);
+    if (view.theme === RADAR && ["+", "=", "-"].includes(e.key) && !e.ctrlKey && !e.metaKey) map.zoomTo(map.getZoom() + (e.key === "-" ? -0.7 : 0.7), { duration: travelTime(300) });
+  });
   setInterval(() => { // trains glide between two readings
     const stage = view.theme?.stages[view.stage];
     if (document.hidden || past != null || !stage?.live || !view.docs.length) return;
     const doc = build(stage, view.data);
+    if (view.theme === RADAR) doc.marks.push(HOME());
     view.docs[view.stage] = doc;
     setMarks(map, doc, view.theme);
     const same = chosen && doc.marks.find((m) => m.id === chosen.id);
     if (same) map.getSource("chosen").setData(fc([{ type: "Feature", geometry: { type: "Point", coordinates: same.at }, properties: {} }]));
   }, 1000);
-  setInterval(() => { if (document.hidden) return; dress(); if (past != null) return; view.theme ? showStage(false) : fillCover(); }, 60_000);
+  setInterval(() => { if (document.hidden) return; dress(); if (past != null) return; view.theme === RADAR ? drawBand() : view.theme ? showStage(false) : fillCover(); }, 60_000);
 }
 start().catch((error) => { console.error(error); $("page").replaceChildren(el("p", { className: "broken", role: "alert", textContent: L("Chainhome non risponde. Riprova tra poco.", "Chainhome does not answer. Try again shortly.") })); });

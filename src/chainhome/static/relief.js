@@ -38,7 +38,7 @@ export const style = (tiles) => ({
   sources: {
     osm: { type: "vector", url: `${tiles}/planet` }, relief: dem(), terrain: dem(),
     picture: { type: "image", url: "/static/blank.png", coordinates: [[-0.01, 0.01], [0.01, 0.01], [0.01, -0.01], [-0.01, -0.01]] },
-    shade: EMPTY, lines: EMPTY, trains: EMPTY, marks: EMPTY, chosen: EMPTY,
+    shade: EMPTY, lines: EMPTY, trains: EMPTY, rings: EMPTY, marks: EMPTY, chosen: EMPTY,
   },
   layers: [
     { id: "ground", type: "background", paint: { "background-color": NONE } },
@@ -52,9 +52,11 @@ export const style = (tiles) => ({
     { id: "border", type: "line", source: "osm", "source-layer": "boundary", filter: ["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1]], paint: { "line-color": NONE, "line-width": 1.2 } },
     line("minor", ["secondary", "tertiary"], 10, 1.1), line("main", ["trunk", "primary"], 8, 1.8), line("motor", ["motorway"], 5, 3), line("rail", ["rail"], 8, 1.7),
     { id: "lines", type: "line", source: "lines", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": ["interpolate", ["linear"], ["zoom"], 5, 1.5, 12, 5], "line-opacity": 0.85 } },
+    { id: "rings", type: "line", source: "rings", paint: { "line-color": "#7FE0B0", "line-width": 1.4, "line-opacity": 0.5 } },
     ...trainLayers("train", "trains"),
     place("towns", ["town"], 8.4, 13, "Noto Sans Regular"), place("cities", ["city"], 4.5, ["interpolate", ["linear"], ["zoom"], 5, 12, 10, 17], "Noto Sans Bold"),
     { id: "chosen", type: "circle", source: "chosen", paint: { "circle-radius": 22, "circle-color": "#FFFFFF", "circle-opacity": 0.16, "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 2.5 } },
+    { id: "ring-names", type: "symbol", source: "rings", filter: ["has", "label"], layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 13, "text-offset": [0, -0.7], "text-allow-overlap": true }, paint: { "text-color": "#A9EBCB", "text-halo-color": "#0B1220", "text-halo-width": 1.6 } },
     symbols("marks", false), symbols("moving", true),
     { id: "labels", type: "symbol", source: "marks", filter: ["!=", ["get", "label"], ""], layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 14, "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 1.1, "text-justify": "auto", "text-max-width": 12, "symbol-sort-key": ["get", "order"] },
       paint: { "text-color": "#FFFFFF", "text-halo-color": "#0B1220", "text-halo-width": 2 } },
@@ -70,7 +72,7 @@ export function look(map, day, theme) {
   set("hills", { "hillshade-shadow-color": c.shadow, "hillshade-highlight-color": c.shine, "hillshade-accent-color": c.accent, "hillshade-exaggeration": c.relief });
   set("river", { "line-color": wet ? "#4BA3DF" : c.river, "line-width": ["interpolate", ["linear"], ["zoom"], 7, wet ? 1.6 : 0.8, 12, wet ? 6 : 3] });
   set("motor", { "line-color": roads ? "#E8A33D" : c.motor }); set("main", { "line-color": roads ? (day ? "#A9B8C6" : "#7C90AE") : c.main }); set("minor", { "line-color": c.minor }); set("rail", { "line-color": roads ? "#B9D0EC" : c.rail });
-  show("minor", ["travel"]); show("main", ["travel", "cover"]); show("rail", ["travel", "cover", "water"]); show("motor", ["travel", "cover", "water", "sky", "land", "sea"]); show("towns", ["travel", "water", "sky", "land", "cover"]);
+  show("minor", ["travel", "radar"]); show("main", ["travel", "cover", "radar"]); show("rail", ["travel", "cover", "water", "radar"]); show("motor", ["travel", "cover", "water", "sky", "land", "sea", "radar"]); show("towns", ["travel", "water", "sky", "land", "cover", "radar"]);
   set("towns", { "text-color": c.dim, "text-halo-color": c.halo }); set("cities", { "text-color": c.text, "text-halo-color": c.halo });
   map.setSky({ "sky-color": c.sky, "horizon-color": c.horizon, "fog-color": c.fog, "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.7, "fog-ground-blend": 0.6 });
 }

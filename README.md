@@ -128,6 +128,11 @@ left as Italian trains do. From afar they are longer than they are, or nobody wo
 they have the length of a real one. Their position is estimated. Both views share shapes and colours, in
 `static/symbols.js`.
 
+**Radar**, on the home page, keeps home still in the middle of the screen. The wheel, or two fingers, is its only
+control: from far it shows what crosses Europe (military flights, jamming, air alerts, storms), then what threatens
+the region (rain, rivers, fires, earthquakes), close by trains, roads, cameras and pumps. The list beside it counts
+what lies within the distance you see. With "Find a place" the centre is that place.
+
 On a phone, open `/explore` and choose "Add to Home Screen" from the browser menu. On an iPhone it then opens
 like an app; Android does the same only over HTTPS, and over plain HTTP keeps a simple shortcut.
 
@@ -169,12 +174,6 @@ The arrow also gives, for each source, the time of the data, when it was last re
 
 The **Events** tab lists what happened in the layers that are on. In Home it reaches 150 km, which you can change;
 serious events are listed from anywhere, except closed roads.
-
-**Radar** is a view centred on home whose layers follow the zoom. At the scale of Europe it shows clouds, aircraft, jamming,
-air alerts and outages; of a region, weather, rivers, fires, earthquakes and stopped lines; close by, also trains, roads
-and cameras. Outside its scale a layer still shows what is serious: a river above guard level, a very large fire, an
-event of severity 2, or a smaller one within 50 km of home. The list of events reaches everywhere, 300 km or 50 km.
-A layer you switch on by hand shows at every zoom.
 
 The presets choose the layers and the area together:
 
