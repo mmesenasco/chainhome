@@ -2,7 +2,7 @@
   "name": "Chainhome",
   "short_name": "Chainhome",
   "id": "/explore",
-  "start_url": "/explore",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#0a1120",

@@ -31,7 +31,7 @@ const LOGO = "M2 12h20M4 12L7 3l3 9-3 9zM13.500 12l3-9 3 9-3 9z", ARROW = "M5 12
 const SPAN = 48 * 3600, URLS = {
   events: () => `/api/events?since=${Math.floor(now() - SPAN)}&limit=8000`, running: () => "/api/trains", boards: () => "/api/now/trains", cameras: () => "/api/now/cameras", webcams: () => "/api/now/webcams", mine: () => "/api/now/my_webcams",
   stations: () => "/api/stations", cities: () => "/api/cities", replay: () => "/api/replay?hours=24", radarDay: () => "/api/radar?hours=24", radar: () => "/api/radar?hours=3", clouds: () => "/api/clouds", lightning: () => "/api/lightning", planes: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_area`,
-  military: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_military`, cells: () => `/api/cells?since=${Math.floor(now() - 86400)}`, fires: () => "/api/now/fires", air: () => "/api/air", ships: () => "/api/ships",
+  military: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_military`, cells: () => `/api/cells?since=${Math.floor(now() - 86400)}`, fires: () => "/api/now/fires", air: () => "/api/air", ships: () => "/api/ships", nearShips: () => "/api/ships?near=450",
   infrastructure: () => "/api/infrastructure", sirens: () => "/api/now/sirens", ukraine: () => "/static/ukraine.json", airspace: () => "/api/now/easa_airspace", grid: () => `/api/samples?source=grid&series=mean&since=${Math.floor(now() - 3600)}`, news: () => "/api/now/local_news", line: () => "/api/now/home_line", atlas: () => "/api/now/atlas", networks: () => "/api/now/networks", exchanges: () => "/api/now/exchanges", online: () => "/api/now/services", blocked: () => "/api/now/blocked", cloudflare: () => "/api/now/cf_radar", sigmet: () => "/api/now/sigmet", navarea: () => "/api/now/navarea", travel: () => "/api/now/travel_advice", services7: () => "/api/history/services?days=7", line24: () => "/api/history/home_line?days=1", grid24: () => "/api/history/grid?days=1", prices: () => "/api/now/power_prices", normal: () => "/api/normal", situations: () => "/api/situations", airliners: () => "/api/now/overhead", cuts: () => "/api/now/power_cuts", italy: () => "/api/now/entsoe", records: () => "/api/records", airYesterday: () => "/api/now/air_piedmont", pollen: () => "/api/now/pollen", charging: () => "/api/now/charging", airStations: () => "/api/now/air_measured", windStations: () => "/api/now/wind_measured", slides: () => "/api/slides", power: () => "/api/energy", pumps: () => "/api/now/fuel", forecast: () => "/api/now/rain_forecast", breeze: () => "/api/now/wind", meteoalarm: () => "/api/now/meteoalarm", emergencies: () => "/api/now/emergencies", flood: () => "/api/flood", tremor: () => `/api/samples?source=seismograph&series=strength&since=${Math.floor(now() - 3600)}`, seveso: () => "/static/seveso.json", countries: () => "/static/countries.json", cyber: () => `/api/events?source=cyber&since=${Math.floor(now() - 14 * 86400)}`, status: () => "/api/status",
 };
 const FIXED = new Set(["infrastructure", "ukraine", "countries", "flood", "slides", "seveso"]), memory = new Map();
@@ -170,7 +170,8 @@ function lightButton() {
 function dress() {
   const day = isDay();
   document.documentElement.dataset.light = day ? "day" : "night";
-  if (map) look(map, day, view.theme?.id || "cover");
+  if (map && view.theme) look(map, day, view.theme.id);
+  else if (!view.theme && home) showScene();
 }
 const greeting = () => {
   const d = new Date(), h = d.getHours(), name = d.toLocaleDateString(LOCALE, { weekday: "long" });
@@ -182,14 +183,14 @@ const credit = () => el("p", { className: "credit" }, "© OpenStreetMap, OpenFre
 function cover() {
   const cards = THEMES.filter((t) => t.id !== "now").map((theme) => {
     const card = el("a", { href: link(theme), className: "theme" },
-      el("span", { className: "shot" }), el("span", { className: "words" }, el("b", {}, icon(theme.icon), theme.name), el("span", { className: "news", textContent: "…" })));
+      el("span", { className: "sign" }, icon(theme.icon, 30)), el("span", { className: "words" }, el("b", { textContent: theme.name }), el("span", { className: "news", textContent: cached[theme.id]?.text || "…" })));
     card.style.setProperty("--tint", theme.color);
     card.dataset.theme = theme.id;
     return card;
   });
   $("page").className = "cover";
   $("page").replaceChildren(
-    el("header", {}, el("span", { className: "brand" }, icon(LOGO, 28), el("span", { textContent: "Chainhome" })), el("span", { className: "tools" }, finder(), lightButton(), el("a", { className: "plain scope", href: link(RADAR) }, icon(RADAR.icon, 20), "Radar"), el("a", { className: "plain", href: "/", textContent: L("Modalità esperto", "Expert view") }))),
+    el("header", {}, el("span", { className: "brand" }, icon(LOGO, 28), el("span", { textContent: "Chainhome" })), el("span", { className: "tools" }, finder(), lightButton(), el("a", { className: "plain scope", href: link(RADAR) }, icon(RADAR.icon, 20), "Radar"), el("a", { className: "plain", id: "sources", href: "/status", textContent: L("Fonti", "Sources") }), el("a", { className: "plain", href: "/expert", textContent: L("Modalità esperto", "Expert view") }))),
     el("div", { className: "intro" }, el("h1", { textContent: spot ? L(`Che cosa succede intorno a ${spot.name}`, `What is happening around ${spot.name}`) : L("Che cosa succede intorno a noi", "What is happening around us") }), el("p", { id: "summary", textContent: greeting(), role: "status" }),
       spot ? el("a", { className: "plain homeward", href: "#/", textContent: L("Torna a casa", "Back home") }) : ""),
     spot ? "" : el("a", { className: "house", id: "house", href: link(THEMES[0]), hidden: true }),
@@ -204,48 +205,71 @@ function fillHouse(doc) {
   box.replaceChildren(el("b", {}, el("i"), words), ...(list.length ? [el("ul", {}, ...list.map((s) => el("li", {}, s.title, el("small", { textContent: s.sure }))))] : []), icon(ARROW, 20));
   return list;
 }
-let coverRun = 0;
+// The cover must be light: no live map, no data that only a path needs, and the headlines read
+// one path at a time, every few minutes. What was found last is shown at once.
+let coverRun = 0, cached = (() => { try { return JSON.parse(localStorage.getItem("chainhome-cover")) || {}; } catch { return {}; } })();
+const HEAVY = new Set(["infrastructure", "cameras", "webcams", "mine", "countries", "ukraine", "flood", "slides", "seveso", "ships", "radar", "services7", "line24", "grid24", "prices", "pumps", "charging", "records", "airYesterday", "pollen", "travel", "situations"]);
+const COVER_EVERY = 5 * 60_000;
+const breathe = () => new Promise((done) => (window.requestIdleCallback ? requestIdleCallback(done, { timeout: 400 }) : setTimeout(done, 30)));
+function tell(theme, news) {
+  const line = document.querySelector(`[data-theme="${theme.id}"] .news`);
+  if (line && news) { line.textContent = news.text; line.dataset.tone = news.rank > 0 ? news.tone || "" : ""; }
+}
 async function fillCover() {
-  const run = ++coverRun, found = [];
+  const run = ++coverRun, over = () => run !== coverRun || view.theme;
+  if (!spot) for (const theme of THEMES) tell(theme, cached[theme.id]);
   await checkup();
   const engine = !spot && await load("situations");
-  if (run !== coverRun || view.theme) return;
+  if (over()) return;
+  const bad = [...sources.values()].filter((s) => s.state === "blind" || s.state === "stale").length, button = $("sources");
+  if (button) { button.replaceChildren(L("Fonti", "Sources"), ...(bad ? [el("i", { textContent: bad, title: L("da guardare", "need a look") })] : [])); }
   const told = engine && fillHouse(engine);
-  await Promise.all(THEMES.filter((t) => t.id !== "now").map(async (theme) => {
-    const data = await gather(theme.stages.flatMap((s) => s.needs)), docs = theme.stages.map((s) => build(s, data)), news = headline(docs);
-    if (run !== coverRun || view.theme) return;
-    const line = document.querySelector(`[data-theme="${theme.id}"] .news`);
-    if (line) { line.textContent = news.text; line.dataset.tone = news.rank > 0 ? news.tone || "" : ""; }
-    if (news.rank >= 2) found.push(news);
-    theme.first = { doc: docs[0], data };
-    if (theme.id === "travel") setMarks(map, { marks: [...docs[0].marks.filter((m) => m.tone !== "quiet"), ...docs[1].marks.filter((m) => m.run)].filter((m) => km(home, m.at) < 45).map((m) => ({ ...m, label: "", size: m.size * 0.8 })) }, theme);
-  }));
-  if (run !== coverRun || view.theme || !$("summary")) return;
-  const top = found.sort((a, b) => b.rank - a.rank).slice(0, 2).map((n) => n.text.charAt(0).toLowerCase() + n.text.slice(1));
-  $("summary").textContent = told?.length ? greeting() : `${greeting()} ${top.length ? `${L("Da sapere:", "Worth knowing:")} ${top.join("; ")}.` : L("Nulla di particolare da segnalare.", "Nothing in particular in the data so far.")}`;
-  thumbnails(run);
-}
-// Small real maps for the cards, drawn one after the other on a hidden map and kept as pictures.
-const shots = new Map();
-let small = null;
-async function thumbnails(run) {
-  const key = (t) => `${t.id}-${isDay()}-${tail()}`, put = (t) => { const box = document.querySelector(`[data-theme="${t.id}"] .shot`); if (box && shots.has(key(t))) { box.style.backgroundImage = `url(${shots.get(key(t))})`; box.classList.add("on"); } };
-  THEMES.forEach(put);
-  const wanted = THEMES.filter((t) => !shots.has(key(t)) && t.first);
-  if (!wanted.length) return;
-  try {
-    small ||= makeMap("thumb", { interactive: false, fadeDuration: 0, pixelRatio: 1.5, canvasContextAttributes: { preserveDrawingBuffer: true } });
-    await ready(small);
-    for (const theme of wanted) {
-      if (run !== coverRun || view.theme) return;
-      look(small, isDay(), theme.id);
-      for (const id of ["towns", "cities"]) small.setLayoutProperty(id, "visibility", "none");
-      paint(small, { ...theme.first.doc, marks: theme.first.doc.marks.map((m) => ({ ...m, label: "" })) }, theme);
-      small.fitBounds(theme.stages[0].view(theme.first.data, home), { duration: 0, padding: 4 });
-      await new Promise((done) => { const stop = setTimeout(done, 9000); small.once("idle", () => { clearTimeout(stop); done(); }); });
-      shots.set(key(theme), small.getCanvas().toDataURL("image/jpeg", 0.82));
-      put(theme);
+  if (spot || !cached.at || Date.now() - cached.at > COVER_EVERY) {
+    const fresh = {};
+    for (const theme of THEMES.filter((t) => t.id !== "now")) {
+      const needs = [...new Set(theme.stages.flatMap((s) => s.needs))], light = needs.filter((k) => !HEAVY.has(k)), data = await gather(needs.includes("ships") ? [...light, "nearShips"] : light);
+      await breathe();
+      if (over()) return;
+      data.ships = data.nearShips;
+      fresh[theme.id] = headline(theme.stages.filter((s) => !s.needs.every((k) => HEAVY.has(k) && k !== "ships")).map((s) => build(s, data)));
+      tell(theme, fresh[theme.id]);
     }
+    if (spot) cached = { ...cached, spot: fresh }; else { cached = { ...fresh, at: Date.now() }; try { localStorage.setItem("chainhome-cover", JSON.stringify(cached)); } catch { /* private window */ } }
+  }
+  if (over() || !$("summary")) return;
+  const all = spot ? cached.spot : cached, top = THEMES.map((t) => all[t.id]).filter((n) => n?.rank >= 2).sort((a, b) => b.rank - a.rank).slice(0, 2).map((n) => n.text.charAt(0).toLowerCase() + n.text.slice(1));
+  $("summary").textContent = told?.length ? greeting() : `${greeting()} ${top.length ? `${L("Da sapere:", "Worth knowing:")} ${top.join("; ")}.` : L("Nulla di particolare da segnalare.", "Nothing in particular in the data so far.")}`;
+  scenery(run);
+}
+// Behind the cover lies a picture of the place, drawn by the map once and then kept.
+const pictures = new Map();
+const sceneKey = () => `chainhome-scene-1-${isDay() ? "day" : "night"}-${innerWidth < innerHeight ? "tall" : "wide"}-${home.map((v) => v.toFixed(2)).join()}`;
+function showScene() {
+  let shot = pictures.get(sceneKey());
+  if (!shot) { try { shot = localStorage.getItem(sceneKey()); } catch { /* private window */ } }
+  $("scene").style.backgroundImage = shot ? `url(${shot})` : "";
+  return Boolean(shot);
+}
+async function scenery(run) {
+  if (showScene()) return;
+  const key = sceneKey(), stopped = () => run !== coverRun || view.theme;
+  try {
+    await openMap();
+    if (stopped()) return;
+    look(map, isDay(), "cover");
+    paint(map, { marks: [] }, THEMES[0]);
+    map.setPadding({ top: 0, bottom: phone.matches ? innerHeight * 0.35 : 0, left: 0, right: 0 });
+    map.setTerrain({ source: "terrain", exaggeration: 2.1 });
+    map.jumpTo({ center: home, zoom: 11, pitch: phone.matches ? 60 : 66, bearing: 180 });
+    await new Promise((done) => { const stop = setTimeout(done, 25_000); map.once("idle", () => { clearTimeout(stop); done(); }); });
+    if (stopped()) return;
+    // The drawing can be read only while it is being made.
+    const shot = await new Promise((done) => { map.once("render", () => done(map.getCanvas().toDataURL("image/jpeg", 0.8))); map.triggerRepaint(); });
+    if (stopped()) return;
+    pictures.set(key, shot);
+    if (!spot) try { for (const old of Object.keys(localStorage)) if (old.startsWith("chainhome-scene") && old.split("-").slice(-1)[0] !== key.split("-").slice(-1)[0]) localStorage.removeItem(old); localStorage.setItem(key, shot); } catch { /* full or private: drawn again next time */ }
+    showScene();
+    map.setTerrain(null);
   } catch (error) { console.warn(error); }
 }
 
@@ -561,20 +585,18 @@ function choose(m, move) {
 async function route() {
   const moved = moveTo(readSpot()), { theme, stage } = place(), changed = moved || theme !== view.theme || !$("page").firstChild;
   view = { theme, stage, docs: theme && !changed ? view.docs : [], data: theme && !changed ? view.data : {} };
-  $("veil").hidden = Boolean(theme);
+  $("veil").hidden = $("scene").hidden = Boolean(theme); $("map").style.visibility = theme ? "" : "hidden";
   document.title = theme ? `${theme.name}, Chainhome` : "Chainhome";
   if (!theme || theme === RADAR) sheet(null);
   if (!theme) {
-    turn++; pick(null); leavePast(); player(null); cover(); dress();
-    paint(map, { marks: [] }, THEMES[0]);
-    hold(false);
-    map.setPadding({ top: 0, bottom: phone.matches ? innerHeight * 0.35 : 0, left: 0, right: 0 });
-    map.setTerrain({ source: "terrain", exaggeration: 2.1 });
-    map.jumpTo({ center: home, zoom: 11, pitch: phone.matches ? 60 : 66, bearing: 180 });
+    turn++; pick(null); leavePast(); player(null); blow(null); cover(); dress();
+    if (map) hold(false);
     fillCover();
     return;
   }
   coverRun++;
+  await openMap();
+  if (theme !== place().theme) return; // the reader has moved on while the map was opening
   if (theme === RADAR) {
     turn++; pick(null); leavePast(); player(null); blow(null);
     view = { theme, stage: bandAt(scope ?? FIRST), docs: [], data: {} };
@@ -594,17 +616,12 @@ async function route() {
   await showStage(true);
   if (stay) map.easeTo({ center: stay, zoom: 10.5, padding: padding(), duration: travelTime(900) });
 }
-async function start() {
-  document.documentElement.lang = LOCALE.slice(0, 2);
-  config = await (await fetch("/api/config")).json();
-  home = base = config.home;
-  dress();
+// The map is made when something is first shown on it: the cover does without.
+let opening = null;
+const openMap = () => (opening ||= (async () => {
   map = makeMap("map", { center: home, zoom: 9 });
   map.getCanvas().setAttribute("aria-label", L("Mappa", "Map"));
   await ready(map);
-  addEventListener("hashchange", route);
-  await route();
-  document.body.dataset.ready = "yes";
   map.on("click", (e) => {
     if (!view.theme) return;
     const r = 14, [hit] = map.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], { layers: ["marks", "moving"] })
@@ -617,10 +634,19 @@ async function start() {
   map.on("mousemove", ["marks", "moving"], () => { map.getCanvas().style.cursor = view.theme ? "pointer" : ""; });
   map.on("mouseleave", ["marks", "moving"], () => { map.getCanvas().style.cursor = ""; });
   map.on("zoom", scale); map.on("resize", scale);
+})());
+async function start() {
+  document.documentElement.lang = LOCALE.slice(0, 2);
+  config = await (await fetch("/api/config")).json();
+  home = base = config.home;
+  dress();
+  addEventListener("hashchange", route);
   addEventListener("keydown", (e) => {
     if (e.key === "Escape") pick(null);
-    if (view.theme === RADAR && ["+", "=", "-"].includes(e.key) && !e.ctrlKey && !e.metaKey) map.zoomTo(map.getZoom() + (e.key === "-" ? -0.7 : 0.7), { duration: travelTime(300) });
+    if (map && view.theme === RADAR && ["+", "=", "-"].includes(e.key) && !e.ctrlKey && !e.metaKey) map.zoomTo(map.getZoom() + (e.key === "-" ? -0.7 : 0.7), { duration: travelTime(300) });
   });
+  await route();
+  document.body.dataset.ready = "yes";
   setInterval(() => { // trains glide between two readings
     const stage = view.theme?.stages[view.stage];
     if (document.hidden || past != null || !stage?.live || !view.docs.length) return;

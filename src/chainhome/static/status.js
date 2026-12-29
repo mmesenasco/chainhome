@@ -28,4 +28,5 @@ for (const button of document.querySelectorAll("button[data-source]")) {
     setTimeout(() => { button.textContent = words; }, 2500);
   };
 }
+if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
 setInterval(() => { if (!document.hidden && !document.querySelector("details[open]")) location.reload(); }, 60_000);
