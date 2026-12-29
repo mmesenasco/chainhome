@@ -84,7 +84,7 @@ const LAYERS = [
   { id: "telecom", label: "Data centres and masts", about: "OpenStreetMap: data centres within 250 km, masts and telephone exchanges within 40 km. Many masts are missing.", icon: dot(EXTRA.telecom), map: ["x-telecom", "x-telecom-dot"] },
   { id: "circling", label: "Circling or on duty", about: "Aircraft that stay over one area, and rescue or police flights within 50 km.", icon: ring(SEVERITY[1]), kind: (k) => k === "aircraft_circling" || k === "aircraft_nearby" },
   { id: "emergency", label: "Aircraft emergencies", about: "Aircraft that declare an emergency by radio code.", icon: ring(SEVERITY[2]), kind: (k) => k === "aircraft_emergency" },
-  { id: "grid", label: "European power grid", about: "Its frequency, the same in the whole of continental Europe, measured in Germany. Normal is within 0.05 Hz of 50; a jump of 0.2 means that a large part of supply or demand has gone.", icon: ring("#ffd27a"), kind: (k) => k === "grid_frequency" },
+  { id: "grid", label: "European power grid", about: "Its frequency, the same in the whole of continental Europe, measured in Germany or, when that source is away, in Hungary. Normal is within 0.05 Hz of 50; a jump of 0.2 means that a large part of supply or demand has gone.", icon: ring("#ffd27a"), kind: (k) => k === "grid_frequency" },
   { id: "space", label: "Space weather", about: "Solar and geomagnetic storms, from NOAA. They disturb radio and GNSS.", icon: ring(SEVERITY[1]), kind: (k) => k === "space_weather" },
   { id: "news", label: "Violence in the news", about: "Classified by a machine, not verified and often misplaced.", icon: dot("#7c6a6a", 3), kind: (k) => k === "news_violence" },
   { id: "rivers", label: "River levels", about: "Each gauge against its own alert thresholds.", icon: dot(RIVER[0], 5), map: ["rivers", "river-labels"],
@@ -536,7 +536,7 @@ const describe = {
   events: (p) => {
     const rows = [["When", time(p.ts)], ["Severity", p.severity]], notes = [], links = [];
     if (p.kind === "rail") return railCard(p);
-    if (p.kind === "grid_frequency") return { nowhere: true, title: p.title, rows: [["Began", time(p.ts)], ["Last seen", time(p.until)], ["Farthest from 50", `${p.worst.toFixed(3)} Hz`]], notes: ["Measured in Germany; the whole of continental Europe shares it. It does not say where the cause is."] };
+    if (p.kind === "grid_frequency") return { nowhere: true, title: p.title, rows: [["Began", time(p.ts)], ["Last seen", time(p.until)], ["Farthest from 50", `${p.worst.toFixed(3)} Hz`]], notes: ["Measured at one point; the whole of continental Europe shares it. It does not say where the cause is."] };
     if (p.kind === "train_delays") return { title: p.title, rows: [["Began", time(p.ts)], ["Last seen", time(p.until)], ["At most", `${p.most} trains`], ["Stations", (nested(p.stations) || []).join(", ")]], notes: nested(p.trains) || [] };
     if (p.kind === "road") return roadCard({ ...p, where: state.events.find((f) => f.properties.uid === p.uid)?.geometry.coordinates.join() });
     if (p.kind === "lightning") return { title: p.title, tag: [FLASH[0], "Thunderstorm"],
