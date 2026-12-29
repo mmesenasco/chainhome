@@ -96,6 +96,11 @@ asks `s3.amazonaws.com` for it.
 there. Road notices and camera names of the Italian sources are put in plainer words, and the card of a
 notice keeps the original.
 
+Trains are drawn as convoys lying on the rails: white at the front, coloured by their delay, keeping to the
+left as Italian trains do. From afar they are longer than they are, or nobody would see them; from close by
+they have the length of a real one. Their position is estimated. Both views share shapes and colours, in
+`static/symbols.js`.
+
 On a phone, open `/explore` and choose "Add to Home Screen" from the browser menu. On an iPhone it then opens
 like an app; Android does the same only over HTTPS, and over plain HTTP keeps a simple shortcut.
 

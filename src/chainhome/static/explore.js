@@ -1,8 +1,9 @@
 // The thematic paths: a cover, six themes, four steps each. Everything is chosen here so that
 // the reader only has to go forward. The page for experts stays at "/".
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
-import { style, look } from "./relief.js";
+import { choice, dayNow, style, look } from "./relief.js";
 import { dayAt } from "./past.js";
+import { TONES, picture, trainFeatures } from "./symbols.js";
 import { L, LOCALE, THEMES, around, clock, compared, km, setCentre, setClock, when } from "./themes.js";
 
 const now = () => Date.now() / 1000;
@@ -15,7 +16,6 @@ const el = (tag, props = {}, ...children) => {
 };
 const fc = (features) => ({ type: "FeatureCollection", features });
 const calm = matchMedia("(prefers-reduced-motion: reduce)"), phone = matchMedia("(max-width: 860px)");
-const TONES = { bad: "#FF7A66", mid: "#FFC55C", ok: "#6FDCA4", quiet: "#8FA3BF" };
 const SVG = "http://www.w3.org/2000/svg";
 const icon = (d, size = 22) => {
   const svg = document.createElementNS(SVG, "svg"), path = document.createElementNS(SVG, "path");
@@ -93,37 +93,13 @@ const headline = (docs) => docs.map((d) => d.news).filter(Boolean).reduce((best,
 const colour = (tone, theme) => (tone === "theme" || !TONES[tone] ? theme.color : TONES[tone]);
 
 // ---- day or night, always dark ----
-const store = { get: () => { try { return localStorage.getItem("chainhome-light") || "auto"; } catch { return "auto"; } }, set: (v) => { try { localStorage.setItem("chainhome-light", v); } catch { /* private window */ } } };
-let light = store.get();
-function sunUp([lon, lat], t = Date.now()) {
-  const d = t / 86400000 - 10957.5, r = Math.PI / 180, g = (357.529 + 0.98560028 * d) * r, q = 280.459 + 0.98564736 * d;
-  const l = (q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * r, e = 23.439 * r, dec = Math.asin(Math.sin(e) * Math.sin(l));
-  const hour = (280.46061837 + 360.98564736629 * d + lon) * r - Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l));
-  return Math.sin(lat * r) * Math.sin(dec) + Math.cos(lat * r) * Math.cos(dec) * Math.cos(hour) > -0.05;
-}
-const isDay = () => (light === "auto" ? sunUp(home) : light === "day");
+let light = choice.get();
+const isDay = () => dayNow(home, light);
 
 // ---- the map ----
-const SHAPES = {
-  dot: (c) => c.arc(20, 20, 10, 0, 7), square: (c) => c.roundRect(10, 10, 20, 20, 6), ring: (c) => { c.arc(20, 20, 11, 0, 7); },
-  drop: (c) => { c.moveTo(20, 6); c.bezierCurveTo(27, 15, 31, 19, 31, 24); c.arc(20, 24, 11, 0, Math.PI); c.bezierCurveTo(9, 19, 13, 15, 20, 6); },
-  flame: (c) => { c.moveTo(21, 5); c.bezierCurveTo(22, 13, 31, 15, 31, 24); c.arc(20, 24, 11, 0, Math.PI); c.bezierCurveTo(9, 18, 14, 17, 14, 11); c.bezierCurveTo(18, 13, 20, 11, 21, 5); },
-  camera: (c) => { c.roundRect(6, 12, 20, 17, 5); c.moveTo(27, 19); c.lineTo(35, 14); c.lineTo(35, 27); c.lineTo(27, 22); c.closePath(); },
-  plane: (c) => { c.moveTo(20, 3); c.lineTo(23, 15); c.lineTo(36, 23); c.lineTo(36, 27); c.lineTo(23, 23); c.lineTo(22, 31); c.lineTo(26, 35); c.lineTo(20, 34); c.lineTo(14, 35); c.lineTo(18, 31); c.lineTo(17, 23); c.lineTo(4, 27); c.lineTo(4, 23); c.lineTo(17, 15); c.closePath(); },
-  ship: (c) => { c.moveTo(20, 4); c.bezierCurveTo(27, 12, 28, 18, 28, 34); c.lineTo(12, 34); c.bezierCurveTo(12, 18, 13, 12, 20, 4); c.closePath(); },
-  house: (c) => { c.moveTo(20, 6); c.lineTo(34, 18); c.lineTo(30, 18); c.lineTo(30, 33); c.lineTo(10, 33); c.lineTo(10, 18); c.lineTo(6, 18); c.closePath(); },
-  page: (c) => { c.roundRect(10, 8, 20, 24, 4); },
-  bolt: (c) => { c.moveTo(23, 4); c.lineTo(9, 23); c.lineTo(18, 23); c.lineTo(15, 36); c.lineTo(31, 16); c.lineTo(21, 16); c.closePath(); },
-};
 function drawIcon(map, id) {
   const [shape, fill] = id.split("|");
-  if (!SHAPES[shape] || map.hasImage(id)) return;
-  const canvas = Object.assign(document.createElement("canvas"), { width: 80, height: 80 }), c = canvas.getContext("2d");
-  c.scale(2, 2); c.lineJoin = "round"; c.beginPath(); SHAPES[shape](c);
-  if (shape === "ring") { c.lineWidth = 7; c.strokeStyle = "#0B1220"; c.stroke(); c.lineWidth = 3.5; c.strokeStyle = fill; c.stroke(); c.globalAlpha = 0.25; c.fillStyle = fill; c.fill(); }
-  else { c.lineWidth = 5; c.strokeStyle = "#0B1220"; c.stroke(); c.fillStyle = fill; c.fill(); }
-  if (shape === "page") { c.beginPath(); for (const y of [15, 20, 25]) { c.moveTo(14.5, y); c.lineTo(y === 25 ? 21 : 25.5, y); } c.lineWidth = 2; c.strokeStyle = "#0B1220"; c.stroke(); }
-  map.addImage(id, c.getImageData(0, 0, 80, 80), { pixelRatio: 2 });
+  if (!map.hasImage(id)) map.addImage(id, picture(shape, fill), { pixelRatio: 2 });
 }
 function makeMap(container, options = {}) {
   const map = new maplibregl.Map({ container, style: style(config.tiles), attributionControl: false, maxPitch: 75, pixelRatio: Math.min(devicePixelRatio, 2), ...options });
@@ -132,10 +108,14 @@ function makeMap(container, options = {}) {
 }
 const point = (m, theme) => ({ type: "Feature", geometry: { type: "Point", coordinates: m.at }, properties: { id: m.id, icon: `${m.shape}|${colour(m.tone, theme)}`, size: m.size || 1, turn: m.turn || 0, label: m.label || "", order: m.tone === "bad" ? 0 : m.tone === "mid" ? 1 : m.label ? 2 : 3 } });
 const BLANK = { url: "/static/blank.png", coordinates: [[-0.01, 0.01], [0.01, 0.01], [0.01, -0.01], [-0.01, -0.01]] };
+// Drawn again at every zoom: their length on the map changes with it.
+const setTrains = (map) => map.getSource("trains").setData(fc((map.running || []).flatMap(({ train, ways }) => trainFeatures(train, ways, now(), map.getZoom()))));
 function setMarks(map, doc, theme) {
   const features = doc.marks.map((m) => point(m, theme));
   for (const id of new Set(features.map((f) => f.properties.icon))) drawIcon(map, id);
   map.getSource("marks").setData(fc(features));
+  map.running = doc.marks.filter((m) => m.run).map((m) => m.run);
+  setTrains(map);
 }
 function paint(map, doc, theme, samePicture) {
   const paths = doc.marks.filter((m) => m.path).map((m) => ({ type: "Feature", geometry: { type: "LineString", coordinates: m.path }, properties: { color: colour(m.tone, theme) } }));
@@ -172,7 +152,7 @@ const place = () => {
 function lightButton() {
   const names = { auto: L("Luce: auto", "Light: auto"), day: L("Luce: giorno", "Light: day"), night: L("Luce: notte", "Light: night") }, order = ["auto", "day", "night"];
   const button = el("button", { className: "plain", textContent: names[light] });
-  button.onclick = () => { light = order[(order.indexOf(light) + 1) % 3]; store.set(light); button.textContent = names[light]; dress(); };
+  button.onclick = () => { light = order[(order.indexOf(light) + 1) % 3]; choice.set(light); button.textContent = names[light]; dress(); };
   return button;
 }
 function dress() {
@@ -213,7 +193,7 @@ async function fillCover() {
     if (line) { line.textContent = news.text; line.dataset.tone = news.rank > 0 ? news.tone || "" : ""; }
     if (news.rank >= 2) found.push(news);
     theme.first = { doc: docs[0], data };
-    if (theme.id === "travel") setMarks(map, { marks: [...docs[0].marks.filter((m) => m.tone !== "quiet"), ...docs[1].marks.filter((m) => m.shape === "square")].filter((m) => km(home, m.at) < 45).map((m) => ({ ...m, label: "", size: m.size * 0.8 })) }, theme);
+    if (theme.id === "travel") setMarks(map, { marks: [...docs[0].marks.filter((m) => m.tone !== "quiet"), ...docs[1].marks.filter((m) => m.run)].filter((m) => km(home, m.at) < 45).map((m) => ({ ...m, label: "", size: m.size * 0.8 })) }, theme);
   }));
   if (run !== coverRun || view.theme || !$("summary")) return;
   const top = found.sort((a, b) => b.rank - a.rank).slice(0, 2).map((n) => n.text.charAt(0).toLowerCase() + n.text.slice(1));
@@ -512,6 +492,8 @@ async function start() {
     const mark = hit && view.docs[view.stage]?.marks.find((m) => m.id === hit.properties.id);
     mark ? choose(mark) : pick(null);
   });
+  let waiting = 0;
+  map.on("zoom", () => { if (map.running?.length) waiting ||= requestAnimationFrame(() => { waiting = 0; setTrains(map); }); });
   map.on("mousemove", "marks", () => { map.getCanvas().style.cursor = view.theme ? "pointer" : ""; });
   map.on("mouseleave", "marks", () => { map.getCanvas().style.cursor = ""; });
   addEventListener("keydown", (e) => { if (e.key === "Escape") pick(null); });
@@ -523,7 +505,7 @@ async function start() {
     setMarks(map, doc, view.theme);
     const same = chosen && doc.marks.find((m) => m.id === chosen.id);
     if (same) map.getSource("chosen").setData(fc([{ type: "Feature", geometry: { type: "Point", coordinates: same.at }, properties: {} }]));
-  }, 2000);
+  }, 1000);
   setInterval(() => { if (document.hidden) return; dress(); if (past != null) return; view.theme ? showStage(false) : fillCover(); }, 60_000);
 }
 start().catch((error) => { console.error(error); $("page").replaceChildren(el("p", { className: "broken", role: "alert", textContent: L("Chainhome non risponde. Riprova tra poco.", "Chainhome does not answer. Try again shortly.") })); });

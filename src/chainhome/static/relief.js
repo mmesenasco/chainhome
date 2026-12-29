@@ -1,10 +1,20 @@
 // A dark map with real relief, in two lights and one accent per theme.
 // Borders, places and roads: OpenFreeMap (OpenStreetMap). Heights: Terrain Tiles on AWS.
-const HEIGHTS = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
-const LIGHT = {
+import { trainLayers } from "./symbols.js";
+export const HEIGHTS = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
+export const LIGHT = {
   day: { land: "#24323F", wood: "#24403B", water: "#12283A", river: "#4C86AB", main: "#6C7F90", minor: "#3D4E5D", motor: "#8496A6", rail: "#8296A8", town: "#8FA1B0", townFill: 0.3, shadow: "#0D161E", shine: "#8FA9B8", accent: "#1A2731", relief: 0.6, text: "#F0F5F8", dim: "#B7C6D1", halo: "#17222C", border: "#8398A8", sky: "#3E6A8A", horizon: "#9CC0D4", fog: "#4A6B80" },
   night: { land: "#131E30", wood: "#152636", water: "#080F1C", river: "#2F668F", main: "#3D5070", minor: "#24344D", motor: "#566D90", rail: "#5D7391", town: "#F2B95A", townFill: 0.42, shadow: "#02060D", shine: "#4F6B8E", accent: "#0B1424", relief: 0.75, text: "#DCE6F4", dim: "#9DB0CA", halo: "#0B1220", border: "#566C8C", sky: "#0B1220", horizon: "#2F4C75", fog: "#152744" },
 };
+// Kept in the browser, and the same for both views: auto, day or night.
+export const choice = { get: () => { try { return localStorage.getItem("chainhome-light") || "auto"; } catch { return "auto"; } }, set: (v) => { try { localStorage.setItem("chainhome-light", v); } catch { /* private window */ } } };
+function sunUp([lon, lat], t = Date.now()) {
+  const d = t / 86400000 - 10957.5, r = Math.PI / 180, g = (357.529 + 0.98560028 * d) * r, q = 280.459 + 0.98564736 * d;
+  const l = (q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * r, e = 23.439 * r, dec = Math.asin(Math.sin(e) * Math.sin(l));
+  const hour = (280.46061837 + 360.98564736629 * d + lon) * r - Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l));
+  return Math.sin(lat * r) * Math.sin(dec) + Math.cos(lat * r) * Math.cos(dec) * Math.cos(hour) > -0.05;
+}
+export const dayNow = (home, light = choice.get()) => (light === "auto" ? sunUp(home) : light === "day");
 const NAME = ["coalesce", ["get", `name:${(navigator.language || "en").slice(0, 2)}`], ["get", "name:latin"], ["get", "name"]];
 const EMPTY = { type: "geojson", data: { type: "FeatureCollection", features: [] } };
 const NONE = "#000000";
@@ -25,7 +35,7 @@ export const style = (tiles) => ({
   sources: {
     osm: { type: "vector", url: `${tiles}/planet` }, relief: dem(), terrain: dem(),
     picture: { type: "image", url: "/static/blank.png", coordinates: [[-0.01, 0.01], [0.01, 0.01], [0.01, -0.01], [-0.01, -0.01]] },
-    shade: EMPTY, lines: EMPTY, marks: EMPTY, chosen: EMPTY,
+    shade: EMPTY, lines: EMPTY, trains: EMPTY, marks: EMPTY, chosen: EMPTY,
   },
   layers: [
     { id: "ground", type: "background", paint: { "background-color": NONE } },
@@ -39,6 +49,7 @@ export const style = (tiles) => ({
     { id: "border", type: "line", source: "osm", "source-layer": "boundary", filter: ["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1]], paint: { "line-color": NONE, "line-width": 1.2 } },
     line("minor", ["secondary", "tertiary"], 10, 1.1), line("main", ["trunk", "primary"], 8, 1.8), line("motor", ["motorway"], 5, 3), line("rail", ["rail"], 8, 1.7),
     { id: "lines", type: "line", source: "lines", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": ["interpolate", ["linear"], ["zoom"], 5, 1.5, 12, 5], "line-opacity": 0.85 } },
+    ...trainLayers("train", "trains"),
     place("towns", ["town"], 8.4, 13, "Noto Sans Regular"), place("cities", ["city"], 4.5, ["interpolate", ["linear"], ["zoom"], 5, 12, 10, 17], "Noto Sans Bold"),
     { id: "chosen", type: "circle", source: "chosen", paint: { "circle-radius": 22, "circle-color": "#FFFFFF", "circle-opacity": 0.16, "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 2.5 } },
     { id: "marks", type: "symbol", source: "marks", layout: { "icon-image": ["get", "icon"], "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-rotate": ["get", "turn"], "icon-rotation-alignment": "map", "icon-pitch-alignment": "viewport", "symbol-sort-key": ["-", ["get", "order"]],
