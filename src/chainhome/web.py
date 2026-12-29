@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-import html
 import json
 import logging
 import re
 import time
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode, urlsplit
@@ -16,7 +14,18 @@ from urllib.parse import urlencode, urlsplit
 import aiohttp
 from aiohttp import web
 
-from . import __version__, here, infrastructure, normal, radar, records, replay, ships, situations
+from . import (
+    __version__,
+    health,
+    here,
+    infrastructure,
+    normal,
+    radar,
+    records,
+    replay,
+    ships,
+    situations,
+)
 from .collector import Collector, source_state
 from .collectors import arpa_radar, cameras, forecast, satellite, weather
 from .config import Config
@@ -39,6 +48,7 @@ VESSELS = "https://ais.openwaters.io/v1/vessels/"
 CABLE = "https://www.submarinecablemap.com/api/v3/cable/"
 STATIC = Path(__file__).parent / "static"
 CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'"
+STATUS_CSP = CSP + "; script-src 'self'; connect-src 'self'"
 TILES = "https://tiles.openfreemap.org"
 MAP_CSP = (
     f"default-src 'none'; script-src 'self'; worker-src 'self' blob:; style-src 'self'; "
@@ -634,30 +644,6 @@ async def api_samples(request: web.Request) -> web.Response:
     })
 
 
-def _when(ts: int | None) -> str:
-    return datetime.fromtimestamp(ts, UTC).strftime("%d %b %H:%M:%S") if ts else "never"
-
-
-PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="60">
-<title>Chainhome - sources</title><style>
-body{{font:15px/1.5 system-ui,sans-serif;margin:2rem auto;max-width:70rem;padding:0 1rem;
-background:#101418;color:#dde3e8}}h1{{font-size:1.4rem}}h2{{font-size:1.1rem;margin-top:2rem}}a{{color:#4cc9ba}}
-.wrap{{overflow-x:auto}}table{{border-collapse:collapse;width:100%}}
-th,td{{text-align:left;padding:.4rem .7rem;border-bottom:1px solid #2a323a;vertical-align:top}}
-th{{color:#9aa7b2;font-weight:600}}.ok{{color:#6fd08c}}.stale{{color:#f0c052}}
-.blind{{color:#ff8a80;font-weight:600}}.starting{{color:#9aa7b2}}td.t{{white-space:nowrap}}
-small{{color:#9aa7b2}}</style></head><body><h1>Chainhome {version}</h1>
-<p><a href="/">Map</a></p>
-<p><small>Times are UTC. "Blind" means the source does not answer: no news from it is not good
-news.</small></p>
-<div class="wrap"><table><tr><th>Source</th><th>State</th><th>Last answer</th><th>Newest data</th>
-<th>Last run</th></tr>{sources}</table></div>
-<h2>Events in the last 24 hours, severity 2 and above</h2>
-<div class="wrap"><table><tr><th>Time</th><th>Severity</th><th>Source</th><th>Event</th></tr>
-{events}</table></div></body></html>"""
-
-
 def _page(name: str, config: Config) -> web.Response:
     # The page may open pictures from the sites of the webcams in the settings, and no other.
     own = sorted({"{0.scheme}://{0.netloc}".format(urlsplit(w.picture)) for w in config.my_webcams})
@@ -679,28 +665,33 @@ async def explore(request: web.Request) -> web.Response:
 
 
 async def status_page(request: web.Request) -> web.Response:
-    esc = html.escape
-    sources = "".join(
-        f"<tr><td>{esc(s['source'])}<br><small>{esc(s['attribution'])}</small></td>"
-        f"<td class='{s['state']}'>{s['state']}</td><td class='t'>{_when(s['last_ok'])}</td>"
-        f"<td class='t'>{_when(s['data_ts'])}</td>"
-        f"<td>{esc(s['error'] or s['note'] or '')}</td></tr>"
-        for s in status(request.app)
-    )
-    private = "" if request.app[CONFIG].expose_private else "AND private = 0"
-    rows = request.app[DB].rows(
+    """Every source, with what went wrong. In Italian or English, after the browser."""
+    app = request.app
+    private = "" if app[CONFIG].expose_private else "AND private = 0"
+    events = app[DB].rows(
         f"SELECT * FROM events WHERE ts >= ? AND severity >= 2 {private} "
         "ORDER BY ts DESC LIMIT 100", (int(time.time()) - 86400,),
     )
-    events = "".join(
-        f"<tr><td class='t'>{_when(r['ts'])}</td><td>{r['severity']}</td>"
-        f"<td>{esc(r['source'])}</td><td>{esc(r['title'])}</td></tr>" for r in rows
-    ) or "<tr><td colspan='4'>None.</td></tr>"
-    page = PAGE.format(version=__version__, sources=sources, events=events)
     return web.Response(
-        text=page, content_type="text/html",
-        headers={"Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff"},
+        text=health.page(app[DB], app[CONFIG], app[COLLECTORS], status(app), events,
+                         health.language(request.headers.get("Accept-Language", ""))),
+        content_type="text/html",
+        headers={"Content-Security-Policy": STATUS_CSP, "X-Content-Type-Options": "nosniff"},
     )
+
+
+async def api_help(request: web.Request) -> web.Response:
+    """A request for help about one source, to paste into an assistant. Nothing private is in it."""
+    app, name = request.app, request.match_info["source"]
+    states = status(app)
+    found = next(((c, s) for c, s in zip(app[COLLECTORS], states, strict=True)
+                  if c.name == name), None)
+    if not found:
+        raise web.HTTPNotFound(text="no such source")
+    return web.Response(text=health.request(
+        *found, health.recent(health.trouble(app[DB], name), time.time()), states, app[CONFIG],
+        health.language(request.headers.get("Accept-Language", "")),
+        code=request.query.get("code") == "1"))
 
 
 async def _revalidate(request: web.Request, response: web.StreamResponse) -> None:
@@ -744,6 +735,7 @@ def build_app(
         web.get("/api/aircraft/{hex:[0-9a-fA-F]{6}}", api_aircraft),
         web.get("/api/radar/{name}", api_radar_frame), web.static("/static", STATIC),
         web.get("/healthz", healthz), web.get("/api/status", api_status),
+        web.get(r"/api/status/{source:\w+}/help", api_help),
         web.get("/api/events", api_events), web.get("/api/tracks", api_tracks),
         web.get("/api/samples", api_samples),
     ])

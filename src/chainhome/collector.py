@@ -12,6 +12,7 @@ from typing import Any
 
 import aiohttp
 
+from . import health
 from .config import Config
 from .db import Batch, Database
 
@@ -108,6 +109,7 @@ async def run_forever(collector: Collector, *, updated: bool = False) -> None:
         try:
             batch = await collector.collect()
             collector.db.store(collector.name, batch, private=collector.private)
+            health.worked(collector.db, collector.name)
             failures = 0
             delay = collector.interval
             # A source read every minute would fill the log.
@@ -117,6 +119,7 @@ async def run_forever(collector: Collector, *, updated: bool = False) -> None:
             raise
         except RateLimited as exc:
             collector.db.fail(collector.name, str(exc))
+            health.failed(collector.db, collector.name, exc)
             delay = max(exc.seconds, collector.interval)
             wait_until = int(time.time() + delay)
             collector.db.set_state(f"{collector.name}.wait_until", str(wait_until))
@@ -125,6 +128,7 @@ async def run_forever(collector: Collector, *, updated: bool = False) -> None:
             failures += 1
             error = f"{type(exc).__name__}: {exc}"
             collector.db.fail(collector.name, error)
+            health.failed(collector.db, collector.name, exc)
             delay = min(collector.interval * 2 ** min(failures - 1, 6), MAX_BACKOFF)
             # Never faster than usual, but a daily source is not left for a whole day.
             delay = max(delay, min(collector.interval, MAX_BACKOFF))
