@@ -150,6 +150,20 @@ def _webcams(text: str) -> tuple[Webcam, ...]:
     return tuple(found[:40])
 
 
+def _choice(name: str, default: str, choices: tuple[str, ...]) -> str:
+    value = _env(name, default).lower()
+    if value not in choices:
+        raise ValueError(f"CHAINHOME_{name} must be one of: {', '.join(choices)}")
+    return value
+
+
+def _web(value: str, name: str) -> str:
+    """An address, or nothing. It can hold a secret: the message never repeats it."""
+    if value and not re.fullmatch(r"https?://[^\s/]+(/\S*)?", value):
+        raise ValueError(f"CHAINHOME_{name} must begin with http:// or https://")
+    return value
+
+
 @dataclass(frozen=True)
 class Config:
     data_dir: Path
@@ -184,6 +198,9 @@ class Config:
     entsoe_token: str
     tomtom_key: str
     trips: tuple[tuple[str, float, float], ...]  # where one drives to
+    alerts: str  # off, few, more
+    alerts_night: bool  # keep quiet from 23 to 7, except for what is urgent
+    alert_webhook: str
     seismic_station: str  # network and code, as INGV writes them
     stations: tuple[str, ...]
     operators: tuple[tuple[str, int], ...]  # name and number of the network
@@ -238,6 +255,9 @@ class Config:
             entsoe_token=_secret("ENTSOE_TOKEN"),
             tomtom_key=_secret("TOMTOM_KEY"),
             trips=_trips(_env("TRIPS", TRIPS if _profile() == "tortona" else "")),
+            alerts=_choice("ALERTS", "few", ("off", "few", "more")),
+            alerts_night=_bool("ALERTS_NIGHT", "true"),
+            alert_webhook=_web(_secret("ALERT_WEBHOOK"), "ALERT_WEBHOOK"),
             seismic_station=_station(_env("SEISMIC_STATION", "IV.SARZ")),
             stations=tuple(n for x in _env(
                 "STATIONS", STATIONS).split(",")

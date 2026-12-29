@@ -16,6 +16,7 @@ from aiohttp import web
 
 from . import (
     __version__,
+    alerts,
     forecasts,
     health,
     here,
@@ -32,6 +33,7 @@ from . import (
 )
 from .collector import Collector, source_state
 from .collectors import arpa_radar, cameras, forecast, satellite, tomtom, weather
+from .collectors.situations import deliver
 from .config import Config
 from .db import Database
 from .geo import distance_km
@@ -770,11 +772,12 @@ async def api_settings(request: web.Request) -> web.Response:
         "version": __version__, "editable": c.settings, "saved": sorted(settings.saved()),
         "lat": c.lat, "lon": c.lon, "tiles": TILES, "geocoder": c.geocoder,
         "trips": [{"name": n, "lat": a, "lon": b} for n, a, b in c.trips],
-        "stations": list(c.stations),
+        "stations": list(c.stations), "alerts": c.alerts, "night": c.alerts_night,
         "groups": [{"id": g, "name": words[pick], "sources": [
             {"id": s, "name": names.told(s, lang), "on": s not in c.disabled,
              "state": states.get(s), "key": s in waiting}
-            for s, (group, *_) in names.NAMES.items() if group == g and s != "situations"]}
+            for s, (group, *_) in names.NAMES.items()
+            if group == g and s not in ("situations", "alerts")]}
             for g, words in names.GROUPS.items()],
         "keys": [{"variable": variable, "where": where, "present": bool(getattr(c, field)),
                   "opens": [names.told(s, lang) for s in sources]}
@@ -782,16 +785,49 @@ async def api_settings(request: web.Request) -> web.Response:
     }, headers={"Cache-Control": "no-store"})
 
 
+def _own_page(request: web.Request) -> None:
+    """A page of another site, open in the same browser, must not be able to do this."""
+    origin = request.headers.get("Origin")
+    if request.content_type != "application/json" or (
+            origin and urlsplit(origin).netloc != request.host):
+        raise web.HTTPForbidden(text="only from the page of the settings")
+
+
+async def api_alerts(request: web.Request) -> web.Response:
+    db, c, now = request.app[DB], request.app[CONFIG], int(time.time())
+    return web.json_response(alerts.report(db, now) | {
+        "rule": c.alerts, "night": c.alerts_night, "channel": bool(c.alert_webhook),
+        "rehearsal": {str(quiet).lower(): alerts.rehearse(db, quiet, now)
+                      for quiet in (True, False)}}, headers={"Cache-Control": "no-store"})
+
+
+async def test_alert(request: web.Request) -> web.Response:
+    """Sends a message that says it is a trial, at most one every ten seconds."""
+    app, now = request.app, int(time.time())
+    _own_page(request)
+    if not app[CONFIG].alert_webhook:
+        return web.json_response({"error": "no address"}, status=409)
+    if now - int(app[DB].get_state("alerts.tried") or 0) < 10:
+        raise web.HTTPTooManyRequests(text="wait ten seconds")
+    app[DB].set_state("alerts.tried", str(now))
+    italian = app[CONFIG].profile == "tortona"
+    try:
+        await deliver(app[SESSION], app[CONFIG].alert_webhook, alerts.Message(
+            "chainhome-test", "test", "test", 0, 0,
+            "Prova di Chainhome" if italian else "Trial of Chainhome",
+            "Se leggi questo, gli avvisi arrivano." if italian
+            else "If you read this, alerts arrive."))
+    except RuntimeError as exc:
+        return web.json_response({"error": str(exc)}, status=502)
+    return web.json_response({"ok": True})
+
+
 async def change_settings(request: web.Request) -> web.Response:
     """Saves, then the program starts again by itself with the new values."""
     app = request.app
     if not app[CONFIG].settings:
         raise web.HTTPForbidden(text="the settings are closed: CHAINHOME_SETTINGS=false")
-    # A page of another site, open in the same browser, must not be able to do this.
-    origin = request.headers.get("Origin")
-    if request.content_type != "application/json" or (
-            origin and urlsplit(origin).netloc != request.host):
-        raise web.HTTPForbidden(text="only from the page of the settings")
+    _own_page(request)
     try:
         values = settings.change(await request.json())
         config = Config.from_env(values)
@@ -846,6 +882,7 @@ def build_app(
         web.get("/", explore), web.get("/explore", explore), web.get("/expert", index),
         web.get("/status", status_page), web.get("/settings", settings_page),
         web.get("/api/settings", api_settings), web.put("/api/settings", change_settings),
+        web.get("/api/alerts", api_alerts), web.post("/api/alerts/test", test_alert),
         web.get("/api/config", api_config),
         web.get("/api/trails", api_trails), web.get("/api/cells", api_cells),
         web.get("/api/stations", api_stations),

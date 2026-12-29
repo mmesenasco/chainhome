@@ -5,7 +5,7 @@ closer an event is to home. Named after [Chain Home](https://en.wikipedia.org/wi
 the British radar network of 1940.
 
 **Status.** It records data, shows it on a map, tells whether each source is alive and joins the signals
-into [situations](#situations). Forecasts, notifications and the TAK bridge come next.
+into [situations](#situations). What touches the house can ring on the [phone](#alerts-on-the-phone).
 
 This is a personal project, built first for Tortona, in north-west Italy. It is shared because much
 of it works anywhere in Europe: see [Using it elsewhere](#using-it-elsewhere).
@@ -88,6 +88,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `ship_lists` | Sanctioned ships, "shadow fleet" and port detentions, by IMO number | 1 day | OpenSanctions, **non-commercial use only** (CC BY-NC); turn it off otherwise |
 | `aircraft_list` | Operator and role of 17,000 military, state and rescue aircraft | 1 day | plane-alert-db, ODbL |
 | `meshmonitor` | Mesh nodes from your own MeshMonitor | 5 min | Off until configured, private |
+| `alerts` | Not a source: tells your phone what the situations say, see [Alerts on the phone](#alerts-on-the-phone) | 1 min | Asks nothing of anybody |
 | `situations` | Not a source: the rules that join all the others | 1 min | Asks nothing of anybody |
 
 ### When a source fails
@@ -200,6 +201,53 @@ that do not answer are listed. Situations are kept for good, so that the rules c
 
 The guided view opens with them ("Now"); the "Alert" view of the map lists them in a box. The gravity of an
 earthquake at home is a rough estimate from magnitude and distance (Musson, 2005).
+
+## Alerts on the phone
+
+A message when a [situation](#situations) begins, one if it gets worse, one when it is over. Never
+for what is still to be confirmed, never more than six in an hour (what asks to act at once always
+passes), and from 23 to 7 only what is serious. On `/settings` you choose among:
+
+- **Few**, the default: only what asks something of the house, to get ready or to act.
+- **More**: also serious situations nearby.
+- **Off**.
+
+Until an address is given, alerts are only written down on that page: look for some days at what
+would have rung, then connect the phone. With Home Assistant:
+
+1. Create an automation (Settings, Automations, three dots, *Edit in YAML*) and paste this, with
+   the name of your phone and a long code of your own in place of `chainhome-CHANGE-ME`. The code
+   is the only key: treat it as a password.
+
+   ```yaml
+   alias: Chainhome alerts
+   mode: queued
+   triggers:
+     - trigger: webhook
+       webhook_id: chainhome-CHANGE-ME
+       allowed_methods: [POST]
+       local_only: true
+   actions:
+     - action: notify.mobile_app_YOUR_PHONE
+       data:
+         title: "{{ trigger.json.title }}"
+         message: "{{ trigger.json.message }}"
+         data:
+           tag: "{{ trigger.json.id }}"  # each situation keeps one notification
+           channel: "{{ 'alarm_stream' if trigger.json.critical else 'Chainhome' }}"  # Android
+           ttl: 0
+           priority: high
+           clickAction: http://CHAINHOME:8095/  # Android; on iPhone the name is "url"
+   ```
+
+2. Put `http://HOME-ASSISTANT:8123/api/webhook/chainhome-CHANGE-ME` in `CHAINHOME_ALERT_WEBHOOK`.
+3. Press **Send a trial** on `/settings`. Home Assistant says yes to a wrong code too: what counts
+   is the phone.
+
+Any other program works: it gets a POST with `id`, `what` (`start`, `worse`, `over`, `test`),
+`kind`, `house` (0 to 3), `level` (0 to 4), `title`, `message` and `critical`. If it does not
+answer, the message is tried again every minute while the situation is open. These messages help;
+they do not replace IT-alert, 112 or the notices of your town.
 
 ## The map
 
@@ -387,6 +435,9 @@ All optional, as environment variables.
 | `CHAINHOME_WUNDERGROUND_STATION` | | The ID of your station there |
 | `CHAINHOME_TOMTOM_KEY` or `..._KEY_FILE` | | Free key for traffic, from [my.tomtom.com](https://my.tomtom.com); the Traffic API and the Routing API are needed. Give it to nobody: with a key others can use up your readings |
 | `CHAINHOME_TRIPS` | Milano, Genova, Alessandria, Piacenza | Where you usually drive to, for the travel times: `Name\|latitude\|longitude`, separated by commas, at most six |
+| `CHAINHOME_ALERT_WEBHOOK` or `..._WEBHOOK_FILE` | | Where alerts are sent, see [Alerts on the phone](#alerts-on-the-phone) |
+| `CHAINHOME_ALERTS` | `few` | `off`, `few` or `more`; also on the page |
+| `CHAINHOME_ALERTS_NIGHT` | `true` | Silence from 23 to 7 except for what is serious; also on the page |
 | `CHAINHOME_SETTINGS` | `true` | `false` closes the page of the settings to changes |
 | `CHAINHOME_ENTSOE_TOKEN` or `..._TOKEN_FILE` | | Free token for electricity in Italy: register on [transparency.entsoe.eu](https://transparency.entsoe.eu), ask for API access by email, then make the token in your account |
 | `CHAINHOME_SEISMIC_STATION` | `IV.SARZ` (Sarezzano) | Station of the seismograph, as network and code of [INGV](https://terremoti.ingv.it/instruments), with a broadband sensor (HHZ) |
