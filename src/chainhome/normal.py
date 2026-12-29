@@ -28,6 +28,8 @@ class Measure:
     hours: int = 2
     week: bool = False
     near: bool = False  # about the area of the installation, not about Europe
+    share: float = 0.3  # nor is a change smaller than this part of the usual
+    digits: int = 1
 
 
 MEASURES = (
@@ -46,6 +48,11 @@ MEASURES = (
     Measure("sirens", "sirens", "count/regions", 5, hours=3),
     Measure("war_news", "gdelt", "conflict/UP", 6, hours=6),
     Measure("baltic", "openwaters_ais", "military/baltic", 4),
+    Measure("electricity", "entsoe", "load", 2500, hours=5, week=True, near=True, share=0.12),
+    Measure("power_price", "entsoe", "price/north", 40, hours=3, week=True, near=True),
+    Measure("power_import", "entsoe", "import", 2500, hours=5, week=True, near=True),
+    Measure("petrol", "fuel", "petrol/home", 0.06, hours=24, near=True, share=0.04, digits=3),
+    Measure("diesel", "fuel", "diesel/home", 0.06, hours=24, near=True, share=0.04, digits=3),
     Measure("heat", "fires", "count/new", 40, hours=12),
 )
 
@@ -69,20 +76,24 @@ def judge(measure: Measure, rows: list[tuple[int, float]], now: int) -> dict[str
     value = statistics.fmean(today)
     out = {"key": measure.key, "source": measure.source, "near": measure.near,
            "hours": measure.hours,
-           "value": round(value, 1), "days": len(past), "needed": needed, "level": None}
+           "value": round(value, measure.digits),
+           "days": len(past), "needed": needed, "level": None}
     if len(past) >= needed:
         usual = statistics.median(past)
         spread = 1.4826 * statistics.median(abs(v - usual) for v in past)
-        room = max(3 * spread, measure.least, 0.3 * usual)
-        out |= {"usual": round(usual, 1),
+        room = max(3 * spread, measure.least, measure.share * abs(usual))
+        out |= {"usual": round(usual, measure.digits),
                 "level": 1 if value > usual + room else -1 if value < usual - room else 0}
     return out
 
 
-def look(db: Database, now: int | None = None) -> list[dict[str, Any]]:
+def look(db: Database, now: int | None = None, source: str | None = None
+         ) -> list[dict[str, Any]]:
     now = now or int(time.time())
     out = []
     for m in MEASURES:
+        if source and m.source != source:
+            continue
         rows = db.rows(
             "SELECT ts, value FROM samples WHERE source=? AND series=? AND ts > ? AND ts <= ?"
             " AND (? - ts) % 86400 < ?",

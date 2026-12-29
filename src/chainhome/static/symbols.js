@@ -5,6 +5,7 @@ export const TONES = { bad: "#FF7A66", mid: "#FFC55C", ok: "#6FDCA4", quiet: "#8
 // Drawn on a square of 40, pointing north.
 export const SHAPES = {
   dot: "M10 20a10 10 0 1 0 20 0a10 10 0 1 0-20 0z", ring: "M9 20a11 11 0 1 0 22 0a11 11 0 1 0-22 0z",
+  arrow: "M20 4L33 20H25V36H15V20H7z",
   square: "M16 10h8a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6h-8a6 6 0 0 1-6-6v-8a6 6 0 0 1 6-6z",
   drop: "M20 6C27 15 31 19 31 24A11 11 0 0 1 9 24C9 19 13 15 20 6z", flame: "M21 5C22 13 31 15 31 24A11 11 0 0 1 9 24C9 18 14 17 14 11C18 13 20 11 21 5z",
   camera: "M11 12h10a5 5 0 0 1 5 5v2l9-5v13l-9-5v2a5 5 0 0 1-5 5H11a5 5 0 0 1-5-5v-7a5 5 0 0 1 5-5z",

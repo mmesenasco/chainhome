@@ -38,7 +38,7 @@ svg { flex: none; fill: none; stroke: currentcolor; stroke-width: 2; stroke-line
 .intro { max-width: 600px; margin-top: 3vh; display: flex; flex-direction: column; gap: 14px; }
 .intro h1 { font-size: clamp(36px, 4.4vw, 64px); line-height: 1; letter-spacing: -.02em; }
 .intro p { font-size: 21px; max-width: 500px; }
-.themes { margin-top: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; }
+.themes { margin-top: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
 .theme { display: flex; min-height: 92px; border-radius: 18px; overflow: hidden; background: var(--card); text-decoration: none; box-shadow: var(--shadow); transition: transform .16s; }
 .theme:hover { transform: translateY(-4px); }
 .shot { flex: none; width: 104px; background: color-mix(in srgb, var(--tint) 16%, var(--card)) center / cover; }
@@ -132,7 +132,7 @@ button.item:hover { background: var(--chip); }
 body > .wind-box { position: fixed; right: 24px; bottom: 34px; background: var(--panel); box-shadow: var(--shadow); border-radius: 16px; padding: 12px 16px 9px; }
 .broken { margin: auto; padding: 40px; font-size: 21px; }
 
-@media (max-width: 1560px) { .tabs a { padding: 0 10px; gap: 6px; font-size: 14.5px; } .tabs svg { width: 18px; } }
+@media (max-width: 1680px) { .tabs a { padding: 0 8px; gap: 5px; font-size: 14px; } .tabs svg { width: 18px; } }
 @media (max-width: 1420px) { .tabs span { display: none; } .tabs [aria-current] span { display: inline; } }
 @media (max-width: 1180px) { .themes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 860px) {
@@ -155,3 +155,10 @@ body > .wind-box { position: fixed; right: 24px; bottom: 34px; background: var(-
   body.open #player { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+.chart { margin: 8px 0 12px; font-size: 13px; } .chart > b { display: block; font-size: 14px; font-weight: 600; }
+.chart-said { min-height: 20px; display: flex; flex-wrap: wrap; gap: 2px 14px; color: #b4c4da; font-variant-numeric: tabular-nums; }
+.chart-said i { display: inline-block; width: 16px; margin-right: 6px; border-top: 3px solid; vertical-align: middle; }
+.chart svg { display: block; width: 100%; height: auto; stroke: none; touch-action: pan-y; } .chart text { stroke: none; font-family: inherit; font-variant-numeric: tabular-nums; }
+.chart-row { display: grid; grid-template-columns: 92px 1fr 62px; align-items: center; gap: 8px; min-height: 21px; } .chart-row > :last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.chart-track > i { display: block; height: 10px; border-radius: 0 4px 4px 0; }

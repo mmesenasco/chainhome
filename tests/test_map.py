@@ -47,7 +47,7 @@ def test_page_loads_only_its_own_files(config, db):
 
 def test_the_guided_view_loads_only_its_own_files(config, db):
     files = ("explore.js", "explore.css", "themes.js", "relief.js", "symbols.js", "wind.js",
-             "vendor/archivo.woff2")
+             "chart.js", "vendor/archivo.woff2")
     [(response, page), *_] = ask(config, db, "/explore", *(f"/static/{f}" for f in files[:4]))
     policy = response.headers["Content-Security-Policy"]
     assert "font-src 'self';" in policy
@@ -62,7 +62,7 @@ def test_every_stage_names_real_sources_and_is_used():
     script = (STATIC / "explore.js").read_text("utf-8")
     known = {c.name for c in ALL}
     stages = re.findall(r"needs: \[([^]]*)\], sources: \[([^]]*)\]", text)
-    assert len(stages) == 38  # one of them makes the three of the news
+    assert len(stages) == 41  # one of them makes the three of the news
     urls = script[script.index("URLS = {"):script.index("const FIXED")]
     for needs, sources in stages:
         assert set(re.findall(r'"(\w+)"', sources)) <= known, sources
@@ -79,7 +79,8 @@ def test_presets_name_real_layers():
     layers = re.findall(r'^  \{ id: "(\w+)", label: "[^"]+", about:', text, re.M)
     views = text[text.index("const VIEWS = {"):text.index("const BANDS")]
     names = re.findall(r"^  (\w+): \{ label:", views, re.M)
-    assert names == ["alert", "transport", "weather", "wind", "networks", "military", "radar"]
+    assert names == ["alert", "transport", "weather", "wind", "energy", "networks",
+                     "military", "radar"]
     for wanted in re.findall(r"on: \[([^]]+)\]", views):
         assert set(re.findall(r'"(\w+)"', wanted)) <= set(layers)
     groups = text[text.index("const GROUPS = ["):text.index("const SHORT = {")]
@@ -133,7 +134,7 @@ def test_stations_show_the_last_value_and_its_change(config, db):
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 def test_the_guided_view_in_words(tmp_path):
-    for name in ("themes", "plain", "past", "symbols"):
+    for name in ("themes", "chart", "plain", "past", "symbols"):
         text = (STATIC / f"{name}.js").read_text("utf-8")
         (tmp_path / f"{name}.mjs").write_text(re.sub(r'"\./(\w+)\.js"', r'"./\1.mjs"', text))
     (tmp_path / "check.mjs").write_text("""
