@@ -74,6 +74,20 @@ def test_every_stage_names_real_sources_and_is_used():
     assert sorted(names) == sorted(n for group in listed for n in group.split(", "))
 
 
+def test_presets_name_real_layers():
+    text = (STATIC / "app.js").read_text("utf-8")
+    layers = re.findall(r'^  \{ id: "(\w+)", label: "[^"]+", about:', text, re.M)
+    views = text[text.index("const VIEWS = {"):text.index("const BANDS")]
+    names = re.findall(r"^  (\w+): \{ label:", views, re.M)
+    assert names == ["alert", "transport", "weather", "networks", "military", "radar"]
+    for wanted in re.findall(r"on: \[([^]]+)\]", views):
+        assert set(re.findall(r'"(\w+)"', wanted)) <= set(layers)
+    groups = text[text.index("const GROUPS = ["):text.index("const SHORT = {")]
+    listed = [x for g in re.findall(r"layers: \[([^]]+)\]", groups)
+              for x in re.findall(r'"(\w+)"', g)]
+    assert sorted(listed) == sorted(layers)  # every layer once in the panel
+
+
 def test_trails_are_cut_at_gaps_and_stay_private(config, db):
     now = int(time.time())
     times = [now - 9000, now - 8700, now - 600, now - 300, now]

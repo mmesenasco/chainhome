@@ -135,8 +135,18 @@ and cameras. Outside its scale a layer still shows what is serious: a river abov
 event of severity 2, or a smaller one within 50 km of home. The list of events reaches everywhere, 300 km or 50 km.
 A layer you switch on by hand shows at every zoom.
 
-The presets **Home**, **Military**, **Hazards** and **Networks** choose the layers and the area together. What you
-change by hand is kept with that preset; colours switched off count for all of them. "Undo changes" brings
+The presets choose the layers and the area together:
+
+- **Alert** draws only what is out of the ordinary: rivers above guard level, new heat sources, accidents and queues,
+  very slow roads, trains half an hour late, power cuts, networks and probes with trouble, warnings. An empty map is good
+  news, as long as the sources answer.
+- **Transport**: aircraft, trains, ships, road incidents, traffic speed and motorway cameras.
+- **Weather**: radar, lightning, clouds, cities, rain gauges, rivers, warnings and weather webcams. Air pollution covers the
+  whole map, so it is off until you want it.
+- **Networks**: Internet and electricity.
+- **Military**: aircraft, ships, jamming and air alerts over Europe.
+
+A layer you switch on by hand in Alert shows everything it has. What you change by hand is kept with that preset; colours switched off count for all of them. "Undo changes" brings
 back the original.
 
 The bar at the bottom is one clock for every layer. Drag it, or press play, to see the last hour, 6 hours, day
