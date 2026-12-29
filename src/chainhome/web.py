@@ -308,7 +308,7 @@ NOW = ("fires", "sirens", "easa_airspace", "road_flow", "cameras", "webcams", "t
        "cf_radar", "sigmet", "navarea", "travel_advice", "telecom",
        "overhead", "power_cuts", "rain_forecast", "meteoalarm", "emergencies",
        "my_webcams", "week", "home_station", "thermometers", "wind",
-       "entsoe", "power_prices", "fuel", "air_measured",
+       "entsoe", "power_prices", "plants", "fuel", "air_measured",
        "wind_measured", "air_piedmont", "pollen", "charging")
 
 
@@ -376,6 +376,7 @@ async def api_energy(request: web.Request) -> web.Response:
     now, out = int(time.time()), {}
     for source, since, wanted in (
             ("entsoe", now - 26 * 3600, None),
+            ("plants", now - 30 * 86400, None),
             ("fuel", now - 366 * 86400, ("petrol/home", "diesel/home", "petrol/italy",
                                          "diesel/italy"))):
         if not any(c.name == source for c in request.app[COLLECTORS]):

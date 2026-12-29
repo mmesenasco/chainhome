@@ -251,6 +251,16 @@ def test_the_warning_is_that_of_today(world):
     assert "warning" not in world.look()  # a newer bulletin took it back
 
 
+def test_a_plant_that_stops_explains_the_grid_but_is_no_situation_alone(world):
+    down = event("plant_down", 900, gone=700, unit="X 1", town="Voghera")
+    world.put("plants", events=[down, event("plant_down", 9 * HOUR, gone=400, unit="OLD")])
+    assert "grid" not in world.look()
+    world.put("grid", events=[event("grid_frequency", 600, severity=2, worst=49.8,
+                                    until=NOW - 60)])
+    proofs = {p.code: p.facts for p in world.look()["grid"][0].proofs}
+    assert proofs["stopped"] == {"many": 1, "gone": 700, "name": "Voghera"}
+
+
 def test_tension_needs_two_different_signs(world):
     def m(key, level):
         return {"key": key, "level": level, "value": 9, "usual": 3}
@@ -339,7 +349,8 @@ def test_the_page_has_words_for_everything_the_rules_can_say(tmp_path):
              "key": "military", "keys": ["recon"], "scale": "G", "share": 12, "customers": 2000,
              "hz": 49.9, "ring": "10km", "town": "Tortona", "river": "Scrivia", "what": "accident",
              "road": "A7", "zone": "Z", "risks": ["hydraulic"], "where": "area", "towns": 2,
-             "signs": 2, "mw": 9, "minutes": 12, "length": 2, "from": "Tortona", "to": "Voghera"}
+             "signs": 2, "gone": 7, "mw": 9, "minutes": 12, "length": 2, "from": "Tortona",
+             "to": "Voghera"}
     sources = {x for eyes in s.EYES.values() for x in eyes} | set(re.findall(
         r'Proof\("(\w+)"', rules))
     (tmp_path / "check.mjs").write_text(f"""
