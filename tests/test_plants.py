@@ -7,7 +7,7 @@ from dataclasses import replace
 
 import pytest
 
-from chainhome.collectors.plants import PAGE, Plants, notices, outage, town
+from chainhome.collectors.plants import PAGE, PLACES, Plants, notices, outage, town
 
 NOW = 1798560000  # 2026-12-29 16:00 UTC
 NONE = (b"<Acknowledgement_MarketDocument><Reason><code>999</code><text>No matching data found"
@@ -52,19 +52,19 @@ def test_off_without_a_token(config, db, plants):
 
 def test_what_stands_still_now(plants):
     batch = plants.stopped([
-        notice(), notice("BRINDISI SUD 2", "660", "330", "A53", "b"),
+        notice(nominal="520"), notice("UP_BRNDSSUDCE_2", "660", "330", "A53", "b"),
         notice("OLD", mrid="c", end="2026-12-29T12:00Z"),
         notice("TRIMMED", rest="395", mrid="d"),
         notice("CHIVASSO", mrid="e", kind="A53", start="2026-12-31T10:00Z",
                end="2027-01-02T10:00Z")], NOW)
     seen = {t.entity: t for t in batch.snapshot}
-    assert set(seen) == {"now/VOGHERA_1", "now/BRINDISI SUD 2", "soon/CHIVASSO"}
+    assert set(seen) == {"now/VOGHERA_1", "now/UP_BRNDSSUDCE_2", "soon/CHIVASSO"}
     first = seen["now/VOGHERA_1"]
-    assert first.data["gone"] == 400 and first.data["forced"] and first.data["town"] == "Voghera"
-    assert first.data["kind"] == "gas" and (first.lat, first.lon) == (44.99, 9.01)
-    assert {s.series: s.value for s in batch.samples} == {"gone/forced": 400, "gone/planned": 330}
+    assert first.data["gone"] == 520 and first.data["forced"] and first.data["town"] == "Voghera"
+    assert first.data["kind"] == "gas" and (first.lat, first.lon) == (45.03, 8.97)
+    assert {s.series: s.value for s in batch.samples} == {"gone/forced": 520, "gone/planned": 330}
     [event] = batch.events
-    assert event.title == "Power plant stopped: VOGHERA_1, 400 MW less"
+    assert event.title == "Power plant stopped: VOGHERA_1, 520 MW less"
 
 
 def test_kilowatts_called_megawatts():
@@ -113,5 +113,17 @@ def test_it_asks_for_every_page(plants):
     assert asked == ["0", "200"]
 
 
-def test_towns():
-    assert town("UP_NPWRLACASELLA_3")[0] == "La Casella" and town("SOMEWHERE ELSE") is None
+def test_the_codes_of_real_units():
+    """Seen on 29 December 2026, or in the list of Terna."""
+    real = {"UP_TAVAZZANO_5": "Tavazzano", "UP_LEVANTE_5": "Marghera Levante",
+            "UP_NAPOLIL_4": "Napoli Levante", "UP_TORREVALN_2": "Torrevaldaliga Nord",
+            "UP_TRRVLDLIGA_5": "Torrevaldaliga Sud", "UP_BRNDSSUDCE_1": "Brindisi Sud",
+            "UP_BRINDISI_3": "Brindisi Nord", "UP_CNTRLDSCND_2": "Scandale",
+            "UP_LA_CASELL_3": "La Casella", "UP_NPWRFRRRRB_8": "Ferrera Erbognone",
+            "UP_S.F._DEL_1": "San Filippo del Mela", "UP_FIUMESANTO_5": "Fiume Santo"}
+    assert {code: town(code)[0] for code in real} == real
+    assert town("UP_SOMEWHERE_1") is None and town("UP_ALTOADDA_1") is None
+
+
+def test_places_are_in_italy():
+    assert all(36.6 < lat < 47.1 and 6.6 < lon < 18.6 for _, lat, lon in PLACES.values())
