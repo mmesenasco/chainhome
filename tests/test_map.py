@@ -41,7 +41,7 @@ def test_page_loads_only_its_own_files(config, db):
     assert "script-src 'self';" in policy and "unsafe-inline" not in policy
     assert response.headers["Cache-Control"] == "no-cache"
     for link in re.findall(r'(?:src|href)="([^"]+)"', page):
-        page_of_its_own = link in ("/status", "/")
+        page_of_its_own = link in ("/status", "/", "/settings")
         assert page_of_its_own or (STATIC / link.removeprefix("/static/")).is_file(), link
 
 
@@ -256,3 +256,34 @@ def test_a_train_lies_on_its_rails(tmp_path):
     assert out["far"] > 3 and (out["near"], out["fast"]) == (0.16, 0.3)
     used = set(re.findall(r'shape: "(\w+)"', (STATIC / "themes.js").read_text("utf-8")))
     assert used - {"clear"} <= set(out["shapes"])
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_the_expert_view_speaks_italian(tmp_path):
+    """Every layer, group, preset and line of a legend; and the titles that the sources write."""
+    text = (STATIC / "app.js").read_text("utf-8")
+    page = (STATIC / "index.html").read_text("utf-8")
+    block = text[text.index("const LAYERS = ["):text.index("// What is out of the ordinary")]
+    words = re.findall(r'(?:label|about|title): "([^"]+)"', block)
+    words += [w for legend in re.findall(r"legend: \[(\[.*\])\]", block)
+              for w in re.findall(r'(?:^|, )\["([^"]+)", (?:"#|[A-Z])', legend)]
+    words += re.findall(r'\w+: "([^"]+)"', block[block.index("const SHORT"):block.index(
+        "// Presets")])
+    words += re.findall(r'(?:aria-label|placeholder)="([^"]+)"', page)
+    titles = {"Power cut at Vigevano: 57 customers": "Guasto elettrico a Vigevano: 57 clienti",
+              "Germany: drop seen by merit-nt": "Germania: calo visto da merit-nt",
+              "1 h ago · 2 times · 45 km from home": "un’ora fa · 2 volte · a 45 km da casa",
+              "circling, emergencies · no answer: electricity":
+                  "in cerchio, emergenze · non rispondono: elettricità",
+              "Tortona, 44 m": "Tortona, 44 m"}
+    (tmp_path / "italian.mjs").write_text((STATIC / "italian.js").read_text("utf-8"))
+    (tmp_path / "check.mjs").write_text(f"""
+      import {{ say, ITALIAN }} from "./italian.mjs";
+      const words = {json.dumps(words)}, titles = {json.dumps(list(titles))};
+      console.log(JSON.stringify({{ missing: words.filter((w) => !ITALIAN.has(w)),
+        said: titles.map(say) }}));""")
+    out = json.loads(subprocess.run(  # noqa: S603
+        ["node", str(tmp_path / "check.mjs")],  # noqa: S607
+        capture_output=True, text=True, check=True).stdout)
+    assert len(words) > 200 and out["missing"] == []
+    assert out["said"] == list(titles.values())

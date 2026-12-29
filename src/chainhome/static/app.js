@@ -4,8 +4,11 @@ import { basemap, light } from "./basemap.js";
 import { dayNow } from "./relief.js";
 import { AMBER, BLUE, CLEAN, GREY, cheapest, crossings, hourBars, hourly, lineChart, sourceBars } from "./chart.js";
 import { compass, windBox, windOn } from "./wind.js";
+import { inItalian } from "./italian.js";
 import { NIGHT, TONES, drawing, lateTone, picture, trainAt, trainFeatures, trainLayers } from "./symbols.js";
 
+const IT = (navigator.language || "en").toLowerCase().startsWith("it");
+if (IT) inItalian(document.body);
 const $ = (id) => document.getElementById(id);
 const EMPTY = { type: "FeatureCollection", features: [] };
 const REFRESH = 60_000;
@@ -662,7 +665,7 @@ function netCard(p) {
 }
 // Areas and points of several small sources: "layer" says which.
 const AQI = ["#50c8a0", "#9bd35a", "#ebd750", "#ff9f5c", "#ff7a66", "#c774e8"], AIRS = { no2: "Nitrogen dioxide", o3: "Ozone", so2: "Sulphur dioxide", pm10: "PM10", pm2_5: "PM2.5", benzene: "Benzene", nh3: "Ammonia", co: "Carbon monoxide", hf: "Hydrogen fluoride", hcl: "Hydrogen chloride" };
-const NAMES = { FR: "France", CH: "Switzerland", AT: "Austria", SI: "Slovenia" };
+const NAMES = IT ? { FR: "Francia", CH: "Svizzera", AT: "Austria", SI: "Slovenia" } : { FR: "France", CH: "Switzerland", AT: "Austria", SI: "Slovenia" };
 // The state of Italy becomes one arrow for each neighbour.
 const flows = (doc) => { state.italy = doc.features[0]?.properties; const p = state.italy; return { features: !p || now() - p.ts > 6 * 3600 ? [] : crossings(p.from).flatMap(({ code, mw, path, at, turn }) => { const properties = { layer: "electricity", code, mw, turn, size: 0.5 + Math.min(1, Math.abs(mw) / 3000), label: `${NAMES[code]} ${(Math.abs(mw) / 1000).toFixed(1)} GW` }; return [{ type: "Feature", properties, geometry: { type: "LineString", coordinates: path } }, { type: "Feature", properties, geometry: { type: "Point", coordinates: at } }]; }) }; };
 const extraMarks = (features) => features.flatMap((f) => (f.properties.layer === "jam" && f.properties.path ? [f, { ...f, geometry: { type: "LineString", coordinates: f.properties.path } }] : f.properties.ring ? [f, { ...f, geometry: { type: "Polygon", coordinates: [f.properties.ring] } }] : [f]));
@@ -1275,7 +1278,7 @@ async function refreshRadar(hours = 1) {
   drawRadar();
 }
 // ---- situations: what the engine makes of all the layers, beside the "Alert" view ----
-const say = speak(false);
+const say = speak(IT);
 let going = null, shut = false;
 async function drawSituations() {
   const on = state.view === "alert" && !state.at;
@@ -1692,7 +1695,7 @@ $("view-reset").onclick = () => {
 const goPlace = { italy: () => map.fitBounds([[5.2, 42.6], [15.4, 47.6]], { padding: 10 }), home: () => goHome(), europe: () => goEurope(), region: () => map.fitBounds([[home[0] - 4.2, home[1] - 2.6], [home[0] + 4.2, home[1] + 2.4]], { padding: 10 }) };
 for (const [id, view] of Object.entries(VIEWS)) {
   const button = el("button", { value: id, id: `view-${id}`, textContent: view.label, title: `${view.title}. Moves the map there.` });
-  button.onclick = () => { state.view = id; settle(); save(); applyLayers(); goPlace[view.place](); };
+  button.onclick = () => { state.view = id; popup?.remove(); settle(); save(); applyLayers(); goPlace[view.place](); };
   $("views").append(button);
 }
 for (const [label, hours] of Object.entries(WINDOWS)) $("window").append(el("option", { value: hours, textContent: `Last ${label}`, selected: hours === state.hours }));
