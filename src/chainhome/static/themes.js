@@ -16,7 +16,7 @@ export const km = ([lon1, lat1], [lon2, lat2]) => {
   const r = Math.PI / 180, a = Math.sin((lat2 - lat1) * r / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lon2 - lon1) * r / 2) ** 2;
   return 12742 * Math.asin(Math.sqrt(a));
 };
-const number = (v, digits = 0) => v.toLocaleString(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits }).replace("-", "−");
+const number = (v, digits = 0) => v.toLocaleString(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: "always" }).replace("-", "−");
 export const clock = (ts) => new Date(ts * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
 const day = (ts) => new Date(ts * 1000).toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long" });
 export const when = (ts) => (new Date(ts * 1000).toDateString() === new Date().toDateString() ? L("alle ", "at ") + clock(ts) : `${day(ts)}, ${clock(ts)}`);
@@ -159,7 +159,7 @@ const rivers = {
     };
     const high = all.filter((x) => x.p.over > 0).sort((a, b) => b.p.over - a.p.over || a.d - b.d), known = all.filter((x) => x.p.thresholds?.some((v) => v != null));
     const seen = new Set(), shown = [...high, ...known.filter((x) => { const k = x.p.river || x.p.name; if (x.p.over > 0 || seen.has(k)) return false; seen.add(k); return true; })].slice(0, 6);
-    return { marks: all.map(mark), items: shown.map(mark), brief: high.length ? L(`${high.length} sopra soglia`, `${high.length} above threshold`) : all.length ? L("sotto le soglie", "below thresholds") : L("nessuna misura", "no readings"),
+    return { marks: all.map(mark), items: shown.map(mark), brief: high.length ? L(`${high.length} sopra soglia`, `${high.length} above threshold`) : all.length ? L("sotto le soglie", "below thresholds") : L("nessun dato", "no readings"),
       empty: L("Nessun idrometro con dati recenti entro 75 km.", "No gauge with recent data within 75 km."),
       news: high.length ? { rank: high[0].p.over + 2, tone: high[0].p.over > 1 ? "bad" : "mid", text: L(`${high[0].p.name} ${LEVEL[high[0].p.over]}`, `${high[0].p.name} ${LEVEL[high[0].p.over]}`) } : all.length ? { rank: 0, text: L("Fiumi sotto le soglie", "Rivers below the thresholds") } : null };
   },
@@ -180,14 +180,14 @@ const rain = {
     const items = [];
     const [here] = near(list(d.cities), home, 30).filter((x) => x.p.temp != null && now() - x.p.ts < 3 * HOUR);
     if (here) items.push({ tone: "theme", title: `${number(here.p.temp)}°${SKY(here.p.code) ? `, ${SKY(here.p.code)}` : ""}`, detail: [here.p.name, here.p.wind == null ? "" : L(`vento ${number(here.p.wind)} km/h`, `wind ${number(here.p.wind)} km/h`), here.p.gusts > 40 ? L(`raffiche ${number(here.p.gusts)}`, `gusts ${number(here.p.gusts)}`) : "",
-      here.p.station ? L("misurato in aeroporto", "measured at the airport") : L("calcolato", "calculated"), clock(here.p.ts)].filter(Boolean).map((v, i) => (i ? v : upper(v))).join(", ") });
+      here.p.station ? L("misurato all’aeroporto", "measured at the airport") : L("valore stimato", "calculated"), clock(here.p.ts)].filter(Boolean).map((v, i) => (i ? v : upper(v))).join(", ") });
     if (wet != null) items.push({ tone: wet ? "theme" : "ok", title: wet ? L("Pioggia o neve entro 30 km", "Rain or snow within 30 km") : L("Niente pioggia entro 30 km", "No rain within 30 km"), detail: L(`Radar meteo delle ${clock(last.ts)}`, `Weather radar at ${clock(last.ts)}`) });
     else if (radar && !old) items.push({ tone: "theme", title: L("Radar meteo", "Weather radar"), detail: L(`${upper(when(last.ts))}. Dove piove la mappa si colora`, `${upper(when(last.ts))}. The map is coloured where it rains`) });
     else if (last && !radar) items.push({ tone: "theme", title: L("Le nubi sull’Europa", "Clouds over Europe"), detail: L(`Satellite delle ${clock(last.ts)}`, `Satellite at ${clock(last.ts)}`) });
     if (d.lightning) items.push({ tone: bolts.length ? "mid" : "ok", title: bolts.length ? L("Fulmini nell’ultima ora", "Lightning in the last hour") : L("Nessun fulmine nell’ultima ora", "No lightning in the last hour"), detail: bolts.length ? L("Il più vicino ", "The nearest ") + away(closest) : L("Entro 250 km", "Within 250 km") });
-    return { marks, items, brief: old || !last ? L("radar fermo", "radar down") : wet == null ? "" : wet ? L("piove in zona", "raining nearby") : L("niente pioggia", "no rain"),
+    return { marks, items, brief: old || !last ? L("radar non aggiornato", "radar down") : wet == null ? "" : wet ? L("piove in zona", "raining nearby") : L("niente pioggia", "no rain"),
       picture: last && !old ? { frames: pictures.frames.slice(-24), corners: pictures.corners, opacity: radar ? 0.8 : 0.6 } : null,
-      empty: L("Il radar non manda immagini recenti.", "The radar has no recent picture."),
+      empty: L("Nessuna immagine radar recente.", "The radar has no recent picture."),
       news: closest != null && closest < 40 ? { rank: 3, tone: "mid", text: L("Temporali vicini", "Thunderstorms nearby") } : wet ? { rank: 1, tone: "theme", text: L("Piove o nevica in zona", "Rain or snow nearby") } : wet === false ? { rank: 0, text: L("Niente pioggia in zona", "No rain nearby") } : null };
   },
 };
@@ -213,17 +213,22 @@ const waterCameras = {
   },
 };
 
-const ROLE = { recon: L("Ricognizione o pattuglia", "Reconnaissance or patrol"), awacs: L("Radar volante", "Airborne early warning"), tanker: L("Aereo cisterna", "Tanker"), combat: L("Caccia", "Combat"), government: L("Volo di Stato", "Government"),
-  police: L("Polizia o guardia costiera", "Police or coast guard"), rescue: L("Soccorso o antincendio", "Rescue or firefighting"), helicopter: L("Elicottero, spesso soccorso", "Helicopter, often an air ambulance"), transport: L("Trasporto militare", "Military transport"), trainer: L("Addestramento", "Training"), other: L("Ruolo non noto", "Role not known") };
-const plane = (x) => ({ id: `plane-${x.p.entity}`, at: x.at, shape: x.p.heli || x.p.role === "helicopter" ? "heli" : "plane", turn: x.p.track || 0, tone: ["rescue", "police"].includes(x.p.role) ? "mid" : "theme", size: 1.15, label: x.p.flight || x.p.reg || "",
-  title: x.p.flight || x.p.reg || L("Senza nome", "Unnamed"), detail: x.p.source === "adsb_military" || x.p.role ? ROLE[x.p.role] || ROLE.other : upper((x.p.model || "").toLowerCase()) || L("Volo civile", "Civil flight"),
-  rows: [[L("Modello", "Model"), x.p.model], [L("Quota", "Altitude"), x.p.alt == null ? null : `${number(x.p.alt * 0.3048)} m`], [L("Velocità", "Speed"), x.p.gs ? `${number(x.p.gs * 1.852)} km/h` : null], [L("Visto", "Seen"), when(x.p.ts)]].filter((r) => r[1]) });
+const ROLE = { recon: L("Ricognizione o pattuglia", "Reconnaissance or patrol"), awacs: L("Aereo radar", "Airborne early warning"), tanker: L("Aereo cisterna", "Tanker"), combat: L("Caccia", "Combat"), government: L("Volo di Stato", "Government"),
+  police: L("Polizia o guardia costiera", "Police or coast guard"), rescue: L("Soccorso o antincendio", "Rescue or firefighting"), helicopter: L("Elicottero", "Helicopter"), transport: L("Trasporto militare", "Military transport"), trainer: L("Addestramento", "Training"), other: L("Aereo militare", "Military aircraft") };
+// Every aircraft in the same words: who flies, then the route or the code, how high, how far.
+const height = (feet) => (typeof feet === "number" ? L(`a ${number(Math.round(feet * 0.03048) * 10)} m`, `at ${number(Math.round(feet * 0.03048) * 10)} m`) : "");
+const flown = (...parts) => upper(parts.filter(Boolean).join(", "));
+const code = (p) => (p.flight ? L(`volo ${p.flight}`, `flight ${p.flight}`) : p.reg ? L(`sigla ${p.reg}`, `registration ${p.reg}`) : "");
+const plane = (x) => { const who = x.p.source === "adsb_military" || x.p.role ? ROLE[x.p.role] || ROLE.other : L("Volo civile", "Civil flight");
+  return { id: `plane-${x.p.entity}`, at: x.at, shape: x.p.heli || x.p.role === "helicopter" ? "heli" : "plane", turn: x.p.track || 0, tone: ["rescue", "police"].includes(x.p.role) ? "mid" : "theme", size: 1.15, label: who,
+    title: who, detail: flown(code(x.p), height(x.p.alt), away(x.d)),
+    rows: [[L("Modello", "Model"), x.p.model], [L("Velocità", "Speed"), x.p.gs ? `${number(x.p.gs * 1.852)} km/h` : null], [L("Visto", "Seen"), when(x.p.ts)]].filter((r) => r[1]) }; };
 const freshest = (...docs) => { const best = new Map(); for (const f of docs.flatMap(list)) if (now() - f.properties.ts < 1800 && !(best.get(f.properties.entity)?.properties.ts >= f.properties.ts)) best.set(f.properties.entity, f); return [...best.values()]; };
 const AIRLINES = { RYR: "Ryanair", RUK: "Ryanair", MAY: "Malta Air", LDA: "Lauda", ITY: "ITA Airways", EZY: "easyJet", EJU: "easyJet", EZS: "easyJet", WZZ: "Wizz Air", WMT: "Wizz Air", WUK: "Wizz Air", DLH: "Lufthansa", DLA: "Air Dolomiti", CLH: "Lufthansa CityLine", EWG: "Eurowings", AFR: "Air France", BAW: "British Airways", KLM: "KLM", KLC: "KLM", SWR: "Swiss", VLG: "Vueling", IBE: "Iberia", IBS: "Iberia Express", AEA: "Air Europa", TAP: "TAP", UAE: "Emirates", QTR: "Qatar Airways", ETD: "Etihad", THY: "Turkish Airlines", PGT: "Pegasus", AUA: "Austrian", BEL: "Brussels Airlines", SAS: "SAS", FIN: "Finnair", NOZ: "Norwegian", NSZ: "Norwegian", LOT: "LOT", AEE: "Aegean", TRA: "Transavia", TVF: "Transavia", NOS: "Neos", VOE: "Volotea", DHK: "DHL", BCS: "DHL", DHL: "DHL", FDX: "FedEx", UPS: "UPS", NJE: "NetJets", EXS: "Jet2", TOM: "TUI", TUI: "TUI", LGL: "Luxair", ROT: "Tarom", AMC: "Air Malta", KMM: "KM Malta", DAL: "Delta", AAL: "American Airlines", UAL: "United", RAM: "Royal Air Maroc", TAR: "Tunisair", MSR: "EgyptAir", ELY: "El Al", SVA: "Saudia", CPA: "Cathay Pacific", SIA: "Singapore Airlines", CLX: "Cargolux", ICV: "Cargolux Italia", EIN: "Aer Lingus", CTN: "Croatia Airlines", ASL: "Air Serbia", BTI: "airBaltic", ENT: "Enter Air" };
 const IN_ITALIAN = { London: "Londra", Paris: "Parigi", Milan: "Milano", Rome: "Roma", Turin: "Torino", Genoa: "Genova", Venice: "Venezia", Naples: "Napoli", Florence: "Firenze", Brussels: "Bruxelles", Cologne: "Colonia", Munich: "Monaco di Baviera", Frankfurt: "Francoforte", Berlin: "Berlino", Hamburg: "Amburgo", Nuremberg: "Norimberga", Stuttgart: "Stoccarda", Zurich: "Zurigo", Geneva: "Ginevra", Basel: "Basilea", Lyon: "Lione", Marseille: "Marsiglia", Toulouse: "Tolosa", Nice: "Nizza", Barcelona: "Barcellona", Seville: "Siviglia", Lisbon: "Lisbona", Copenhagen: "Copenaghen", Stockholm: "Stoccolma", Prague: "Praga", Warsaw: "Varsavia", Krakow: "Cracovia", Bucharest: "Bucarest", Belgrade: "Belgrado", Athens: "Atene", Thessaloniki: "Salonicco", Dublin: "Dublino", Edinburgh: "Edimburgo", Cairo: "Il Cairo", Tunis: "Tunisi", Zagreb: "Zagabria", Ljubljana: "Lubiana", Corfu: "Corfù", Rhodes: "Rodi", Bern: "Berna", Luxembourg: "Lussemburgo" };
 const city = (name) => (ITALIAN ? name.replace(/^[A-Z][a-z]+/, (w) => IN_ITALIAN[w] || w).replace(/^(Tenerife) South$/, "$1 Sud").replace(/^(Tenerife) North$/, "$1 Nord") : name);
-const airliner = (x) => { const p = x.p, who = AIRLINES[p.flight.slice(0, 3)], way = p.from ? `${city(p.from)} → ${city(p.to)}` : "", high = typeof p.alt === "number" ? L(`a ${number(Math.round(p.alt * 0.03048) * 10)} m`, `at ${number(Math.round(p.alt * 0.03048) * 10)} m`) : "";
-  return { id: `liner-${p.entity}`, at: x.at, shape: "plane", turn: p.track || 0, tone: "quiet", size: 0.85, title: way || who || L(`Volo ${p.flight}`, `Flight ${p.flight}`), detail: [way ? who || p.flight : "", high, away(x.d)].filter(Boolean).join(", "),
+const airliner = (x) => { const p = x.p, way = p.from ? `${city(p.from)} → ${city(p.to)}` : "";
+  return { id: `liner-${p.entity}`, at: x.at, shape: "plane", turn: p.track || 0, tone: "quiet", size: 0.85, title: AIRLINES[p.flight.slice(0, 3)] || L("Altra compagnia", "Other airline"), detail: flown(way || code(p), height(p.alt), away(x.d)),
     rows: [[L("Volo", "Flight"), p.flight], [L("Aereo", "Aircraft"), p.type], [L("Velocità", "Speed"), p.gs ? `${number(p.gs * 1.852)} km/h` : null], [L("Adesso", "Now"), p.climb > 300 ? L("sta salendo", "climbing") : p.climb < -300 ? L("sta scendendo", "descending") : null]].filter((r) => r[1]),
     note: way ? L("È la rotta che questo volo fa di solito.", "This is the route this flight usually takes.") : "", links: [{ text: "Dati FlyItalyADSB, CC BY-SA 4.0", url: "https://flyitalyadsb.com" }] }; };
 const overhead = {
@@ -233,7 +238,7 @@ const overhead = {
     const known = new Set(marks.map((m) => m.id.slice(6))), liners = moment == null ? near(list(d.airliners), home, 80).filter((x) => now() - x.p.ts < 300 && !known.has(x.p.entity)).map(airliner) : [], total = marks.length + liners.length;
     return { marks: [...liners, ...marks], items: [...marks.slice(0, 4), ...liners.slice(0, Math.max(3, 7 - marks.length))], brief: total ? count(total, L("in volo", "flying"), L("in volo", "flying")) : L("nessuno", "none"), empty: L("Nessun velivolo tra quelli seguiti, nell’ultima mezz’ora entro 80 km.", "None of the aircraft followed here in the last half hour within 80 km."),
       more: liners.length ? L("I voli di linea sono in grigio; aerei privati esclusi. Dati: FlyItalyADSB e adsb.lol.", "Airliners are in grey; private aircraft are left out. Data: FlyItalyADSB and adsb.lol.") : L("Militari, soccorso, polizia e voli di Stato. I voli di linea non ci sono.", "Military, rescue, police and government. Airliners are left out."),
-      news: marks.length ? { rank: 1, tone: "theme", text: `${marks[0].detail} ${L("qui vicino", "nearby")}` } : { rank: 0, text: L("Cielo tranquillo qui sopra", "Quiet sky overhead") } };
+      news: marks.length ? { rank: 1, tone: "theme", text: `${marks[0].title} ${L("qui vicino", "nearby")}` } : { rank: 0, text: L("Nessun volo particolare qui sopra", "Quiet sky overhead") } };
   },
 };
 const forces = {
@@ -249,7 +254,7 @@ const satnav = {
   id: "gps", name: L("GPS disturbato", "Jammed GPS"), replay: true, needs: ["cells"], sources: ["adsb_military", "adsb_area"], view: () => EUROPE,
   build(d) {
     const all = list(d.cells).filter(({ properties: p }) => p.degraded >= 2 && p.degraded / p.rated >= 0.05);
-    return { marks: [], shade: all.map((f) => ({ ...f, properties: { tone: "bad" } })), items: all.length ? [{ tone: "bad", title: L("Zone rosse sulla mappa", "Red areas on the map"), detail: L("Qui più aerei hanno perso precisione nell’ultimo giorno. Spesso è disturbo voluto, vicino ai conflitti.", "Several aircraft lost precision here in the last day. It is often deliberate, near conflicts.") }] : [],
+    return { marks: [], shade: all.map((f) => ({ ...f, properties: { tone: "bad" } })), items: all.length ? [{ tone: "bad", title: L("Zone rosse sulla mappa", "Red areas on the map"), detail: L("Qui più aerei hanno perso precisione nell’ultimo giorno. Spesso sono interferenze intenzionali, vicino ai conflitti.", "Several aircraft lost precision here in the last day. It is often deliberate, near conflicts.") }] : [],
       brief: all.length ? count(all.length, L("zona", "area"), L("zone", "areas")) : L("nessuna zona", "none"), empty: L("Nessuna zona disturbata nei dati dell’ultimo giorno.", "No disturbed area in the last day’s data.") };
   },
 };
@@ -282,8 +287,8 @@ const fires = {
   id: "fires", name: L("Incendi", "Fires"), replay: true, needs: ["fires"], sources: ["fires"], view: (d, home) => around(home, 190),
   build(d, home) {
     const all = near(list(d.fires).filter((f) => now() - f.properties.ts < DAY + 5400), home, 2500);
-    const mark = (x) => ({ id: `fire-${x.p.entity}`, at: x.at, shape: "flame", tone: x.p.familiar ? "quiet" : x.d < 100 && x.p.mw >= 10 ? "bad" : "mid", size: x.p.familiar ? 0.85 : 1.1, title: x.p.familiar ? L("Calore abituale", "Usual heat") : L("Nuova fonte di calore", "New heat source"),
-      detail: x.p.familiar ? L("Compare spesso qui: di solito un’acciaieria o un impianto", "Often seen here: usually a steelworks or a plant") : L("Vista dal satellite: può essere un incendio, un falò o un impianto", "Seen by satellite: a fire, a bonfire or a plant"), rows: [[L("Distanza", "Distance"), away(x.d)], [L("Vista", "Seen"), when(x.p.ts)], [L("Potenza", "Power"), `${number(x.p.mw)} MW`]] });
+    const mark = (x) => ({ id: `fire-${x.p.entity}`, at: x.at, shape: "flame", tone: x.p.familiar ? "quiet" : x.d < 100 && x.p.mw >= 10 ? "bad" : "mid", size: x.p.familiar ? 0.85 : 1.1, title: x.p.familiar ? L("Fonte di calore abituale", "Usual heat") : L("Nuova fonte di calore", "New heat source"),
+      detail: x.p.familiar ? L("Compare spesso qui: di solito un’acciaieria o un impianto", "Often seen here: usually a steelworks or a plant") : L("Vista dal satellite: può essere un incendio, un fuoco controllato o un impianto", "Seen by satellite: a fire, a bonfire or a plant"), rows: [[L("Distanza", "Distance"), away(x.d)], [L("Vista", "Seen"), when(x.p.ts)], [L("Potenza", "Power"), `${number(x.p.mw)} MW`]] });
     const fresh = all.filter((x) => !x.p.familiar), local = fresh.filter((x) => x.d < 100);
     return { marks: all.map(mark), items: fresh.filter((x) => x.d < 300).slice(0, 6).map((x) => { const m = mark(x); return { ...m, detail: `${away(x.d)}, ${when(x.p.ts)}` }; }), brief: local.length ? L(`${local.length} entro 100 km`, `${local.length} within 100 km`) : L("nessuno vicino", "none nearby"),
       empty: L("Nessuna nuova fonte di calore entro 300 km nell’ultimo giorno.", "No new heat source within 300 km in the last day."), more: L("Il satellite passa poche volte al giorno e non vede sotto le nubi.", "The satellite passes a few times a day and cannot see through cloud."),
@@ -326,11 +331,11 @@ const watched = {
   },
 };
 const cables = {
-  id: "cables", name: L("Cavi sul fondo", "Undersea cables"), needs: ["infrastructure", "ships"], sources: ["infrastructure"], view: sea,
+  id: "cables", name: L("Cavi sottomarini", "Undersea cables"), needs: ["infrastructure", "ships"], sources: ["infrastructure"], view: sea,
   build(d, home) {
     const box = sea(d, home), wide = [[box[0][0] - 0.3, box[0][1] - 0.3], [box[1][0] + 0.3, box[1][1] + 0.3]], all = list(d.infrastructure).filter((f) => ["cable", "surveyed", "pipeline"].includes(f.properties.kind) && f.geometry.type === "MultiLineString" && f.geometry.coordinates.some((l) => l.some((p) => inside(wide, p))));
     const name = (f) => f.properties.name, net = [...new Set(all.filter((f) => f.properties.kind === "cable").map(name))], ends = near(list(d.infrastructure).filter((f) => f.properties.kind === "landing"), home, 700).filter((x) => inside(wide, x.at));
-    return { lines: all.map((f) => ({ type: "Feature", geometry: f.geometry, properties: { tone: f.properties.kind === "pipeline" ? "quiet" : "theme" } })), marks: ends.map((x) => ({ id: `end-${x.p.id}`, at: x.at, shape: "dot", tone: "theme", size: 0.9, label: region(x.p.name.split(",")[0]), title: region(x.p.name.split(",")[0]), detail: L("Qui un cavo Internet arriva a terra", "An Internet cable comes ashore here") })),
+    return { lines: all.map((f) => ({ type: "Feature", geometry: f.geometry, properties: { tone: f.properties.kind === "pipeline" ? "quiet" : "theme" } })), marks: ends.map((x) => ({ id: `end-${x.p.id}`, at: x.at, shape: "dot", tone: "theme", size: 0.9, label: region(x.p.name.split(",")[0]), title: region(x.p.name.split(",")[0]), detail: L("Punto di approdo di un cavo Internet", "An Internet cable comes ashore here") })),
       items: net.slice(0, 6).map((n) => ({ tone: "theme", title: n, detail: L("Cavo Internet, percorso indicativo", "Internet cable, rough route") })), brief: net.length ? count(net.length, L("cavo", "cable"), L("cavi", "cables")) : L("nessuno", "none"), more: net.length > 6 ? L(`E altri ${net.length - 6}.`, `And ${net.length - 6} more.`) : "", empty: L("Nessun cavo noto qui.", "No known cable here.") };
   },
 };
@@ -362,7 +367,7 @@ const sirens = {
   },
 };
 const airspace = {
-  id: "airspace", name: L("Cieli da evitare", "Skies to avoid"), needs: ["airspace"], sources: ["easa_airspace"], view: () => [[-12, 22], [62, 62]],
+  id: "airspace", name: L("Spazi aerei a rischio", "Skies to avoid"), needs: ["airspace"], sources: ["easa_airspace"], view: () => [[-12, 22], [62, 62]],
   build(d) {
     const marks = list(d.airspace).map((f) => ({ id: `sky-${f.properties.entity}`, at: spot(f), shape: "ring", tone: "bad", size: 1.5, label: translated(f.properties.name.replace(/^Airspace of (the )?/, "")), title: translated(f.properties.name.replace(/^Airspace of (the )?/, "")), detail: L("L’agenzia europea sconsiglia di volare qui", "The European agency advises against flying here"), rows: f.properties.until ? [[L("Fino al", "Until"), day(Date.parse(f.properties.until) / 1000)]] : [], link: f.properties.url }));
     return { marks, items: marks.slice(0, 8), brief: L(`${marks.length} avvisi`, `${marks.length} warnings`), empty: L("Nessun avviso in vigore.", "No warning in force."), more: marks.length > 8 ? L("Gli altri sono sulla mappa.", "The others are on the map.") : "" };
@@ -374,25 +379,25 @@ const nets = (d, scope) => list(d.networks).map((f) => ({ f, p: f.properties, at
 const probes = (d, home, radius) => near(list(d.atlas), home, radius);
 const gone = (x) => !x.p.on && now() - x.p.since < 1800;
 const minutes = (n) => (n < 90 ? count(Math.round(n), L("minuto", "minute"), L("minuti", "minutes")) : `${number(n / 60, 1)} ${L("ore", "hours")}`);
-const LOW = [L("nella norma", "as usual"), L("sotto il solito", "below the usual"), L("molto sotto il solito", "far below the usual")];
+const LOW = [L("nella norma", "as usual"), L("in calo", "below the usual"), L("in forte calo", "far below the usual")];
 const wide = (d, home) => { const all = probes(d, home, 60), off = all.filter(gone); return off.length >= 3 && off.length >= 0.3 * all.length; };
 const line = {
-  id: "line", name: L("La nostra linea", "Our line"), usual: "answer", needs: ["line", "atlas", "networks", "normal"], sources: ["home_line"], reach: 5, view: (d, home) => around(home, 45),
+  id: "line", name: L("La nostra connessione", "Our line"), usual: "answer", needs: ["line", "atlas", "networks", "normal"], sources: ["home_line"], reach: 5, view: (d, home) => around(home, 45),
   build(d, home) {
     const p = one(d.line);
-    if (!p || now() - p.ts > 600) return { marks: [], items: [], brief: L("senza misure", "no readings"), empty: L("La misura della linea è ferma.", "The line is not being measured.") };
+    if (!p || now() - p.ts > 600) return { marks: [], items: [], brief: L("nessun dato", "no readings"), empty: L("La misura della connessione non è aggiornata.", "The line is not being measured.") };
     const sure = probes(d, home, 60).filter((x) => x.p.on && now() - x.p.ts < HOUR).length >= 3; // without probes nothing can be said of the area
     const items = [], area = wide(d, home), low = nets(d, "asn").filter((x) => x.p.level), sites = Object.entries(p.sites?.ms || {}), silent = sites.filter(([, ms]) => ms == null).map(([name]) => name);
-    if (!p.up) items.push({ tone: "bad", title: L("La linea di casa è ferma", "The line of the house is down"), detail: L(`${from(p.since || p.ts)}. Chainhome si apre lo stesso perché è in casa, ma gli altri dati sono di prima.`, `${from(p.since || p.ts)}. Chainhome still opens because it is in the house, but the other data are older.`) });
+    if (!p.up) items.push({ tone: "bad", title: L("La connessione di casa non funziona", "The line of the house is down"), detail: L(`${from(p.since || p.ts)}. Chainhome si apre lo stesso perché è in casa, ma gli altri dati sono di prima.`, `${from(p.since || p.ts)}. Chainhome still opens because it is in the house, but the other data are older.`) });
     else {
-      items.push({ tone: "ok", title: L("La linea di casa funziona", "The line of the house works"), detail: L(`Risposta in ${number(p.ms)} millesimi di secondo, ${when(p.ts)}`, `Answer in ${number(p.ms)} milliseconds, ${when(p.ts)}`) });
-      if (area) items.push({ tone: "bad", title: L("Ma in zona cadono in molti", "But many go down around here"), detail: L("Diverse sonde si sono spente insieme nell’ultima mezz’ora.", "Several probes went off together in the last half hour.") });
-      if (low.length) items.push({ tone: "mid", title: L(`Operatori sotto il solito: ${low.map((x) => x.p.name).join(", ")}`, `Operators below the usual: ${low.map((x) => x.p.name).join(", ")}`), detail: L("Chi usa questi operatori può avere problemi.", "Their customers may have trouble.") });
+      items.push({ tone: "ok", title: L("La connessione di casa funziona", "The line of the house works"), detail: L(`Tempo di risposta ${number(p.ms)} ms, ${when(p.ts)}`, `Answer in ${number(p.ms)} milliseconds, ${when(p.ts)}`) });
+      if (area) items.push({ tone: "bad", title: L("Ma in zona ci sono molte disconnessioni", "But many go down around here"), detail: L("Diverse sonde si sono scollegate insieme nell’ultima mezz’ora.", "Several probes went off together in the last half hour.") });
+      if (low.length) items.push({ tone: "mid", title: L(`Operatori con problemi: ${low.map((x) => x.p.name).join(", ")}`, `Operators below the usual: ${low.map((x) => x.p.name).join(", ")}`), detail: L("Una parte delle loro reti non risponde: chi li usa può avere problemi.", "Their customers may have trouble.") });
     }
-    if (p.watched_minutes > 5) items.push({ tone: p.down_minutes > 10 ? "mid" : "ok", title: p.down_minutes ? L(`Ferma per ${minutes(p.down_minutes)} nelle ultime 24 ore`, `Down for ${minutes(p.down_minutes)} in the last 24 hours`) : L("Nessuna interruzione", "No interruption"), detail: p.watched_minutes < 1400 ? L(`Misurata da ${minutes(p.watched_minutes)}`, `Measured for ${minutes(p.watched_minutes)}`) : p.down_minutes ? L("Tutte le interruzioni sommate", "All interruptions together") : L("Nelle ultime 24 ore", "In the last 24 hours") });
+    if (p.watched_minutes > 5) items.push({ tone: p.down_minutes > 10 ? "mid" : "ok", title: p.down_minutes ? L(`Ferma per ${minutes(p.down_minutes)} nelle ultime 24 ore`, `Down for ${minutes(p.down_minutes)} in the last 24 hours`) : L("Nessuna interruzione", "No interruption"), detail: p.watched_minutes < 1400 ? L(`Misurata da ${minutes(p.watched_minutes)}`, `Measured for ${minutes(p.watched_minutes)}`) : p.down_minutes ? L("Durata totale delle interruzioni", "All interruptions together") : L("Nelle ultime 24 ore", "In the last 24 hours") });
     if (p.up && sites.length) items.push({ tone: silent.length ? "mid" : "ok", title: silent.length ? L(`Da casa non rispondono: ${silent.join(", ")}`, `No answer from: ${silent.join(", ")}`) : L("I siti più usati rispondono", "The most used sites answer"), detail: silent.length ? L("Gli altri siti provati rispondono: il guasto è probabilmente loro.", "The other sites answer, so the fault is probably theirs.") : sites.map(([name]) => name).join(", ") });
     return { marks: [{ id: "line-home", at: home, shape: "house", tone: p.up ? "ok" : "bad", size: 1.4, label: L("Casa", "Home"), title: items[0].title, detail: items[0].detail }], items, brief: p.up ? L("funziona", "working") : L("ferma", "down"),
-      news: !p.up ? { rank: 6, tone: "bad", text: L("La linea Internet di casa è ferma", "The Internet line of the house is down") } : area ? { rank: 4, tone: "bad", text: L("Internet: guasto in zona", "Internet: fault in the area") } : low.length ? { rank: 3, tone: "mid", text: L(`${low[0].p.name}: rete sotto il solito`, `${low[0].p.name}: network below the usual`) } : { rank: 0, text: sure ? L("Internet funziona, qui e in zona", "Internet works, here and around") : L("La linea di casa funziona", "The line of the house works") } };
+      news: !p.up ? { rank: 6, tone: "bad", text: L("La connessione Internet di casa non funziona", "The Internet line of the house is down") } : area ? { rank: 4, tone: "bad", text: L("Internet: guasto in zona", "Internet: fault in the area") } : low.length ? { rank: 3, tone: "mid", text: L(`${low[0].p.name}: rete in calo`, `${low[0].p.name}: network below the usual`) } : { rank: 0, text: sure ? L("Internet funziona, qui e in zona", "Internet works, here and around") : L("La connessione di casa funziona", "The line of the house works") } };
   },
 };
 const aroundUs = {
@@ -400,13 +405,13 @@ const aroundUs = {
   build(d, home) {
     const all = probes(d, home, 300), close = all.filter((x) => x.d <= 60), off = close.filter(gone), on = close.filter((x) => x.p.on), rtt = on.map((x) => x.p.rtt).filter(Boolean).sort((a, b) => a - b);
     const marks = all.map((x) => ({ id: `probe-${x.p.entity}`, at: x.at, shape: "dot", tone: x.p.on ? (x.p.lost ? "mid" : "ok") : gone(x) ? "bad" : "quiet", size: x.p.anchor ? 1.1 : 0.75, title: x.p.operator ? L(`Sonda su rete ${x.p.operator}`, `Probe on ${x.p.operator}`) : L("Sonda di misura", "Measuring probe"),
-      detail: x.p.on ? L("Accesa e collegata", "On and connected") : L(`Scollegata, ${when(x.p.since)}`, `Disconnected, ${when(x.p.since)}`), rows: [[L("Distanza", "Distance"), away(x.d)], [L("Risposta", "Answer"), x.p.rtt ? `${number(x.p.rtt)} ms` : null], [L("Rete", "Network"), `AS${x.p.asn}`]].filter((r) => r[1]), note: L("Un piccolo apparecchio in una casa o in un ufficio, che misura la rete per tutti. La posizione è approssimata.", "A small device in a house or an office that measures the network for everybody. Its place is approximate.") }));
+      detail: x.p.on ? L("Attiva e collegata", "On and connected") : L(`Scollegata, ${when(x.p.since)}`, `Disconnected, ${when(x.p.since)}`), rows: [[L("Distanza", "Distance"), away(x.d)], [L("Risposta", "Answer"), x.p.rtt ? `${number(x.p.rtt)} ms` : null], [L("Rete", "Network"), `AS${x.p.asn}`]].filter((r) => r[1]), note: L("Un piccolo apparecchio in una casa o in un ufficio, che misura la rete per tutti. La posizione è approssimata.", "A small device in a house or an office that measures the network for everybody. Its place is approximate.") }));
     const provinces = near(list(d.networks).filter((f) => f.properties.scope === "region" && now() - f.properties.ts < 3 * HOUR), home, 90), low = provinces.filter((x) => x.p.level);
     marks.push(...provinces.map((x) => ({ id: `net-${x.p.entity}`, at: x.at, shape: "ring", tone: ["ok", "mid", "bad"][x.p.level], size: 1.5, label: x.p.name, title: L(`Reti in provincia di ${x.p.name}`, `Networks around ${x.p.name}`), detail: upper(LOW[x.p.level]), rows: share(x.p) })));
     const items = [];
     if (close.length) items.push({ tone: off.length >= 3 ? "bad" : "ok", title: L(`${on.length} sonde collegate su ${close.length}`, `${on.length} of ${close.length} probes connected`), detail: off.length ? L(`${off.length} si sono scollegate nell’ultima mezz’ora`, `${off.length} went off in the last half hour`) : L("Entro 60 km, nessuna caduta nell’ultima mezz’ora", "Within 60 km, none went off in the last half hour") });
-    if (rtt.length) items.push({ tone: "theme", title: L(`Risposta tipica: ${number(rtt[Math.floor(rtt.length / 2)])} ms`, `Typical answer: ${number(rtt[Math.floor(rtt.length / 2)])} ms`), detail: L("Verso due server centrali di Internet", "To two central servers of the Internet") });
-    if (provinces.length) items.push(low.length ? { tone: "mid", title: L(`Sotto il solito: ${low.map((x) => x.p.name).join(", ")}`, `Below the usual: ${low.map((x) => x.p.name).join(", ")}`), detail: L("Rispondono meno reti del giorno prima", "Fewer networks answer than the day before") } : { tone: "ok", title: L("Province nella norma", "Provinces as usual"), detail: provinces.map((x) => x.p.name).join(", ") });
+    if (rtt.length) items.push({ tone: "theme", title: L(`Tempo di risposta tipico: ${number(rtt[Math.floor(rtt.length / 2)])} ms`, `Typical answer: ${number(rtt[Math.floor(rtt.length / 2)])} ms`), detail: L("Verso due server centrali di Internet", "To two central servers of the Internet") });
+    if (provinces.length) items.push(low.length ? { tone: "mid", title: L(`Reti in calo: ${low.map((x) => x.p.name).join(", ")}`, `Below the usual: ${low.map((x) => x.p.name).join(", ")}`), detail: L("Sono raggiungibili meno reti di ieri", "Fewer networks answer than the day before") } : { tone: "ok", title: L("Province nella norma", "Provinces as usual"), detail: provinces.map((x) => x.p.name).join(", ") });
     return { marks, items, brief: off.length >= 3 || low.length ? L("qualche problema", "some trouble") : close.length || provinces.length ? L("nella norma", "as usual") : L("nessuna sonda", "no probe"), empty: L("Nessuna sonda qui intorno.", "No probe around here.") };
   },
 };
@@ -414,47 +419,31 @@ const aroundUs = {
 const radar = (d) => list(d.cloudflare).map((f) => ({ f, p: f.properties, at: spot(f) })).filter((x) => x.p.ts <= now()).sort((a, b) => b.p.ongoing - a.p.ongoing || b.p.ts - a.p.ts);
 const CAUSE = { CABLE_CUT: L("cavo tranciato", "cable cut"), POWER_OUTAGE: L("mancanza di corrente", "power outage"), GOVERNMENT_DIRECTED: L("blocco deciso dal governo", "ordered by the government"), WEATHER: L("maltempo", "weather"), TECHNICAL_PROBLEM: L("guasto tecnico", "technical problem"), TECHNICAL_PROBLEMS: L("guasto tecnico", "technical problem"), MILITARY_ACTION: L("azione militare", "military action"), CYBERATTACK: L("attacco informatico", "cyberattack"), MAINTENANCE: L("manutenzione", "maintenance"), FIRE: L("incendio", "fire"), EARTHQUAKE: L("terremoto", "earthquake"), UNKNOWN: L("causa non nota", "cause not known") };
 const cause = (code) => CAUSE[code] || (code || "").toLowerCase().replaceAll("_", " ");
-const share = (p) => [["bgp", L("Reti annunciate", "Networks announced")], ["ping-slash24", L("Reti che rispondono", "Networks answering")]].filter(([k]) => p.methods?.[k]).map(([k, name]) => [name, L(`${number(p.methods[k].share * 100)}% del solito`, `${number(p.methods[k].share * 100)}% of the usual`)]);
+const share = (p) => [["bgp", L("Reti visibili", "Networks announced")], ["ping-slash24", L("Reti raggiungibili", "Networks answering")]].filter(([k]) => p.methods?.[k]).map(([k, name]) => [name, L(`${number(p.methods[k].share * 100)}% del solito`, `${number(p.methods[k].share * 100)}% of the usual`)]);
 const operators = {
   id: "operators", name: L("Operatori", "Operators"), needs: ["networks", "atlas", "exchanges", "cloudflare"], sources: ["networks", "exchanges"], italian: true, view: () => [[6.5, 37], [18.6, 47.2]],
   build(d, home) {
     const all = nets(d, "asn").sort((a, b) => b.p.level - a.p.level), low = all.filter((x) => x.p.level), hubs = near(list(d.exchanges), home, 2000);
     const items = all.map((x) => { const mine = list(d.atlas).filter((f) => f.properties.operator === x.p.name), off = mine.filter((f) => gone({ p: f.properties })).length;
-      return { tone: ["ok", "mid", "bad"][x.p.level], title: x.p.name, detail: `${upper(LOW[x.p.level])}${x.p.level && x.p.since ? `, ${from(x.p.since).toLowerCase()}` : ""}${mine.length ? L(`; ${mine.length} sonde${off ? `, ${off} appena cadute` : ""}`, `; ${mine.length} probes${off ? `, ${off} just gone` : ""}`) : ""}` }; });
-    const marks = hubs.map((x) => ({ id: `hub-${x.p.entity}`, at: x.at, shape: "square", tone: x.p.low ? "bad" : "theme", size: 1.4, label: `${x.p.city}, ${number(x.p.gbps)} Gb/s`, title: L(`Nodo di scambio di ${x.p.city}`, `Exchange in ${x.p.city}`), detail: x.p.low ? L("Traffico crollato rispetto a ieri", "Traffic far below yesterday") : L("Traffico regolare", "Regular traffic"),
+      return { tone: ["ok", "mid", "bad"][x.p.level], title: x.p.name, detail: `${upper(LOW[x.p.level])}${x.p.level && x.p.since ? `, ${from(x.p.since).toLowerCase()}` : ""}${mine.length ? L(`; ${mine.length} sonde${off ? `, ${off} appena scollegate` : ""}`, `; ${mine.length} probes${off ? `, ${off} just gone` : ""}`) : ""}` }; });
+    const marks = hubs.map((x) => ({ id: `hub-${x.p.entity}`, at: x.at, shape: "square", tone: x.p.low ? "bad" : "theme", size: 1.4, label: `${x.p.city}, ${number(x.p.gbps)} Gb/s`, title: L(`Nodo di interscambio di ${x.p.city}`, `Exchange in ${x.p.city}`), detail: x.p.low ? L("Traffico crollato rispetto a ieri", "Traffic far below yesterday") : L("Traffico regolare", "Regular traffic"),
       rows: [[L("Adesso", "Now"), `${number(x.p.gbps)} Gb/s`], [L("Ieri a quest’ora", "Yesterday"), x.p.yesterday ? `${number(x.p.yesterday)} Gb/s` : null], [L("Massimo del giorno", "Peak of the day"), `${number(x.p.peak)} Gb/s`]].filter((r) => r[1]), note: L(`${x.p.name}: qui le reti italiane si scambiano il traffico. Un crollo vorrebbe dire un guasto grande.`, `${x.p.name}: Italian networks exchange traffic here. A collapse would mean a large fault.`) }));
     const odd = radar(d).filter((x) => x.p.followed || (x.p.what === "anomaly" && x.p.network)), risky = odd.filter((x) => x.p.what === "hijack" && x.p.confidence >= 8);
-    items.unshift(...odd.slice(0, 3).map((x) => ({ tone: risky.includes(x) ? "bad" : "mid", title: x.p.what === "hijack" ? L("Possibile dirottamento di traffico", "Possible hijack of traffic") : x.p.what === "leak" ? L("Traffico passato da una strada sbagliata", "Traffic took a wrong road") : L(`${x.p.name}: meno traffico del solito`, `${x.p.name}: less traffic than usual`),
+    items.unshift(...odd.slice(0, 3).map((x) => ({ tone: risky.includes(x) ? "bad" : "mid", title: x.p.what === "hijack" ? L("Possibile dirottamento di traffico", "Possible hijack of traffic") : x.p.what === "leak" ? L("Traffico instradato per errore", "Traffic took a wrong road") : L(`${x.p.name}: meno traffico del solito`, `${x.p.name}: less traffic than usual`),
       detail: `${x.p.what === "hijack" ? L(`Indirizzi di ${x.p.victims} annunciati da ${x.p.by}`, `Addresses of ${x.p.victims} announced by ${x.p.by}`) : x.p.what === "leak" ? L(`Per un errore di ${x.p.by}`, `By a mistake of ${x.p.by}`) : x.p.verified ? L("Verificato da Cloudflare", "Verified by Cloudflare") : L("Rilevato da Cloudflare, non ancora verificato", "Detected by Cloudflare, not verified yet")}, ${when(x.p.ts)}` })));
-    if (hubs.length) items.push({ tone: hubs.some((x) => x.p.low) ? "bad" : "ok", title: L("Traffico nei nodi di scambio", "Traffic at the exchanges"), detail: hubs.map((x) => `${x.p.city} ${number(x.p.gbps)} Gb/s`).join(", ") });
-    return { marks, items, brief: low.length ? L(`${low.length} sotto il solito`, `${low.length} below the usual`) : odd.length ? count(odd.length, L("segnalazione", "report"), L("segnalazioni", "reports")) : all.length ? L("nella norma", "as usual") : L("senza dati", "no data"), empty: L("Nessuna misura recente.", "No recent reading."), more: L("“Nella norma” vuol dire che da fuori la rete risponde come ieri. Un guasto piccolo può non vedersi.", "“As usual” means the network answers from outside as yesterday. A small fault may not show.") };
-  },
-};
-const PLANT = { data_center: L("Centro dati", "Data centre"), mast: L("Traliccio per telecomunicazioni", "Telecom mast"), exchange: L("Centrale telefonica", "Telephone exchange") };
-const CARRY = { "mobile phone": L("telefonia mobile", "mobile phone"), television: L("televisione", "television"), radio: L("radio", "radio"), "radio links": L("ponti radio", "radio links"), internet: "internet", "amateur radio": L("radioamatori", "amateur radio") };
-const plants = {
-  id: "plants", name: L("Tralicci e centri dati", "Masts and data centres"), needs: ["telecom", "fires"], sources: ["telecom"], view: (d, home) => around(home, 45),
-  build(d, home) {
-    const all = near(list(d.telecom), home, 300), hot = list(d.fires).filter((f) => !f.properties.familiar && now() - f.properties.ts < DAY);
-    const beside = (x) => hot.some((f) => km(x.at, spot(f)) < 3), called = (x) => x.p.name || x.p.operator;
-    const marks = all.map((x) => { const risk = beside(x), centre = x.p.what === "data_center"; return { id: `plant-${x.p.entity}`, at: x.at, shape: centre ? "square" : "dot", tone: risk ? "bad" : centre ? "theme" : "quiet", size: centre ? 1.1 : 0.7, label: centre ? called(x) : undefined, title: centre && called(x) ? called(x) : PLANT[x.p.what], detail: risk ? L("Una fonte di calore a meno di 3 km", "A heat source less than 3 km away") : `${centre && called(x) ? `${PLANT[x.p.what]}, ` : ""}${away(x.d)}`,
-      rows: [[L("Nome", "Name"), centre ? null : x.p.name], [L("Gestore", "Operator"), x.p.operator], [L("Serve per", "Used for"), (x.p.carries || []).map((c) => CARRY[c] || c).join(", ")], [L("Altezza", "Height"), x.p.height ? `${x.p.height.replace(/ ?m$/, "")} m` : null]].filter((r) => r[1]), link: x.p.url }; });
-    const centres = all.filter((x) => x.p.what === "data_center"), masts = all.filter((x) => x.p.what === "mast"), risky = all.filter(beside), items = [];
-    if (risky.length) items.push({ tone: "bad", title: L("Calore vicino a un impianto", "Heat near a site"), detail: L(`${risky.length} a meno di 3 km da una nuova fonte di calore`, `${risky.length} less than 3 km from a new heat source`) });
-    if (masts.length) items.push({ tone: "quiet", title: L(`${masts.length} tralicci entro 40 km`, `${masts.length} masts within 40 km`), detail: L(`Il più vicino ${away(masts[0].d)}`, `The nearest ${away(masts[0].d)}`) });
-    items.push(...centres.filter((x, i) => called(x) && centres.findIndex((y) => called(y) === called(x)) === i).slice(0, 5).map((x) => marks.find((m) => m.id === `plant-${x.p.entity}`)));
-    return { marks, items, brief: all.length ? L(`${all.length} sulla mappa`, `${all.length} on the map`) : L("nessuno", "none"), empty: L("Nessun impianto disegnato qui.", "No site drawn here."), more: L("Dalla mappa libera OpenStreetMap: molti tralicci mancano, e pochi dicono di chi sono.", "From the free map OpenStreetMap: many masts are missing, and few say whose they are.") };
+    if (hubs.length) items.push({ tone: hubs.some((x) => x.p.low) ? "bad" : "ok", title: L("Traffico nei nodi di interscambio", "Traffic at the exchanges"), detail: hubs.map((x) => `${x.p.city} ${number(x.p.gbps)} Gb/s`).join(", ") });
+    return { marks, items, brief: low.length ? L(`${low.length} in calo`, `${low.length} below the usual`) : odd.length ? count(odd.length, L("segnalazione", "report"), L("segnalazioni", "reports")) : all.length ? L("nella norma", "as usual") : L("nessun dato", "no data"), empty: L("Nessun dato recente.", "No recent reading."), more: L("“Nella norma” vuol dire che da fuori la rete risponde come ieri. Un guasto piccolo può non vedersi.", "“As usual” means the network answers from outside as yesterday. A small fault may not show.") };
   },
 };
 const services_ = {
   id: "online", name: L("Servizi", "Services"), needs: ["online"], sources: ["services"], view: () => EUROPE,
   build(d) {
-    const word = [L("Nessun guasto dichiarato", "No fault reported"), L("Problema minore", "Minor problem"), L("Guasto", "Fault"), L("Guasto grave", "Serious fault")], all = list(d.online).map((f) => f.properties).sort((a, b) => b.level - a.level), bad = all.filter((p) => p.level), fine = all.filter((p) => !p.level);
+    const word = [L("Nessun guasto segnalato", "No fault reported"), L("Problema minore", "Minor problem"), L("Guasto", "Fault"), L("Guasto grave", "Serious fault")], all = list(d.online).map((f) => f.properties).sort((a, b) => b.level - a.level), bad = all.filter((p) => p.level), fine = all.filter((p) => !p.level);
     const items = bad.map((p) => ({ tone: p.level > 1 ? "bad" : "mid", title: p.name, detail: `${word[p.level]}${p.text ? `: ${p.text}` : ""}` }));
     if (fine.length) items.push({ tone: "ok", title: word[0], detail: fine.map((p) => p.name).join(", ") });
     const serious = bad.filter((p) => p.level > 1);
-    return { marks: [], items, brief: serious.length ? count(serious.length, L("guasto", "fault"), L("guasti", "faults")) : bad.length ? L("problemi minori", "minor problems") : L("a posto", "fine"), empty: L("Nessuna pagina di stato risponde.", "No status page answers."), more: L("Lo dicono i servizi stessi, spesso in ritardo. WhatsApp e Netflix non hanno una pagina di stato leggibile.", "This is what the services say, often late. WhatsApp and Netflix have no status page that can be read."),
-      news: serious.length ? { rank: 3, tone: "bad", text: L(`${serious[0].name}: guasto dichiarato`, `${serious[0].name} reports a fault`) } : null };
+    return { marks: [], items, brief: serious.length ? count(serious.length, L("guasto", "fault"), L("guasti", "faults")) : bad.length ? L("problemi minori", "minor problems") : L("tutto regolare", "fine"), empty: L("Nessuna pagina di stato risponde.", "No status page answers."), more: L("Lo dicono i servizi stessi, spesso in ritardo. WhatsApp e Netflix non hanno una pagina di stato leggibile.", "This is what the services say, often late. WhatsApp and Netflix have no status page that can be read."),
+      news: serious.length ? { rank: 3, tone: "bad", text: L(`${serious[0].name}: guasto segnalato`, `${serious[0].name} reports a fault`) } : null };
   },
 };
 const internet = {
@@ -463,11 +452,11 @@ const internet = {
     const best = new Map();
     for (const f of events(d.events, "internet_outage").filter((x) => x.properties.source !== "cf_radar")) { const p = f.properties, old = best.get(p.country); if (now() - p.ts < DAY && f.geometry && (!old || p.ongoing > old.properties.ongoing || p.ts > old.properties.ts)) best.set(p.country, f); }
     const marks = [...best.values()].sort((a, b) => b.properties.ongoing - a.properties.ongoing || b.properties.ts - a.properties.ts).map((f) => ({ id: `net-${f.properties.country}`, at: spot(f), shape: "ring", tone: f.properties.ongoing ? "bad" : "mid", size: 1.4, label: country(f.properties.country), title: country(f.properties.country),
-      detail: f.properties.ongoing ? L("Calo della rete in corso", "Network drop under way") : L("Calo della rete, poi rientrato", "Network drop, now over"), rows: [[L("Iniziato", "Started"), when(f.properties.ts)]] }));
+      detail: f.properties.ongoing ? L("Calo della rete in corso", "Network drop under way") : L("Calo della rete, ora rientrato", "Network drop, now over"), rows: [[L("Iniziato", "Started"), when(f.properties.ts)]] }));
     // An outage confirmed by people says more than a drop seen by a machine.
     const known = radar(d).filter((x) => x.p.what === "outage"), sure = new Set(known.map((x) => x.p.country));
     const confirmed = known.map((x) => ({ id: `cf-${x.p.entity}`, at: x.at, shape: "ring", tone: x.p.ongoing ? "bad" : "mid", size: 1.7, label: country(x.p.country), title: `${country(x.p.country)}: ${cause(x.p.cause)}`, detail: `${x.p.ongoing ? L("In corso", "Under way") : L("Rientrato", "Over")}. ${x.p.nationwide ? L("Tutto il Paese", "The whole country") : x.p.scope || (x.p.networks || []).join(", ") || L("Solo alcune reti", "Some networks only")}, ${from(x.p.ts).toLowerCase()}`, note: L("Confermato da Cloudflare Radar. Il punto indica solo il Paese.", "Confirmed by Cloudflare Radar. The mark shows only the country."), link: x.p.url }));
-    const walls = list(d.blocked).map((f) => ({ id: `wall-${f.properties.country}`, at: spot(f), shape: "square", tone: "mid", size: 1.2, label: best.has(f.properties.country) ? "" : country(f.properties.country), title: country(f.properties.country), detail: L(`Qui di solito non funzionano: ${f.properties.apps.join(", ")}`, `Usually not working here: ${f.properties.apps.join(", ")}`), note: L("Più di metà delle prove fatte da volontari negli ultimi giorni è fallita.", "More than half of the tests by volunteers in the last days failed.") }));
+    const walls = list(d.blocked).map((f) => ({ id: `wall-${f.properties.country}`, at: spot(f), shape: "square", tone: "mid", size: 1.2, label: best.has(f.properties.country) ? "" : country(f.properties.country), title: country(f.properties.country), detail: L(`Spesso bloccate qui: ${f.properties.apps.join(", ")}`, `Usually not working here: ${f.properties.apps.join(", ")}`), note: L("Più di metà delle prove fatte da volontari negli ultimi giorni è fallita.", "More than half of the tests by volunteers in the last days failed.") }));
     const seen = marks.filter((m) => !sure.has(m.id.slice(4))), live = [...confirmed.filter((m) => m.tone === "bad"), ...seen.filter((m) => m.tone === "bad")];
     return { marks: [...confirmed, ...seen, ...walls], items: [...confirmed.slice(0, 5), ...seen.slice(0, 4), ...walls], brief: live.length ? L(`${live.length} in corso`, `${live.length} under way`) : walls.length ? L(`${walls.length} Paesi con blocchi`, `${walls.length} countries with blocks`) : L("regolare", "normal"), empty: L("Nessun calo segnalato nell’ultimo giorno.", "No drop reported in the last day."), more: marks.length ? L("Un calo visto da fuori non vuol dire che Internet sia fermo in tutto il Paese.", "A drop seen from outside does not mean the whole country is offline.") : "",
       news: live.length ? { rank: 1, tone: "mid", text: L(`Internet in calo, ${live[0].title.replace(": ", ", ")}`, `Internet drop, ${live[0].title.replace(": ", ", ")}`) } : null };
@@ -478,7 +467,7 @@ const safety = {
   build(d) {
     const all = list(d.cyber).map((f) => f.properties).sort((a, b) => b.house - a.house || b.ts - a.ts), mine = all.filter((p) => p.house);
     const item = (p) => ({ id: `cyber-${p.uid}`, tone: p.exploited ? "bad" : p.house ? "mid" : "quiet", title: p.title, detail: `${p.exploited ? L("Già usata per attacchi. ", "Already used in attacks. ") : ""}${upper(when(p.ts))}`, links: [{ text: L("Leggi l’avviso", "Read the warning"), url: p.url }] });
-    return { marks: [], items: (mine.length ? mine : all).slice(0, 6).map(item), brief: mine.length ? L(`${mine.length} per la casa`, `${mine.length} for the house`) : L("niente per la casa", "none for the house"), empty: L("Nessun avviso nelle ultime due settimane.", "No warning in the last two weeks."),
+    return { marks: [], items: (mine.length ? mine : all).slice(0, 6).map(item), brief: mine.length ? L(`${mine.length} per la casa`, `${mine.length} for the house`) : L("nulla per la casa", "none for the house"), empty: L("Nessun avviso nelle ultime due settimane.", "No warning in the last two weeks."),
       more: L("Avvisi dell’agenzia italiana per la cybersicurezza. Di solito basta aggiornare il programma o l’apparecchio.", "Warnings of the Italian cybersecurity agency. Usually an update of the program or device is enough.") };
   },
 };
@@ -494,7 +483,7 @@ const travel = {
 // What the server compares with the same hour of the days before: name, unit, more, less.
 const MEASURED = {
   airliners: [L("Aerei di linea sopra il Nord Italia", "Airliners around here")], late_trains: [L("Treni in ritardo in zona", "Late trains nearby")], queues: [L("Code sulle strade", "Traffic jams")], dust: [L("Polveri sottili", "Fine dust"), " µg/m³"],
-  answer: [L("Risposta della linea di casa", "Answer time of our line"), " ms"], probes: [L("Sonde Internet collegate in zona", "Internet probes connected nearby")], traffic: [L("Traffico Internet a Milano", "Internet traffic in Milan"), " Gb/s"], ships: [L("Navi nel Mar Ligure", "Ships in the Ligurian Sea")],
+  answer: [L("Tempo di risposta della connessione", "Answer time of our line"), " ms"], probes: [L("Sonde Internet collegate in zona", "Internet probes connected nearby")], traffic: [L("Traffico Internet a Milano", "Internet traffic in Milan"), " Gb/s"], ships: [L("Navi nel Mar Ligure", "Ships in the Ligurian Sea")],
   military: [L("Aerei militari sull’Europa", "Military aircraft over Europe")], tankers: [L("Aerei cisterna", "Tanker aircraft")], recon: [L("Ricognitori", "Reconnaissance aircraft")], awacs: [L("Aerei radar", "Radar aircraft")],
   sirens: [L("Regioni ucraine in allarme", "Ukrainian regions under alert")], war_news: [L("Notizie di scontri in Ucraina", "Reports of clashes in Ukraine")], baltic: [L("Navi militari nel Baltico", "Military ships in the Baltic")], heat: [L("Nuove fonti di calore", "New heat sources")],
 };
@@ -509,9 +498,9 @@ const normal = {
   build(d) {
     const all = (d.normal?.measures || []).filter((m) => MEASURED[m.key] && (!centre || !m.near)), known = all.filter((m) => m.level != null), odd = known.filter((m) => m.level), learning = all.filter((m) => m.level == null);
     const items = [...odd, ...known.filter((m) => !m.level)].map((m) => ({ tone: m.level ? "mid" : "ok", title: `${MEASURED[m.key][0]}${m.level ? (m.level > 0 ? L(": più del solito", ": more than usual") : L(": meno del solito", ": less than usual")) : ""}`, detail: upper(against(m)) }));
-    items.push(...learning.slice(0, known.length ? 3 : 8).map((m) => ({ tone: "quiet", title: MEASURED[m.key][0], detail: L(`Sto imparando: ${m.days} giorni su ${m.needed}`, `Still learning: ${m.days} days of ${m.needed}`) })));
-    return { marks: [], items, brief: odd.length ? count(odd.length, L("fuori dal solito", "unusual"), L("fuori dal solito", "unusual")) : known.length ? L("sì", "yes") : L("sto imparando", "learning"), empty: L("Nessuna misura in questo momento.", "Nothing measured right now."),
-      more: L("Confronto con la stessa ora dei giorni passati, fino a otto settimane. Fuori dal solito non vuol dire pericoloso: può essere una festa o un’esercitazione.", "Compared with the same hour of the days before, up to eight weeks. Unusual does not mean dangerous: it may be a holiday or an exercise."),
+    items.push(...learning.slice(0, known.length ? 3 : 8).map((m) => ({ tone: "quiet", title: MEASURED[m.key][0], detail: L(`Raccolgo dati: ${m.days} giorni su ${m.needed}`, `Still learning: ${m.days} days of ${m.needed}`) })));
+    return { marks: [], items, brief: odd.length ? count(odd.length, L("fuori dalla norma", "unusual"), L("fuori dalla norma", "unusual")) : known.length ? L("sì", "yes") : L("raccolgo dati", "learning"), empty: L("Nessun dato in questo momento.", "Nothing measured right now."),
+      more: L("Confronto con la stessa ora dei giorni passati, fino a otto settimane. Fuori dalla norma non significa pericoloso: può essere una festa o un’esercitazione.", "Compared with the same hour of the days before, up to eight weeks. Unusual does not mean dangerous: it may be a holiday or an exercise."),
       news: odd.length ? { rank: 2, tone: "mid", text: `${MEASURED[odd[0].key][0]}: ${odd[0].level > 0 ? L("più del solito", "more than usual") : L("meno del solito", "less than usual")}` } : null };
   },
 };
@@ -519,9 +508,9 @@ const power = {
   id: "power", name: L("Rete elettrica", "Power grid"), needs: ["grid"], sources: ["grid"], view: () => EUROPE,
   build(d) {
     const [ts, value] = (d.grid?.values || []).at(-1) || [], off = Math.abs(value - 50), fresh = ts && now() - ts < 1800, tone = off > 0.2 ? "bad" : off > 0.1 ? "mid" : "ok";
-    return { marks: [], brief: fresh ? (tone === "ok" ? L("in equilibrio", "balanced") : L("sotto sforzo", "strained")) : L("senza dati", "no data"), empty: L("La misura non è recente.", "The reading is not recent."),
-      items: fresh ? [{ tone, title: `${number(value, 2)} Hz`, detail: tone === "ok" ? L("La rete europea lavora a 50 Hz. Così vicino vuol dire che produzione e consumi si equivalgono.", "The European grid runs at 50 Hz. This close means supply and demand match.") : L("La rete europea lavora a 50 Hz. Uno scarto così è insolito.", "The European grid runs at 50 Hz. Such a gap is unusual.") }] : [],
-      news: fresh && tone !== "ok" ? { rank: 3, tone, text: L("Rete elettrica europea sotto sforzo", "European power grid strained") } : null };
+    return { marks: [], brief: fresh ? (tone === "ok" ? L("in equilibrio", "balanced") : L("in difficoltà", "strained")) : L("nessun dato", "no data"), empty: L("Il dato non è aggiornato.", "The reading is not recent."),
+      items: fresh ? [{ tone, title: `${number(value, 2)} Hz`, detail: tone === "ok" ? L("La rete europea lavora a 50 Hz. Un valore così vicino indica che produzione e consumi sono in equilibrio.", "The European grid runs at 50 Hz. This close means supply and demand match.") : L("La rete europea lavora a 50 Hz. Uno scarto così è insolito.", "The European grid runs at 50 Hz. Such a gap is unusual.") }] : [],
+      news: fresh && tone !== "ok" ? { rank: 3, tone, text: L("Rete elettrica europea in difficoltà", "European power grid strained") } : null };
   },
 };
 
@@ -544,7 +533,7 @@ const papers = (id, name, topics, empty) => ({
       news: first && id === "facts" ? { rank: hot && hot.d < 25 && t - hot.p.ts < 6 * HOUR ? 2 : 1, tone: TOPIC[first.p.topic][1] === "quiet" ? "" : TOPIC[first.p.topic][1], text: first.p.title, head: L(`${count(today.length, "fatto di cronaca", "fatti di cronaca")} da ieri`, `${count(today.length, "story", "stories")} in a day`) } : null };
   },
 });
-const facts = papers("facts", L("Che cosa è successo", "What happened"), ["crash", "fire", "weather", "rescue", "crime"], L("Niente di cronaca negli ultimi tre giorni entro 60 km.", "No such story in the last three days within 60 km."));
+const facts = papers("facts", L("Che cosa è successo", "What happened"), ["crash", "fire", "weather", "rescue", "crime"], L("Nessuna notizia di cronaca negli ultimi tre giorni entro 60 km.", "No such story in the last three days within 60 km."));
 const services = papers("services", L("Strade e servizi", "Roads and services"), ["service"], L("Nessuna notizia su strade e servizi negli ultimi tre giorni.", "No story on roads and services in the last three days."));
 const town = papers("town", L("Eventi e città", "Events and town life"), ["event", "other", "memory"], L("Nessuna notizia negli ultimi tre giorni.", "No story in the last three days."));
 
@@ -558,10 +547,10 @@ const ICONS = {
 export const THEMES = [
   { id: "news", name: L("Notizie", "News"), about: L("Che cosa scrivono i giornali della zona, paese per paese.", "What the local papers write, town by town."), color: "#EDE3CB", stages: [facts, services, town] },
   { id: "travel", name: L("Viaggiare", "Travel"), about: L("Strade e treni in zona, prima di partire.", "Roads and trains nearby, before you leave."), color: "#FFB84D", stages: [roads, trains, roadCameras, strikes] },
-  { id: "water", name: L("Pioggia e fiumi", "Rain and rivers"), about: L("Dal cielo ai fiumi, seguendo l’acqua.", "From the sky to the rivers, following the water."), color: "#74C2F0", stages: [rivers, rain, warnings, waterCameras] },
+  { id: "water", name: L("Pioggia e fiumi", "Rain and rivers"), about: L("Meteo, fiumi e allerte, qui intorno.", "From the sky to the rivers, following the water."), color: "#74C2F0", stages: [rivers, rain, warnings, waterCameras] },
   { id: "sky", name: L("Sopra di noi", "Above us"), about: L("Chi vola adesso, da qui all’Europa.", "Who is flying now, from here to Europe."), color: "#B7ADFF", stages: [overhead, forces, satnav, aloft] },
-  { id: "land", name: L("La terra", "The land"), about: L("Quello che si muove, che brucia e che respiriamo.", "What moves, what burns and what we breathe."), color: "#FFA184", stages: [quakes, fires, air] },
-  { id: "sea", name: L("Il mare", "The sea"), about: L("Il mare più vicino, sopra e sotto.", "The nearest sea, above and below."), color: "#66D6CD", stages: [traffic, watched, cables, notices, harbour] },
-  { id: "internet", name: "Internet", about: L("Se qualcosa non va: è casa, la zona, l’operatore o il servizio?", "If something fails: is it home, the area, the operator or the service?"), color: "#A8D86E", stages: [line, aroundUs, plants, operators, services_, internet, safety] },
-  { id: "europe", name: L("Europa oggi", "Europe today"), about: L("I segnali che vengono da più lontano.", "The signals from further away."), color: "#F29CC4", stages: [sirens, airspace, travel, power, normal] },
+  { id: "land", name: L("Terra e aria", "Land and air"), about: L("Terremoti, incendi e qualità dell’aria.", "What moves, what burns and what we breathe."), color: "#FFA184", stages: [quakes, fires, air] },
+  { id: "sea", name: L("Il mare", "The sea"), about: L("Navi, cavi sottomarini e avvisi nel mare più vicino.", "The nearest sea, above and below."), color: "#66D6CD", stages: [traffic, watched, cables, notices, harbour] },
+  { id: "internet", name: "Internet", about: L("Se non funziona, il problema è in casa, in zona, dell’operatore o del servizio?", "If something fails: is it home, the area, the operator or the service?"), color: "#A8D86E", stages: [line, aroundUs, operators, services_, internet, safety] },
+  { id: "europe", name: L("Europa oggi", "Europe today"), about: L("Conflitti, viaggi e segnali da lontano.", "The signals from further away."), color: "#F29CC4", stages: [sirens, airspace, travel, power, normal] },
 ].map((t) => ({ ...t, icon: ICONS[t.id] }));
