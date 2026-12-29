@@ -5,7 +5,7 @@ import { choice, dayNow, style, look } from "./relief.js";
 import { dayAt } from "./past.js";
 import { TONES, picture, trainFeatures } from "./symbols.js";
 import { compass, windBox, windOn } from "./wind.js";
-import { L, LOCALE, THEMES, around, clock, compared, km, setCentre, setClock, when } from "./themes.js";
+import { L, LOCALE, THEMES, around, clock, compared, houseLevel, km, setCentre, setClock, when } from "./themes.js";
 
 const now = () => Date.now() / 1000;
 
@@ -31,7 +31,7 @@ const SPAN = 48 * 3600, URLS = {
   events: () => `/api/events?since=${Math.floor(now() - SPAN)}&limit=8000`, running: () => "/api/trains", boards: () => "/api/now/trains", cameras: () => "/api/now/cameras", webcams: () => "/api/now/webcams", mine: () => "/api/now/my_webcams",
   stations: () => "/api/stations", cities: () => "/api/cities", replay: () => "/api/replay?hours=24", radarDay: () => "/api/radar?hours=24", radar: () => "/api/radar?hours=3", clouds: () => "/api/clouds", lightning: () => "/api/lightning", planes: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_area`,
   military: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_military`, cells: () => `/api/cells?since=${Math.floor(now() - 86400)}`, fires: () => "/api/now/fires", air: () => "/api/air", ships: () => "/api/ships",
-  infrastructure: () => "/api/infrastructure", sirens: () => "/api/now/sirens", ukraine: () => "/static/ukraine.json", airspace: () => "/api/now/easa_airspace", grid: () => `/api/samples?source=grid&series=mean&since=${Math.floor(now() - 3600)}`, news: () => "/api/now/local_news", line: () => "/api/now/home_line", atlas: () => "/api/now/atlas", networks: () => "/api/now/networks", exchanges: () => "/api/now/exchanges", online: () => "/api/now/services", blocked: () => "/api/now/blocked", cloudflare: () => "/api/now/cf_radar", sigmet: () => "/api/now/sigmet", navarea: () => "/api/now/navarea", travel: () => "/api/now/travel_advice", normal: () => "/api/normal", airliners: () => "/api/now/overhead", cuts: () => "/api/now/power_cuts", italy: () => "/api/now/entsoe", records: () => "/api/records", airYesterday: () => "/api/now/air_piedmont", pollen: () => "/api/now/pollen", charging: () => "/api/now/charging", airStations: () => "/api/now/air_measured", windStations: () => "/api/now/wind_measured", slides: () => "/api/slides", power: () => "/api/energy", pumps: () => "/api/now/fuel", forecast: () => "/api/now/rain_forecast", breeze: () => "/api/now/wind", meteoalarm: () => "/api/now/meteoalarm", emergencies: () => "/api/now/emergencies", flood: () => "/api/flood", tremor: () => `/api/samples?source=seismograph&series=strength&since=${Math.floor(now() - 3600)}`, seveso: () => "/static/seveso.json", countries: () => "/static/countries.json", cyber: () => `/api/events?source=cyber&since=${Math.floor(now() - 14 * 86400)}`, status: () => "/api/status",
+  infrastructure: () => "/api/infrastructure", sirens: () => "/api/now/sirens", ukraine: () => "/static/ukraine.json", airspace: () => "/api/now/easa_airspace", grid: () => `/api/samples?source=grid&series=mean&since=${Math.floor(now() - 3600)}`, news: () => "/api/now/local_news", line: () => "/api/now/home_line", atlas: () => "/api/now/atlas", networks: () => "/api/now/networks", exchanges: () => "/api/now/exchanges", online: () => "/api/now/services", blocked: () => "/api/now/blocked", cloudflare: () => "/api/now/cf_radar", sigmet: () => "/api/now/sigmet", navarea: () => "/api/now/navarea", travel: () => "/api/now/travel_advice", normal: () => "/api/normal", situations: () => "/api/situations", airliners: () => "/api/now/overhead", cuts: () => "/api/now/power_cuts", italy: () => "/api/now/entsoe", records: () => "/api/records", airYesterday: () => "/api/now/air_piedmont", pollen: () => "/api/now/pollen", charging: () => "/api/now/charging", airStations: () => "/api/now/air_measured", windStations: () => "/api/now/wind_measured", slides: () => "/api/slides", power: () => "/api/energy", pumps: () => "/api/now/fuel", forecast: () => "/api/now/rain_forecast", breeze: () => "/api/now/wind", meteoalarm: () => "/api/now/meteoalarm", emergencies: () => "/api/now/emergencies", flood: () => "/api/flood", tremor: () => `/api/samples?source=seismograph&series=strength&since=${Math.floor(now() - 3600)}`, seveso: () => "/static/seveso.json", countries: () => "/static/countries.json", cyber: () => `/api/events?source=cyber&since=${Math.floor(now() - 14 * 86400)}`, status: () => "/api/status",
 };
 const FIXED = new Set(["infrastructure", "ukraine", "countries", "flood", "slides", "seveso"]), memory = new Map();
 let home, base, config, spot = null; // home: the centre of everything shown; spot: another place, if one was searched
@@ -178,7 +178,7 @@ const greeting = () => {
 
 const credit = () => el("p", { className: "credit" }, "© OpenStreetMap, OpenFreeMap. ", L("Rilievo: ", "Relief: "), "Mapzen, AWS Terrain Tiles. ", el("a", { href: "/status", textContent: L("Fonti dei dati", "Data sources") }));
 function cover() {
-  const cards = THEMES.map((theme) => {
+  const cards = THEMES.filter((t) => t.id !== "now").map((theme) => {
     const card = el("a", { href: link(theme), className: "theme" },
       el("span", { className: "shot" }), el("span", { className: "words" }, el("b", {}, icon(theme.icon), theme.name), el("span", { className: "news", textContent: "…" })));
     card.style.setProperty("--tint", theme.color);
@@ -190,13 +190,26 @@ function cover() {
     el("header", {}, el("span", { className: "brand" }, icon(LOGO, 28), el("span", { textContent: "Chainhome" })), el("span", { className: "tools" }, finder(), lightButton(), el("a", { className: "plain", href: "/", textContent: L("Modalità esperto", "Expert view") }))),
     el("div", { className: "intro" }, el("h1", { textContent: spot ? L(`Che cosa succede intorno a ${spot.name}`, `What is happening around ${spot.name}`) : L("Che cosa succede intorno a noi", "What is happening around us") }), el("p", { id: "summary", textContent: greeting(), role: "status" }),
       spot ? el("a", { className: "plain homeward", href: "#/", textContent: L("Torna a casa", "Back home") }) : ""),
+    spot ? "" : el("a", { className: "house", id: "house", href: link(THEMES[0]), hidden: true }),
     el("nav", { className: "themes", ariaLabel: L("Percorsi", "Paths") }, ...cards), credit());
+}
+// What concerns the house, before everything else.
+function fillHouse(doc) {
+  const box = $("house");
+  if (!box || !doc) return null;
+  const { words, tone, list } = houseLevel(doc, home);
+  box.dataset.tone = tone; box.hidden = false;
+  box.replaceChildren(el("b", {}, el("i"), words), ...(list.length ? [el("ul", {}, ...list.map((s) => el("li", {}, s.title, el("small", { textContent: s.sure }))))] : []), icon(ARROW, 20));
+  return list;
 }
 let coverRun = 0;
 async function fillCover() {
   const run = ++coverRun, found = [];
   await checkup();
-  await Promise.all(THEMES.map(async (theme) => {
+  const engine = !spot && await load("situations");
+  if (run !== coverRun || view.theme) return;
+  const told = engine && fillHouse(engine);
+  await Promise.all(THEMES.filter((t) => t.id !== "now").map(async (theme) => {
     const data = await gather(theme.stages.flatMap((s) => s.needs)), docs = theme.stages.map((s) => build(s, data)), news = headline(docs);
     if (run !== coverRun || view.theme) return;
     const line = document.querySelector(`[data-theme="${theme.id}"] .news`);
@@ -207,7 +220,7 @@ async function fillCover() {
   }));
   if (run !== coverRun || view.theme || !$("summary")) return;
   const top = found.sort((a, b) => b.rank - a.rank).slice(0, 2).map((n) => n.text.charAt(0).toLowerCase() + n.text.slice(1));
-  $("summary").textContent = `${greeting()} ${top.length ? `${L("Da sapere:", "Worth knowing:")} ${top.join("; ")}.` : L("Nulla di particolare da segnalare.", "Nothing in particular in the data so far.")}`;
+  $("summary").textContent = told?.length ? greeting() : `${greeting()} ${top.length ? `${L("Da sapere:", "Worth knowing:")} ${top.join("; ")}.` : L("Nulla di particolare da segnalare.", "Nothing in particular in the data so far.")}`;
   thumbnails(run);
 }
 // Small real maps for the cards, drawn one after the other on a hidden map and kept as pictures.
@@ -423,7 +436,7 @@ function media(m) {
 }
 // What the other paths know about the same place.
 function neighbours(m, list) {
-  Promise.all(THEMES.filter((t) => t !== view.theme && t.id !== "europe").map(async (theme) => {
+  Promise.all(THEMES.filter((t) => t !== view.theme && !["europe", "now"].includes(t.id)).map(async (theme) => {
     const data = await gather(theme.stages.flatMap((s) => s.needs)), out = [];
     theme.stages.forEach((s, i) => { const n = build(s, data).marks.filter((x) => km(m.at, x.at) < 10).length; if (n) out.push({ theme, i, n, name: s.name }); });
     return out.slice(0, 2);
@@ -438,6 +451,16 @@ function neighbours(m, list) {
     })));
   });
 }
+// Why a situation is believed, and what speaks against it.
+function grounds({ proofs, story }) {
+  const box = el("div", { className: "proofs" });
+  for (const [side, name] of [[1, L("Prove a favore", "What speaks for it")], [-1, L("Prove contro", "What speaks against it")], [0, L("Da sapere", "Worth knowing")]]) {
+    const some = proofs.filter((p) => p.side === side);
+    if (some.length) box.append(el("h3", { textContent: name }), ...some.map((p) => el("p", {}, el("i", { textContent: side > 0 ? "+" : side < 0 ? "−" : "i", ariaHidden: "true" }), el("span", {}, p.url ? outside(p.url, p.text) : p.text, el("small", { textContent: `${p.source}, ${p.at}` })))));
+  }
+  if (story.length > 1) box.append(el("h3", { textContent: L("Come è andata", "How it went") }), el("dl", {}, ...story.flatMap(([ts, text]) => [el("dt", { textContent: ts }), el("dd", { textContent: text })])));
+  return box;
+}
 let keep = null; // a place to stay on when moving to another path
 function pick(m) {
   chosen = m;
@@ -449,7 +472,7 @@ function pick(m) {
   box.style.setProperty("--tint", view.theme.color);
   const close = el("button", { className: "close", ariaLabel: L("Chiudi", "Close") }, icon(CLOSE, 20)), more = el("div", { className: "chips" }), facts = el("dl", {}, ...(m.rows || []).flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
   close.onclick = () => pick(null);
-  box.replaceChildren(close, el("h2", { textContent: m.title }), el("p", { textContent: m.detail || "" }), m.media ? media(m.media) : "", m.gauge ? gauge(m.gauge) : "", facts,
+  box.replaceChildren(close, el("h2", { textContent: m.title }), el("p", { textContent: m.detail || "" }), m.media ? media(m.media) : "", m.gauge ? gauge(m.gauge) : "", m.warn ? el("p", { className: "warn", textContent: m.warn }) : "", facts, m.proofs ? grounds(m) : "",
     m.board ? el("ul", {}, ...(m.board.length ? m.board.map((t) => el("li", {}, el("b", { textContent: t.at }), el("span", { textContent: t.to }), el("em", { textContent: t.cancelled ? L("soppresso", "cancelled") : t.late > 0 ? `+${t.late}′` : L("in orario", "on time"), className: t.cancelled || t.late >= 5 ? "late" : "" }))) : [el("li", { textContent: L("Nessuna partenza in programma.", "No departure in sight.") })])) : "",
     m.stories ? el("div", { className: "stories" }, ...m.stories.map((s) => { const row = el("button", {}, el("b", { textContent: s.title }), el("small", { textContent: s.detail })); row.onclick = () => pick(s); return row; })) : "",
     m.links ? el("div", { className: "links" }, ...m.links.map((l) => outside(l.url, l.text))) : "",

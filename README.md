@@ -4,8 +4,8 @@ Self-hosted early-warning radar built on open sources: it watches Europe and get
 closer an event is to home. Named after [Chain Home](https://en.wikipedia.org/wiki/Chain_Home),
 the British radar network of 1940.
 
-**Status: 0.4.** It records data, shows it on a map and tells whether each source is alive. The alert
-rules and the TAK bridge come next: they need a few weeks of history to know what "unusual" means.
+**Status.** It records data, shows it on a map, tells whether each source is alive and joins the signals
+into [situations](#situations). Forecasts, notifications and the TAK bridge come next.
 
 This is a personal project, built first for Tortona, in north-west Italy. It is shared because much
 of it works anywhere in Europe: see [Using it elsewhere](#using-it-elsewhere).
@@ -81,6 +81,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `ship_lists` | Sanctioned ships, "shadow fleet" and port detentions, by IMO number | 1 day | OpenSanctions, **non-commercial use only** (CC BY-NC); turn it off otherwise |
 | `aircraft_list` | Operator and role of 17,000 military, state and rescue aircraft | 1 day | plane-alert-db, ODbL |
 | `meshmonitor` | Mesh nodes from your own MeshMonitor | 5 min | Off until configured, private |
+| `situations` | Not a source: the rules that join all the others | 1 min | Asks nothing of anybody |
 
 ### Request limits
 
@@ -126,6 +127,28 @@ like an app; Android does the same only over HTTPS, and over plain HTTP keeps a 
 back: working days with working days where that matters, and against the median, so one wild day changes
 nothing. It judges only after 10 days (8 working days, or 6 weekend days, for what follows the week) and
 says how far it has got until then.
+
+## Situations
+
+A source says one thing. Every minute the rules in `situations.py` put together the signals about the same
+fact: a line stopped near Milan, ten trains late here and a headline are one situation, not three. They look
+for earthquakes, storms, floods, fires, power cuts, Internet faults, trains, roads, smog, official warnings,
+strain on the grid, disturbed GPS, space weather, rescue aircraft, disasters and military activity above the
+usual. Each situation has:
+
+- **proofs for and against**, with source, time and link. Two sources that repeat each other count once;
+- **certainty**: to be confirmed, likely or confirmed, from those proofs;
+- **gravity**, 0 to 4;
+- **what it means for the house**, 0 to 3: nothing, watch, get ready, act. What is to be confirmed never goes
+  over 1, what is likely never over 2. A river counts more if the home is in a flood zone, a fire if the wind
+  blows the smoke this way.
+
+A situation closes by itself when no signal comes for a while. If the source that follows it stops answering
+it stays open, and says so. "No situation" means none in the data collected, never that all is well: sources
+that do not answer are listed. Situations are kept for good, so that the rules can be judged later.
+
+The guided view opens with them ("Now"); the "Alert" view of the map lists them in a box. The gravity of an
+earthquake at home is a rough estimate from magnitude and distance (Musson, 2005).
 
 ## The map
 
@@ -338,6 +361,7 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 | `/api/radar?hours=` | Radar pictures of the last hours (24 at most) and where to lay them |
 | `/api/stations` | Latest value of each river and rain station, its thresholds and its change in an hour, GeoJSON |
 | `/api/here?lat=&lon=&km=&hours=` | What happened around a point, newest first, and what stands there |
+| `/api/situations` | What is going on, with proofs, and what ended in the last seven days |
 | `/api/normal` | What is measured now against the same hour of the days before |
 | `/api/now/NAME` | Present state of `fires`, `sirens`, `easa_airspace`, `road_flow`, `cameras` or `webcams`, GeoJSON |
 | `/api/replay?hours=` | Paths, GNSS quality, river levels and air alerts of the last hours, to play back |
