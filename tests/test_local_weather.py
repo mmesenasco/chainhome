@@ -1,6 +1,9 @@
+import asyncio
+from dataclasses import replace
+
 import pytest
 
-from chainhome.collectors.local_weather import DAILY, HOURLY, Thermometers, Week
+from chainhome.collectors.local_weather import DAILY, HOURLY, HomeStation, Thermometers, Week
 
 NOW = 1798560000
 
@@ -38,3 +41,46 @@ def test_thermometers(config, db):
     assert seen["CAPAN"]["snow"] == 34 and "1 with snow" in batch.note
     with pytest.raises(ValueError, match="no fresh"):
         Thermometers(config, db, None).build({"Termo": []}, NOW)
+
+
+def reading(**metric):
+    return {"observations": [{
+        "stationID": "IXXXX1", "neighborhood": "Somewhere", "lat": 44.1, "lon": 8.1,
+        "epoch": NOW - 60, "humidity": 91.0, "winddir": 200, "uv": 0.0, "solarRadiation": None,
+        "metric": {"temp": 3.44, "dewpt": 2.0, "windSpeed": 1.0, "windGust": None,
+                   "pressure": 1021.3, "precipRate": 0.0, "precipTotal": 0.0} | metric}]}
+
+
+def test_the_station_of_the_house_tells_neither_name_nor_place(config, db):
+    batch = HomeStation(config, db, None).build(reading(), NOW)
+    [seen] = batch.snapshot
+    assert seen.data["temp"] == 3.4 and seen.data["humidity"] == 91 and "gust" not in seen.data
+    assert (seen.lat, seen.lon) == (config.lat, config.lon)
+    assert "IXXXX1" not in str(batch) and "Somewhere" not in str(batch)
+    assert {s.series for s in batch.samples} >= {"temp", "pressure", "today"}
+    assert "temp" not in HomeStation(config, db, None).build(
+        reading(temp=-99.0), NOW).snapshot[0].data
+
+
+@pytest.mark.parametrize(("status", "said"), [
+    (401, "refuses the key"), (204, "sent nothing"), (500, "answers 500")])
+def test_the_station_says_what_is_wrong(config, db, status, said):
+    own = replace(config, wunderground_key="secret", wunderground_station="IXXXX1")
+    assert HomeStation(own, db, None).enabled() and not HomeStation(config, db, None).enabled()
+
+    class Answer:
+        def get(self, *_, **__):
+            return self
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return False
+
+        async def read(self):
+            return b""
+    Answer.status = status
+    with pytest.raises(RuntimeError, match=said) as caught:
+        asyncio.run(HomeStation(own, db, Answer()).collect())
+    assert "secret" not in str(caught.value)

@@ -74,6 +74,72 @@ class Week(Collector):
         return batch
 
 
+STATION = "https://api.weather.com/v2/pws/observations/current"
+# Field of the answer, and what a working instrument can read.
+READ = {"temp": ("temp", -40, 55), "dew": ("dewpt", -60, 40), "wind": ("windSpeed", 0, 250),
+        "gust": ("windGust", 0, 300), "pressure": ("pressure", 900, 1080),
+        "rate": ("precipRate", 0, 500), "today": ("precipTotal", 0, 900)}
+
+
+class HomeStation(Collector):
+    """The weather station of the house, through Weather Underground.
+
+    Whoever sends the readings of a station there gets a free key. The station gives its place and
+    its name too: neither is kept, the map shows it where home is.
+    """
+
+    name = "home_station"
+    interval = 300
+    max_data_age = 3600
+    attribution = "Your own station, through Weather Underground"
+
+    def enabled(self) -> bool:
+        c = self.config
+        return super().enabled() and bool(c.wunderground_key and c.wunderground_station)
+
+    async def collect(self) -> Batch:
+        c = self.config
+        try:
+            async with self.session.get(STATION, params={
+                    "stationId": c.wunderground_station, "format": "json", "units": "m",
+                    "numericPrecision": "decimal", "apiKey": c.wunderground_key}) as resp:
+                status, body = resp.status, await resp.read()
+        except (aiohttp.ClientError, TimeoutError) as exc:  # the address holds the key
+            raise RuntimeError(
+                f"Weather Underground does not answer: {type(exc).__name__}") from None
+        if status == 429:
+            raise RateLimited(3600)
+        if status == 401:
+            raise RuntimeError("Weather Underground refuses the key: "
+                               "check CHAINHOME_WUNDERGROUND_KEY")
+        if status == 204:
+            raise RuntimeError("the station has sent nothing to Weather Underground for an hour, "
+                               "or CHAINHOME_WUNDERGROUND_STATION is wrong")
+        if status != 200:
+            raise RuntimeError(f"Weather Underground answers {status}")
+        return self.build(json.loads(body), int(time.time()))
+
+    def build(self, doc: dict[str, Any], now: int) -> Batch:
+        if not doc.get("observations"):
+            raise ValueError("no reading from the station")
+        seen = doc["observations"][0]
+        ts, values = int(seen["epoch"]), seen.get("metric") or {}
+        data = {k: round(float(values[f]), 1) for k, (f, low, high) in READ.items()
+                if values.get(f) is not None and low <= values[f] <= high}
+        for k, f, high in (("humidity", "humidity", 100), ("from", "winddir", 360),
+                           ("uv", "uv", 20), ("sun", "solarRadiation", 1500)):
+            if seen.get(f) is not None and 0 <= seen[f] <= high:
+                data[k] = round(float(seen[f]), 1)
+        if not data:
+            raise ValueError("the station sends no usable value")
+        batch = Batch(data_ts=ts, snapshot=[Track(
+            "home", ts, self.config.lat, self.config.lon, data)])
+        if ts <= now + 600:
+            batch.samples = [Sample(k, ts, v) for k, v in data.items()]
+        batch.note = ", ".join(f"{k} {v}" for k, v in data.items())
+        return batch
+
+
 class Thermometers(Collector):
     name = "thermometers"
     interval = 1200

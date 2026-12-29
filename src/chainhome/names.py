@@ -77,6 +77,7 @@ NAMES: dict[str, tuple[str, str, str]] = {
     "emergencies": ("europe", "Grandi emergenze", "Large emergencies"),
     "travel_advice": ("europe", "Viaggi sconsigliati", "Travel advice"),
     "noaa_scales": ("europe", "Tempeste solari", "Solar storms"),
+    "home_station": ("home", "La stazione meteo di casa", "The weather station of the house"),
     "my_webcams": ("home", "Le tue webcam", "Your webcams"),
     "meshmonitor": ("home", "Rete Meshtastic", "Meshtastic network"),
     "forecasts": ("home", "Previsioni con pagella", "Forecasts with a score"),
@@ -86,6 +87,8 @@ NAMES: dict[str, tuple[str, str, str]] = {
 KEYS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
     ("windy_key", "CHAINHOME_WINDY_KEY", "https://api.windy.com/keys", ("webcams",)),
     ("tomtom_key", "CHAINHOME_TOMTOM_KEY", "https://my.tomtom.com", ("tomtom",)),
+    ("wunderground_key", "CHAINHOME_WUNDERGROUND_KEY",
+     "https://www.wunderground.com/member/api-keys", ("home_station",)),
     ("entsoe_token", "CHAINHOME_ENTSOE_TOKEN", "https://transparency.entsoe.eu",
      ("entsoe", "power_prices")),
     ("flyitaly_key", "CHAINHOME_FLYITALY_KEY", "https://flyitalyadsb.com/data/api/",

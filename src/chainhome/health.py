@@ -32,7 +32,8 @@ PACKAGE = Path(__file__).parent
 KEPT = 7 * 86400  # after it works again
 FRAMES = 14
 MOST_CODE = 24_000  # characters: a long file is cut around the lines that failed
-SECRETS = ("meshmonitor_token", "windy_key", "cloudflare_token", "flyitaly_key", "entsoe_token",
+SECRETS = ("meshmonitor_token", "windy_key", "cloudflare_token", "wunderground_key",
+           "wunderground_station", "flyitaly_key", "entsoe_token",
            "tomtom_key")
 
 
