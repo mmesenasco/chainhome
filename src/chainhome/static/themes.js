@@ -1,5 +1,6 @@
 import { lateTone, trainAt } from "./symbols.js";
 import { AMBER, BLUE, CLEAN, GREY, cheapest, crossings, hourBars, hourly, lineChart, sourceBars } from "./chart.js";
+import { SHAPE, speak } from "./situations.js";
 import { plainCamera, plainRoad, strikeDays, strikeHours, strikeWho } from "./plain.js";
 
 // What the thematic paths show, and in which words. No map and no page here:
@@ -736,7 +737,33 @@ const facts = papers("facts", L("Che cosa è successo", "What happened"), ["cras
 const services = papers("services", L("Strade e servizi", "Roads and services"), ["service"], L("Nessuna notizia su strade e servizi negli ultimi tre giorni.", "No story on roads and services in the last three days."));
 const town = papers("town", L("Eventi e città", "Events and town life"), ["event", "other", "memory"], L("Nessuna notizia negli ultimi tre giorni.", "No story in the last three days."));
 
+// ---- what the engine makes of all the rest ----
+const say = speak(ITALIAN), OURS = 60; // km
+const situation = (s) => {
+  const ended = s.closed, tone = say.tone(s), detail = [say.detail(s), ended ? `${when(ended)}, ${say.lasted(s)}` : s.fading ? L("nessun segnale nuovo", "no new sign") : ""].filter(Boolean).join(". ");
+  return { id: `sit-${s.id}`, at: [s.lon, s.lat], shape: SHAPE[s.kind] || "dot", tone, size: s.level >= 2 ? 1.3 : 1.05, label: say.title(s), title: say.title(s), detail: `${ended ? "" : `${say.sure(s)}. `}${upper(detail)}`,
+    rows: [[L("Certezza", "Certainty"), ended ? "" : say.sure(s)], [L("Gravità", "Gravity"), upper(say.level(ended ? { level: s.top } : s))], [L("Primo segnale", "First sign"), when(s.start)], [L("Ultimo segnale", "Last sign"), when(s.seen)]].filter((r) => r[1]), warn: say.advice(s),
+    proofs: s.proofs.map(say.proof), story: s.story.slice(-8).map((e) => [say.when(e.ts), say.story(e)]),
+    note: s.unseen ? L("La fonte che la segue ora non risponde: potrebbe essere finita o peggiorata.", "The source that follows it does not answer now: it may be over, or worse.") : s.kind === "fire" && !s.facts.mw ? L("Il segno è sul paese, non sul punto dell’incendio.", "The mark is the town, not the place of the fire.") : "" };
+};
+const deaf = (d) => (d.situations?.blind.length ? L(`Ora non rispondono: ${d.situations.blind.map(say.source).join(", ")}. Di loro qui non si sa nulla.`, `Not answering now: ${d.situations.blind.map(say.source).join(", ")}. Nothing is known here from them.`) : "");
+const stageOf = (id, name, pick, view, empty) => ({
+  id, name, italian: true, reach: 1, needs: ["situations"], sources: ["situations"], view,
+  build(d, home) {
+    const all = d.situations ? pick(d.situations, home) : [], marks = all.map(situation), first = all.find((s) => !s.fading && !s.closed);
+    return { marks, items: marks, brief: marks.length ? String(marks.length) : L("nessuna", "none"), empty, more: id === "ours" ? [L("Ogni situazione unisce i segnali di più fonti. Toccala per vedere le prove a favore e contro.", "Each situation joins the signs of several sources. Tap it to see what speaks for it and against it."), deaf(d)].filter(Boolean).join(" ") : "",
+      news: id === "ours" && first ? { rank: 9, tone: say.tone(first), text: say.title(first) } : id === "ours" ? { rank: 0, text: L("Niente in corso intorno a casa", "Nothing going on around home") } : null };
+  },
+});
+const nearUs = (s, home) => s.house > 0 || (s.kind !== "tension" && km(home, [s.lon, s.lat]) <= OURS);
+const ours = stageOf("ours", L("Intorno a casa", "Around home"), (r, home) => r.open.filter((s) => nearUs(s, home)), (d, home) => around(home, 48), L("Nessuna situazione in corso entro 60 km, nei dati raccolti.", "No situation within 60 km, in the data collected."));
+const beyond = stageOf("beyond", L("Più lontano", "Further away"), (r, home) => r.open.filter((s) => !nearUs(s, home)), () => EUROPE, L("Nessuna situazione di rilievo in Europa, nei dati raccolti.", "No situation of note in Europe, in the data collected."));
+const ended = stageOf("ended", L("Concluse in settimana", "Ended this week"), (r) => r.closed, (d, home) => around(home, 90), L("Nessuna situazione conclusa negli ultimi sette giorni.", "No situation ended in the last seven days."));
+// The strip at the top of the cover.
+export const houseLevel = (doc, home) => ({ level: doc.house, words: say.house(doc.house), tone: ["ok", "mid", "bad", "bad"][doc.house], list: doc.open.filter((s) => nearUs(s, home) && !s.fading).slice(0, 3).map((s) => ({ title: say.title(s), sure: say.sure(s).toLowerCase(), tone: say.tone(s) })), blind: doc.blind.length });
+
 const ICONS = {
+  now: "M12 3a9 9 0 1 0 9 9M12 7.500a4.500 4.500 0 1 0 4.500 4.500M12 12l7-7",
   energy: "M13 2L4 14h7l-1 8 9-12h-7z",
   internet: "M2.500 9a14 14 0 0 1 19 0M5.800 12.600a9 9 0 0 1 12.400 0M9 16.200a4.500 4.500 0 0 1 6 0M12 20h.01",
   news: "M4 4h13v14a2 2 0 0 0 2 2H6a2 2 0 0 1-2-2zM17 8h3v10a2 2 0 0 1-2 2M7.500 8h6M7.500 12h6M7.500 16h4",
@@ -745,6 +772,7 @@ const ICONS = {
   sea: "M12 3v5M7 8h10v5M4 13h16l-3 6H7zM2 21.500c2-1.500 4 1 6.500 0s4.500 1 7 0 4 1 6.500 0", europe: "M12 2.500a9.500 9.500 0 1 0 0 19 9.500 9.500 0 0 0 0-19zM2.500 12h19M12 2.500c3 3 3.500 6 3.500 9.500s-.5 6.500-3.500 9.500c-3-3-3.500-6-3.500-9.500S9 5.500 12 2.500z",
 };
 export const THEMES = [
+  { id: "now", name: L("Adesso", "Now"), about: L("Che cosa sta succedendo, unendo tutte le fonti.", "What is going on, from all the sources together."), color: "#F4F7FB", stages: [ours, beyond, ended] },
   { id: "news", name: L("Notizie", "News"), about: L("Che cosa scrivono i giornali della zona, paese per paese.", "What the local papers write, town by town."), color: "#EDE3CB", stages: [facts, services, town] },
   { id: "travel", name: L("Viaggiare", "Travel"), about: L("Strade e treni in zona, prima di partire.", "Roads and trains nearby, before you leave."), color: "#FFB84D", stages: [roads, trains, roadCameras, strikes] },
   { id: "water", name: L("Pioggia e fiumi", "Rain and rivers"), about: L("Meteo, fiumi e allerte, qui intorno.", "From the sky to the rivers, following the water."), color: "#74C2F0", stages: [rain, coming, breeze, rivers, warnings, waterCameras] },

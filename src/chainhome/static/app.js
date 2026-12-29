@@ -1,4 +1,5 @@
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
+import { speak } from "./situations.js";
 import { basemap, light } from "./basemap.js";
 import { dayNow } from "./relief.js";
 import { AMBER, BLUE, CLEAN, GREY, cheapest, crossings, hourBars, hourly, lineChart, sourceBars } from "./chart.js";
@@ -1009,6 +1010,7 @@ function applyLayers() {
   drawCounts();
   drawWind();
   drawEnergy();
+  drawSituations();
   drawZones();
   drawRadar();
   drawClouds();
@@ -1280,6 +1282,29 @@ async function refreshRadar(hours = 1) {
   }
   drawRadar();
 }
+// ---- situations: what the engine makes of all the layers, beside the "Alert" view ----
+const say = speak(false);
+let going = null, shut = false;
+async function drawSituations() {
+  const on = state.view === "alert" && !state.at;
+  if (!on) { going?.remove(); going = null; return; }
+  const doc = await get("/api/situations").catch(() => null);
+  if (!doc || state.view !== "alert" || state.at) return;
+  if (!going) { going = el("section", { id: "situations-box", className: "side-box", ariaLabel: "Situations" }); $("map").append(going); }
+  const fold = el("button", { className: "more", textContent: shut ? "Show" : "Hide", ariaExpanded: String(!shut) }); fold.onclick = () => { shut = !shut; drawSituations(); };
+  const paint = { ok: TONES.ok, mid: TONES.mid, bad: TONES.bad, quiet: TONES.quiet }, line = (s) => {
+    const row = el("button", { className: "sit" }, el("i"), el("span", {}, el("b", { textContent: say.title(s) }), el("small", { textContent: [say.detail(s), s.fading ? "no new sign" : say.sure(s).toLowerCase(), `gravity ${s.level} of 4`].filter(Boolean).join(" · ") })));
+    row.firstChild.style.background = paint[say.tone(s)];
+    row.onclick = () => { const at = [s.lon, s.lat]; map.easeTo({ center: at, zoom: Math.max(map.getZoom(), s.kind === "tension" ? 4 : 9) }); show(at, situationCard(s)); };
+    return row;
+  };
+  going.replaceChildren(el("div", { className: "top" }, el("h2", { textContent: `House: ${say.house(doc.house).toLowerCase()}` }), fold), ...(shut ? [] : [...doc.open.map(line), doc.blind.length ? el("p", { className: "odd", textContent: `Blind now: ${doc.blind.map(say.source).join(", ")}` }) : ""]));
+}
+function situationCard(s) {
+  const proofs = s.proofs.map(say.proof), side = (n, sign) => proofs.filter((p) => p.side === n).map((p) => `${sign} ${p.text} (${p.source}, ${p.at})`);
+  return { title: say.title(s), tag: [{ mid: TONES.mid, bad: TONES.bad, quiet: TONES.quiet }[say.tone(s)], say.detail(s) || say.level(s)], rows: [["Certainty", say.sure(s)], ["Gravity", `${s.level} of 4, ${say.level(s)}`], ["For the house", `${s.house} of 3`], ["First sign", say.when(s.start)], ["Last sign", say.when(s.seen)]],
+    notes: [...side(1, "+"), ...side(-1, "−"), ...side(0, "i"), say.advice(s)].filter(Boolean), links: proofs.filter((p) => p.url).slice(0, 3).map((p) => [p.source, p.url]) };
+}
 // ---- energy: what the map cannot say, in a box of charts beside it ----
 let energy = null, folded = false;
 async function drawEnergy() {
@@ -1287,7 +1312,7 @@ async function drawEnergy() {
   if (!on) { energy?.remove(); energy = null; return; }
   const doc = await get("/api/energy").catch(() => null);
   if (!doc || state.view !== "energy" || state.at) return;
-  if (!energy) { energy = el("section", { id: "energy-box", ariaLabel: "Energy" }); $("map").append(energy); }
+  if (!energy) { energy = el("section", { id: "energy-box", className: "side-box", ariaLabel: "Energy" }); $("map").append(energy); }
   const p = state.italy, fresh = p && now() - p.ts < 6 * 3600, power = doc.entsoe || {}, fuel = doc.fuel || {}, gw = (v) => (v / 1000).toFixed(0), hour = (t) => new Date(t * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }), since = now() - 86400;
   const prices = hourly(power["price/north"] || [], new Date().setHours(0, 0, 0, 0) / 1000), low = cheapest(prices, now());
   const strange = state.events.filter(({ properties: e }) => ["power_missing", "power_odd", "fuel_jump"].includes(e.kind) && now() - e.ts < 86400);

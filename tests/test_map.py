@@ -62,7 +62,7 @@ def test_every_stage_names_real_sources_and_is_used():
     script = (STATIC / "explore.js").read_text("utf-8")
     known = {c.name for c in ALL}
     stages = re.findall(r"needs: \[([^]]*)\], sources: \[([^]]*)\]", text)
-    assert len(stages) == 43  # one of them makes the three of the news
+    assert len(stages) == 44  # one makes the three of the news, one those of "Now"
     urls = script[script.index("URLS = {"):script.index("const FIXED")]
     for needs, sources in stages:
         assert set(re.findall(r'"(\w+)"', sources)) <= known, sources
@@ -70,7 +70,7 @@ def test_every_stage_names_real_sources_and_is_used():
             assert re.search(rf"\b{need}: \(\) =>", urls), need
     names = re.findall(r"^const (\w+) = \{\n  id:", text, re.M)
     listed = re.findall(r"stages: \[([^]]*)\]", text)
-    names += re.findall(r"^const (\w+) = papers\(", text, re.M)
+    names += re.findall(r"^const (\w+) = (?:papers|stageOf)\(", text, re.M)
     assert sorted(names) == sorted(n for group in listed for n in group.split(", "))
 
 
@@ -134,7 +134,7 @@ def test_stations_show_the_last_value_and_its_change(config, db):
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 def test_the_guided_view_in_words(tmp_path):
-    for name in ("themes", "chart", "plain", "past", "symbols"):
+    for name in ("themes", "situations", "chart", "plain", "past", "symbols"):
         text = (STATIC / f"{name}.js").read_text("utf-8")
         (tmp_path / f"{name}.mjs").write_text(re.sub(r'"\./(\w+)\.js"', r'"./\1.mjs"', text))
     (tmp_path / "check.mjs").write_text("""
@@ -148,17 +148,17 @@ def test_the_guided_view_in_words(tmp_path):
         properties: { kind: "road", uid, ts, end, what: "accident", road: "A7", text: "x" } });
       const events = { features: [road("old", t - 4 * 3600), road("new", t - 60),
         road("over", t - 3600, t - 60)] };
-      const stage = THEMES[1].stages[0], ids = (d) => stage.build(d, home).marks.map((m) => m.id);
+      const stage = THEMES[2].stages[0], ids = (d) => stage.build(d, home).marks.map((m) => m.id);
       const replay = { movers: [{ kind: "ship", entity: "1", data: {},
           points: [[t - 7200, 9, 44, 90], [t - 6000, 10, 44, 90]] }],
         gnss: [], levels: {}, alerts: {}, lightning: { every: 1800, flashes: [] } };
       const then = dayAt({ events }, { replay }, t - 6600, home);
       const city = { geometry: { type: "Point", coordinates: [8.87, 44.9] },
         properties: { name: "Tortona", temp: 2.6, code: 45, wind: 7, ts: t } };
-      const [sky] = THEMES[2].stages[0].build({ cities: { features: [city] } }, home).items;
+      const [sky] = THEMES[3].stages[0].build({ cities: { features: [city] } }, home).items;
       const liner = (entity, more) => ({ geometry: { type: "Point", coordinates: home },
         properties: { entity, ts: t, alt: 15322, ...more } });
-      const flights = THEMES[3].stages[0].build({ airliners: { features: [
+      const flights = THEMES[4].stages[0].build({ airliners: { features: [
         liner("a", { flight: "KLM56N", from: "Genoa", to: "Amsterdam" }),
         liner("b", { flight: "VLG8TK" }), liner("c", { flight: "SCR137" })] },
         military: { features: [liner("d", { flight: "CTM2026", role: "transport",

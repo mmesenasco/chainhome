@@ -16,12 +16,13 @@ from urllib.parse import urlencode, urlsplit
 import aiohttp
 from aiohttp import web
 
-from . import __version__, here, infrastructure, normal, radar, records, replay, ships
+from . import __version__, here, infrastructure, normal, radar, records, replay, ships, situations
 from .collector import Collector, source_state
 from .collectors import arpa_radar, cameras, forecast, satellite, weather
 from .config import Config
 from .db import Database
 from .running import journeys
+from .situations import exceeded
 from .tracks import Tracks
 
 DB = web.AppKey("db", Database)
@@ -226,13 +227,6 @@ async def api_search(request: web.Request) -> web.Response:
 GAUGES = ("arpa_rivers", "omirl", "emilia_rivers", "lombardy_rivers")  # most direct first
 
 
-def exceeded(value: float, thresholds: list[float | None]) -> int | None:
-    """How many alert levels are reached, 0 to 3; None when there is nothing to compare with."""
-    if not any(t is not None for t in thresholds):
-        return None
-    return max((i for i, t in enumerate(thresholds, 1) if t is not None and value >= t), default=0)
-
-
 async def api_stations(request: web.Request) -> web.Response:
     """Latest value of every series with a known place, its thresholds and its recent change."""
     hidden = _hidden(request)
@@ -327,6 +321,13 @@ async def api_records(request: web.Request) -> web.Response:
     if not kept or time.time() - kept[0] > 3600:
         kept[:] = [int(time.time()), records.look(request.app[DB], request.app[CONFIG])]
     return web.json_response({"ts": kept[0], **kept[1]})
+
+
+async def api_situations(request: web.Request) -> web.Response:
+    """What is going on, with the proofs for and against."""
+    app, now = request.app, int(time.time())
+    blind = situations.blind_sources(app[DB], app[COLLECTORS], now)
+    return web.json_response(situations.report(app[DB], blind, now))
 
 
 async def api_energy(request: web.Request) -> web.Response:
@@ -727,6 +728,7 @@ def build_app(
         web.get("/api/trains", api_trains),
         web.get("/api/place", api_place), web.get("/api/search", api_search),
         web.get("/api/normal", api_normal), web.get("/api/replay", api_replay),
+        web.get("/api/situations", api_situations),
         web.get("/api/energy", api_energy), web.get("/api/records", api_records),
         web.get("/api/replay", api_replay),
         web.get("/api/now/{source}", api_now),
