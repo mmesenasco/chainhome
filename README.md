@@ -109,6 +109,16 @@ Nothing is sent by Chainhome.
 Do not run two copies behind the same connection. When a source asks to wait, Chainhome waits,
 also across restarts, and a restart does not repeat a request that is not due yet.
 
+## The settings
+
+At `/settings`, or from the gear of the home page: where home is (an address, the map or coordinates), where you
+usually drive to, the train stations to follow, and which sources to switch off. Saving starts the program again by
+itself. What is saved there counts more than the environment, and a button gives the value of the environment back.
+It is kept in `settings.json`, in the data volume.
+
+The page has no password, like the rest: keep the program inside the home network or a VPN, or set
+`CHAINHOME_SETTINGS=false`. Keys are neither shown nor changed there: they stay in the environment.
+
 ## The guided view
 
 The home page, at `/`, shows the same data to people who do not want to choose layers; the map with every layer is
@@ -357,6 +367,7 @@ All optional, as environment variables.
 | `CHAINHOME_FLYITALY_KEY` or `..._KEY_FILE` | | Free key for a second network of aircraft receivers, from [flyitalyadsb.com](https://flyitalyadsb.com/data/api/) |
 | `CHAINHOME_TOMTOM_KEY` or `..._KEY_FILE` | | Free key for traffic, from [my.tomtom.com](https://my.tomtom.com); the Traffic API and the Routing API are needed. Give it to nobody: with a key others can use up your readings |
 | `CHAINHOME_TRIPS` | Milano, Genova, Alessandria, Piacenza | Where you usually drive to, for the travel times: `Name\|latitude\|longitude`, separated by commas, at most six |
+| `CHAINHOME_SETTINGS` | `true` | `false` closes the page of the settings to changes |
 | `CHAINHOME_ENTSOE_TOKEN` or `..._TOKEN_FILE` | | Free token for electricity in Italy: register on [transparency.entsoe.eu](https://transparency.entsoe.eu), ask for API access by email, then make the token in your account |
 | `CHAINHOME_SEISMIC_STATION` | `IV.SARZ` (Sarezzano) | Station of the seismograph, as network and code of [INGV](https://terremoti.ingv.it/instruments), with a broadband sensor (HHZ) |
 | `CHAINHOME_STATIONS` | Eleven around Tortona, with Milan, Genoa and Piacenza | Italian stations whose departures are read, separated by commas, at most 16; empty in a `.env` file means the default |

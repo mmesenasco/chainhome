@@ -189,6 +189,16 @@ class Database:
                 (source, now, now, batch.data_ts, batch.note),
             )
 
+    def move(self, km: float) -> None:
+        """Home is somewhere else: what was chosen for the old place must be chosen again."""
+        keys = ["forecast.run", "wind.run"]
+        if km > 3:  # a finer position of the same house changes nothing else
+            keys += ["archive.%", "piedmont.%", "%.sensors", "%.past", "fuel.day", "fuel.groups",
+                     "fuel.week", "wind_measured.asked", "atlas.state", "networks.state"]
+        with self.conn:
+            for key in keys:
+                self.conn.execute("DELETE FROM state WHERE key LIKE ?", (key,))
+
     def fail(self, source: str, error: str, now: int | None = None) -> None:
         now = now or int(time.time())
         with self.conn:

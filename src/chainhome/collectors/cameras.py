@@ -124,7 +124,7 @@ class Webcams(Collector):
             offset = total = 0
             while offset <= min(total, self.MOST):
                 params = {
-                    "nearby": f"{c.lat:.3f},{c.lon:.3f},{radius}", "limit": str(self.PAGE),
+                    "nearby": f"{c.lat:.2f},{c.lon:.2f},{radius}", "limit": str(self.PAGE),
                     "offset": str(offset), "include": "location,categories",
                     "sortKey": "popularity", "sortDirection": "desc"}
                 _, body, _ = await self.get(

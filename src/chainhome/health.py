@@ -23,7 +23,7 @@ from typing import Any
 
 import aiohttp
 
-from . import __version__
+from . import __version__, names
 from .config import Config
 from .db import Database
 
@@ -139,6 +139,7 @@ WORDS = {
         "title": "Sources",
         "map": "Expert view",
         "guided": "Home page",
+        "settings": "Settings",
         "about": "“Blind” means that the source does not answer: no news from it is not good news.",
         "head": ("Source", "State", "Last answer", "Newest data", "Last run"),
         "ok": "ok",
@@ -177,6 +178,7 @@ WORDS = {
     "it": {
         "title": "Fonti dei dati",
         "map": "Modalità esperto",
+        "settings": "Impostazioni",
         "guided": "Pagina principale",
         "about": "“Cieca” vuol dire che la fonte non risponde: se tace, non è una buona notizia.",
         "head": ("Fonte", "Stato", "Ultima risposta", "Dati più recenti", "Ultima lettura"),
@@ -397,7 +399,9 @@ h2{margin:44px 0 12px;font-size:23px;font-stretch:112%}.lead{margin:10px 0 24px;
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:11px 14px 11px 0;
 border-top:1px solid #2f415f;vertical-align:top}tr:first-child>*{border-top:0}
 th,small,dt{color:#b4c4da}th{font-weight:600;font-size:14.5px}td.t{white-space:nowrap;color:#b4c4da}
-.src td:first-child{font-weight:600}.ok,.stale,.blind,.starting{white-space:nowrap;font-weight:600}
+.src td:first-child{font-weight:600}
+.src td small{display:block;font-weight:400;font-size:13.5px}
+.ok,.stale,.blind,.starting{white-space:nowrap;font-weight:600}
 .ok{color:#6fdca4}.stale{color:#ffc55c}.blind{color:#ff7a66}.starting{color:#b4c4da}
 td{overflow-wrap:anywhere}summary{cursor:pointer;min-height:32px;padding:4px 0;color:#8cc8ff}
 .more{padding:6px 0 10px}dl{display:grid;grid-template-columns:max-content 1fr;
@@ -516,7 +520,8 @@ def page(
         fault = recent(trouble(db, c.name), now)
         bad += s["state"] in ("blind", "stale") or bool(s["error"])
         rows.append(
-            f"<tr><td>{esc(s['source'])}</td><td class='{s['state']}'>{w[s['state']]}</td>"
+            f"<tr><td>{esc(names.told(s['source'], lang))}<small>{esc(s['source'])}</small></td>"
+            f"<td class='{s['state']}'>{w[s['state']]}</td>"
             f"<td class='t'>{_time(s['last_ok'], w)}</td>"
             f"<td class='t'>{_time(s['data_ts'], w)}</td>"
             f"<td>{esc(redact(s['error'] or s['note'] or '', config))}"
@@ -545,7 +550,8 @@ def page(
         f"<body data-copied='{w['copied']}'><header><a class='brand' href='/'>{LOGO}"
         f"<span>Chainhome</span></a><a class='plain' href='/'>{w['guided']}</a>"
         f"<a class='plain' href='/#/radar'>Radar</a>"
-        f"<a class='plain' href='/expert'>{w['map']}</a></header><h1>{w['title']}</h1>"
+        f"<a class='plain' href='/expert'>{w['map']}</a>"
+        f"<a class='plain' href='/settings'>{w['settings']}</a></header><h1>{w['title']}</h1>"
         f"<p class='lead'>{said}<small>{w['about']} Chainhome {__version__}.</small></p>"
         f"<div class='wrap'><table class='src'>{head(w['head'])}{''.join(rows)}</table></div>"
         f"<h2>{w['events']}</h2><div class='wrap'><table>{head(w['event_head'])}{told}</table>"

@@ -7,6 +7,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import settings
+
 # Around Tortona, and where fast trains that do not stop there do stop.
 OPERATORS = ("Eolo|35612,TIM|3269,Fastweb|12874,Vodafone|30722,WindTre|1267,Iliad|29447,"
              "Tiscali|8612")
@@ -22,7 +24,12 @@ STATIONS = ("Tortona,Voghera,Novi Ligure,Alessandria,Arquata Scrivia,Pavia,Milan
             "Milano Centrale,Genova Piazza Principe,Asti,Piacenza")
 
 
+_saved: dict[str, str] = {}  # from the page of the settings
+
+
 def _env(name: str, default: str) -> str:
+    if name in _saved:
+        return _saved[name]  # an empty one is a choice: no source switched off, no trip
     # An empty value (common in Compose files) means "use the default".
     return os.environ.get(f"CHAINHOME_{name}", "").strip() or default
 
@@ -44,6 +51,13 @@ def _bbox(name: str, default: str) -> tuple[float, float, float, float]:
     if len(parts) != 4 or parts[0] >= parts[2] or parts[1] >= parts[3]:
         raise ValueError(f"CHAINHOME_{name} must be south,west,north,east")
     return parts  # type: ignore[return-value]
+
+
+def _degrees(name: str, default: str, most: float) -> float:
+    value = float(_env(name, default))
+    if not abs(value) <= most:
+        raise ValueError(f"CHAINHOME_{name} is not a place on Earth")
+    return value
 
 
 def _names(name: str) -> frozenset[str]:
@@ -152,6 +166,7 @@ class Config:
     disabled: frozenset[str]
     expose_private: bool
     geocoder: bool
+    settings: bool  # may the page of the settings change anything?
     retention_days: int
     track_retention_days: int
     radar_retention_days: int
@@ -185,14 +200,17 @@ class Config:
         return self.data_dir / "radar_frames"
 
     @classmethod
-    def from_env(cls) -> Config:
+    def from_env(cls, saved: dict[str, str] | None = None) -> Config:
+        """From the environment and the page of the settings; "saved" tries other values."""
+        _saved.clear()
+        _saved.update(settings.saved() if saved is None else saved)
         return cls(
             data_dir=Path(_env("DATA_DIR", "/data")),
             host=_env("HOST", "0.0.0.0"),
             port=int(_env("PORT", "8080")),
             log_level=_env("LOG_LEVEL", "INFO").upper(),
-            lat=float(_env("LAT", "44.897")),
-            lon=float(_env("LON", "8.866")),
+            lat=_degrees("LAT", "44.897", 85),
+            lon=_degrees("LON", "8.866", 180),
             theatre=_bbox("THEATRE_BBOX", "34,-25,72,45"),
             omirl_bbox=_bbox("OMIRL_BBOX", "44.35,8.6,44.95,9.4"),
             profile=_profile(),
@@ -200,6 +218,7 @@ class Config:
             disabled=_names("DISABLED"),
             expose_private=_bool("EXPOSE_PRIVATE", "false"),
             geocoder=_bool("GEOCODER", "true"),
+            settings=_bool("SETTINGS", "true"),
             retention_days=int(_env("RETENTION_DAYS", "730")),
             track_retention_days=int(_env("TRACK_RETENTION_DAYS", "180")),
             radar_retention_days=int(_env("RADAR_RETENTION_DAYS", "5")),

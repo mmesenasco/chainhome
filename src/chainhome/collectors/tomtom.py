@@ -91,6 +91,7 @@ async def ask(session: Any, db: Database, kind: str, url: str, params: dict[str,
 
 
 def box(lat: float, lon: float) -> str:
+    lat, lon = round(lat, 2), round(lon, 2)  # about a kilometre: no need to tell more
     tall = SIDE / 111.2
     broad = SIDE / (111.32 * math.cos(math.radians(lat)))
     return ",".join(f"{v:.4f}" for v in (lon - broad, lat - tall, lon + broad, lat + tall))
@@ -143,7 +144,7 @@ async def trips(session: Any, db: Database, config: Config) -> dict[str, Any]:
     async def one(name: str, lat: float, lon: float) -> dict[str, Any]:
         body, _ = await ask(
             session, db, "routes",
-            f"{ROUTE}/{config.lat:.4f},{config.lon:.4f}:{lat:.4f},{lon:.4f}/json", {
+            f"{ROUTE}/{config.lat:.3f},{config.lon:.3f}:{lat:.4f},{lon:.4f}/json", {
                 "key": config.tomtom_key, "traffic": "true", "computeTravelTimeFor": "all",
                 "routeRepresentation": "summaryOnly"})
         s = json.loads(body)["routes"][0]["summary"]
