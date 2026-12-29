@@ -12,13 +12,13 @@ import urllib.request
 import aiohttp
 from aiohttp import web
 
-from . import __version__
+from . import __version__, settings
 from .collector import Collector, run_forever
 from .collectors import ALL
 from .collectors.tomtom import forget
 from .config import Config
 from .db import Database
-from .web import build_app
+from .web import RESTART, build_app
 
 log = logging.getLogger("chainhome")
 USER_AGENT = f"chainhome/{__version__} (+https://github.com/mmesenasco/chainhome)"
@@ -43,6 +43,20 @@ def make_collectors(config: Config, db: Database, session) -> list[Collector]:
     return [c for cls in ALL if (c := cls(config, db, session)).enabled()]
 
 
+def load() -> Config:
+    """The settings, without those saved from the page if this version cannot read them."""
+    saved = settings.saved()
+    if "DISABLED" in saved:  # a source may have left with an update
+        known = {c.name for c in ALL}
+        saved["DISABLED"] = ",".join(n for n in saved["DISABLED"].split(",") if n in known)
+    try:
+        return Config.from_env(saved)
+    except ValueError as exc:
+        config = Config.from_env({})  # still wrong: then it is the environment, and it must be told
+        log.warning("the saved settings are left out: %s", exc)
+        return config
+
+
 async def housekeeping(config: Config, db: Database) -> None:
     while True:
         await asyncio.sleep(3600)
@@ -52,7 +66,8 @@ async def housekeeping(config: Config, db: Database) -> None:
                  cell_days={c.name: c.cell_days for c in ALL if c.cell_days})
 
 
-async def serve(config: Config) -> None:
+async def serve(config: Config) -> bool:
+    """Until it is told to stop. True if it must start again with new settings."""
     config.data_dir.mkdir(parents=True, exist_ok=True)
     db = Database(config.db_path)
     stop = asyncio.Event()
@@ -62,7 +77,8 @@ async def serve(config: Config) -> None:
     try:
         async with open_session() as session:
             collectors = make_collectors(config, db, session)
-            runner = web.AppRunner(build_app(config, db, collectors, session), access_log=None)
+            app = build_app(config, db, collectors, session)
+            runner = web.AppRunner(app, access_log=None)
             await runner.setup()
             await web.TCPSite(runner, config.host, config.port).start()
             log.info("chainhome %s on port %d: %s", __version__, config.port,
@@ -78,14 +94,17 @@ async def serve(config: Config) -> None:
             ]
             tasks.append(asyncio.create_task(housekeeping(config, db), name="housekeeping"))
             waiter = asyncio.create_task(stop.wait())
+            again = asyncio.create_task(app[RESTART].wait())
             # A task that ends is a bug: exit so the container is restarted, never run half dead.
-            done, _ = await asyncio.wait([waiter, *tasks], return_when=asyncio.FIRST_COMPLETED)
-            for task in [waiter, *tasks]:
+            done, _ = await asyncio.wait(
+                [waiter, again, *tasks], return_when=asyncio.FIRST_COMPLETED)
+            for task in [waiter, again, *tasks]:
                 task.cancel()
-            await asyncio.gather(waiter, *tasks, return_exceptions=True)
+            await asyncio.gather(waiter, again, *tasks, return_exceptions=True)
             await runner.cleanup()
-            for task in done - {waiter}:
+            for task in done - {waiter, again}:
                 raise RuntimeError(f"task {task.get_name()} stopped") from task.exception()
+            return again in done and waiter not in done
     finally:
         db.close()
 
@@ -130,7 +149,7 @@ def main() -> None:
     sub.add_parser("healthcheck", help="exit 0 if the running server is healthy")
     args = parser.parse_args()
 
-    config = Config.from_env()
+    config = load()
     if args.command == "healthcheck":
         sys.exit(healthcheck(config))
     logging.basicConfig(
@@ -138,7 +157,9 @@ def main() -> None:
     )
     if args.command == "once":
         sys.exit(asyncio.run(run_once(config, args.source)))
-    asyncio.run(serve(config))
+    while asyncio.run(serve(config)):
+        config = load()
+        logging.getLogger("chainhome").info("new settings: starting again")
 
 
 if __name__ == "__main__":

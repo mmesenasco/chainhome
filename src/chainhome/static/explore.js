@@ -104,8 +104,7 @@ const headline = (docs) => docs.map((d) => d.news).filter(Boolean).reduce((best,
 const colour = (tone, theme) => (tone?.startsWith?.("#") ? tone : tone === "theme" || !TONES[tone] ? theme.color : TONES[tone]);
 
 // ---- day or night, always dark ----
-let light = choice.get();
-const isDay = () => dayNow(home, light);
+const isDay = () => dayNow(home, choice.get());
 
 // ---- the map ----
 function drawIcon(map, id) {
@@ -174,12 +173,6 @@ const place = () => {
   return { theme, stage: theme ? Math.min(Math.max((parseInt(step, 10) || 1) - 1, 0), theme.stages.length - 1) : 0 };
 };
 
-function lightButton() {
-  const names = { auto: L("Tema: auto", "Light: auto"), day: L("Tema: giorno", "Light: day"), night: L("Tema: notte", "Light: night") }, order = ["auto", "day", "night"];
-  const button = el("button", { className: "plain", textContent: names[light] });
-  button.onclick = () => { light = order[(order.indexOf(light) + 1) % 3]; choice.set(light); button.textContent = names[light]; dress(); };
-  return button;
-}
 function dress() {
   const day = isDay();
   document.documentElement.dataset.light = day ? "day" : "night";
@@ -203,7 +196,7 @@ function cover() {
   });
   $("page").className = "cover";
   $("page").replaceChildren(
-    el("header", {}, el("span", { className: "brand" }, icon(LOGO, 28), el("span", { textContent: "Chainhome" })), el("span", { className: "tools" }, finder(), lightButton(), el("a", { className: "plain scope", href: link(RADAR) }, icon(RADAR.icon, 20), "Radar"), el("a", { className: "plain", id: "sources", href: "/status", textContent: L("Fonti", "Sources") }), el("a", { className: "plain", href: "/expert", textContent: L("Modalità esperto", "Expert view") }))),
+    el("header", {}, el("span", { className: "brand" }, icon(LOGO, 28), el("span", { textContent: "Chainhome" })), el("span", { className: "tools" }, finder(), el("a", { className: "plain scope", href: link(RADAR) }, icon(RADAR.icon, 20), "Radar"), el("a", { className: "plain", id: "sources", href: "/status", textContent: L("Fonti", "Sources") }), el("a", { className: "plain", href: "/expert", textContent: L("Modalità esperto", "Expert view") }), el("a", { className: "plain gear", href: "/settings", ariaLabel: L("Impostazioni", "Settings"), title: L("Impostazioni", "Settings") }, icon("M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5", 21)))),
     el("div", { className: "intro" }, el("h1", { textContent: spot ? L(`Che cosa succede intorno a ${spot.name}`, `What is happening around ${spot.name}`) : L("Che cosa succede intorno a noi", "What is happening around us") }), el("p", {}, el("span", { id: "summary", textContent: greeting(), role: "status" }), " ", el("span", { id: "weather" })),
       spot ? el("a", { className: "plain homeward", href: "#/", textContent: L("Torna a casa", "Back home") }) : ""),
     spot ? "" : el("a", { className: "house", id: "house", href: link(THEMES[0]), hidden: true }),

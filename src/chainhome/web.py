@@ -19,10 +19,12 @@ from . import (
     health,
     here,
     infrastructure,
+    names,
     normal,
     radar,
     records,
     replay,
+    settings,
     ships,
     situations,
 )
@@ -61,6 +63,7 @@ MAP_CSP = (
     "https://s3.amazonaws.com/elevation-tiles-prod/; "
     "frame-ancestors 'self'"
 )
+RESTART = web.AppKey("restart", asyncio.Event)  # set when the settings have changed
 TRAIL_GAP = 1800  # a longer silence starts a new line instead of joining distant points
 
 
@@ -365,7 +368,7 @@ async def api_situations(request: web.Request) -> web.Response:
 async def api_energy(request: web.Request) -> web.Response:
     """The last day of electricity with the prices already set, and a year of fuel."""
     now, out = int(time.time()), {}
-    for source, since, names in (
+    for source, since, wanted in (
             ("entsoe", now - 26 * 3600, None),
             ("fuel", now - 366 * 86400, ("petrol/home", "diesel/home", "petrol/italy",
                                          "diesel/italy"))):
@@ -375,7 +378,7 @@ async def api_energy(request: web.Request) -> web.Response:
         for r in request.app[DB].rows(
                 "SELECT series, ts, value FROM samples WHERE source=? AND ts>=? ORDER BY ts",
                 (source, since)):
-            if names is None or r["series"] in names:
+            if wanted is None or r["series"] in wanted:
                 found.setdefault(r["series"], []).append([r["ts"], r["value"]])
         out[source] = found
     return web.json_response(out)
@@ -739,6 +742,60 @@ async def status_page(request: web.Request) -> web.Response:
     )
 
 
+async def settings_page(request: web.Request) -> web.Response:
+    return _page("settings.html", request.app[CONFIG])
+
+
+async def api_settings(request: web.Request) -> web.Response:
+    """What the page of the settings shows. Of the keys, only whether they are there."""
+    app, c = request.app, request.app[CONFIG]
+    lang = health.language(request.headers.get("Accept-Language", ""))
+    states = {x.name: s["state"] for x, s in zip(app[COLLECTORS], status(app), strict=True)}
+    waiting = {s for field, _, _, sources in names.KEYS if not getattr(c, field) for s in sources}
+    pick = 0 if lang == "it" else 1
+    return web.json_response({
+        "version": __version__, "editable": c.settings, "saved": sorted(settings.saved()),
+        "lat": c.lat, "lon": c.lon, "tiles": TILES, "geocoder": c.geocoder,
+        "trips": [{"name": n, "lat": a, "lon": b} for n, a, b in c.trips],
+        "stations": list(c.stations),
+        "groups": [{"id": g, "name": words[pick], "sources": [
+            {"id": s, "name": names.told(s, lang), "on": s not in c.disabled,
+             "state": states.get(s), "key": s in waiting}
+            for s, (group, *_) in names.NAMES.items() if group == g and s != "situations"]}
+            for g, words in names.GROUPS.items()],
+        "keys": [{"variable": variable, "where": where, "present": bool(getattr(c, field)),
+                  "opens": [names.told(s, lang) for s in sources]}
+                 for field, variable, where, sources in names.KEYS],
+    }, headers={"Cache-Control": "no-store"})
+
+
+async def change_settings(request: web.Request) -> web.Response:
+    """Saves, then the program starts again by itself with the new values."""
+    app = request.app
+    if not app[CONFIG].settings:
+        raise web.HTTPForbidden(text="the settings are closed: CHAINHOME_SETTINGS=false")
+    # A page of another site, open in the same browser, must not be able to do this.
+    origin = request.headers.get("Origin")
+    if request.content_type != "application/json" or (
+            origin and urlsplit(origin).netloc != request.host):
+        raise web.HTTPForbidden(text="only from the page of the settings")
+    try:
+        values = settings.change(await request.json())
+        config = Config.from_env(values)
+        unknown = config.disabled - set(names.NAMES)
+        if unknown:
+            raise ValueError(f"unknown sources: {', '.join(sorted(unknown))}")
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+    settings.write(values)
+    old = app[CONFIG]
+    if (config.lat, config.lon) != (old.lat, old.lon):
+        app[DB].set_state("version", "")  # every source is asked again, for here
+        app[DB].move(distance_km(old.lat, old.lon, config.lat, config.lon))
+    asyncio.get_running_loop().call_later(0.4, app[RESTART].set)  # after the answer has left
+    return web.json_response({"ok": True})
+
+
 async def api_help(request: web.Request) -> web.Response:
     """A request for help about one source, to paste into an assistant. Nothing private is in it."""
     app, name = request.app, request.match_info["source"]
@@ -768,13 +825,15 @@ def build_app(
     app = web.Application()
     app[CONFIG], app[DB], app[COLLECTORS] = config, db, collectors
     app[SESSION], app[ASKED], app[TRACKS] = session, {}, [None]
-    app[TURN] = asyncio.Lock()
+    app[TURN], app[RESTART] = asyncio.Lock(), asyncio.Event()
     app[USUAL] = []
     app[RECORDS] = []
     app.on_response_prepare.append(_revalidate)
     app.add_routes([
         web.get("/", explore), web.get("/explore", explore), web.get("/expert", index),
-        web.get("/status", status_page), web.get("/api/config", api_config),
+        web.get("/status", status_page), web.get("/settings", settings_page),
+        web.get("/api/settings", api_settings), web.put("/api/settings", change_settings),
+        web.get("/api/config", api_config),
         web.get("/api/trails", api_trails), web.get("/api/cells", api_cells),
         web.get("/api/stations", api_stations),
         web.get("/api/infrastructure", api_infrastructure), web.get("/api/here", api_here),
