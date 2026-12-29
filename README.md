@@ -83,6 +83,14 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `meshmonitor` | Mesh nodes from your own MeshMonitor | 5 min | Off until configured, private |
 | `situations` | Not a source: the rules that join all the others | 1 min | Asks nothing of anybody |
 
+### When a source fails
+
+`/status` lists the sources, those in trouble first. "Details" shows since when it fails, which errors
+were seen and where the program stopped, until a week after it works again. A button copies a request for
+the AI assistant you prefer, with all of that, the versions and, if you want, the code of the source. Keys,
+the place of the house and addresses of the home network are taken out; read it before you send it anyway.
+Nothing is sent by Chainhome.
+
 ### Request limits
 
 | Provider | Published limit | Chainhome uses |
