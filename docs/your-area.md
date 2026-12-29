@@ -19,7 +19,7 @@ environment:
   [bgp.tools](https://bgp.tools).
 - In Italy turn on what covers the whole country too:
   `CHAINHOME_ENABLED: ingv,dpc_bulletin,rail,trains,strikes,local_news,networks,exchanges,cyber`, then set
-  `CHAINHOME_STATIONS` to your railway stations and `CHAINHOME_NEWS_FEEDS` to the RSS feeds of your papers.
+  `CHAINHOME_SEISMIC_STATION` to the nearest station of INGV, `CHAINHOME_STATIONS` to your railway stations and `CHAINHOME_NEWS_FEEDS` to the RSS feeds of your papers.
   The local news know only Italian towns for now.
 
 Look at `/status` after ten minutes. Steps of the guided view whose sources are missing say so; nothing breaks.

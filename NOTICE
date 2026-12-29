@@ -80,6 +80,11 @@ Bundled in src/chainhome:
 src/chainhome/towns.json is derived from GeoNames (https://www.geonames.org/), names and positions
 of Italian towns, Creative Commons Attribution 4.0.
 
+src/chainhome/static/seveso.json is derived from the public inventory of plants with dangerous
+substances (Seveso III, Legislative Decree 105/2015) of the Italian Ministry of the Environment and
+ISPRA, read in December 2026. Positions are those of the town, from GeoNames (CC BY 4.0), and for
+ten plants those of OpenStreetMap, (c) OpenStreetMap contributors, ODbL 1.0.
+
 src/chainhome/stations.json is derived from https://github.com/trainline-eu/stations
 (names and positions of Italian stations), made available by Trainline under the
 Open Database License (ODbL) 1.0. The derived table stays under the same licence.

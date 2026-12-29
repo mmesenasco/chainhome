@@ -77,6 +77,13 @@ def _feeds(text: str) -> tuple[tuple[str, str], ...]:
     return tuple((name.strip(), url.strip()) for name, url in pairs)[:12]
 
 
+def _station(text: str) -> str:
+    network, _, code = text.upper().partition(".")
+    if not (network.isalnum() and code.isalnum()):
+        raise ValueError("CHAINHOME_SEISMIC_STATION: write NETWORK.CODE, such as IV.SARZ")
+    return f"{network}.{code}"
+
+
 @dataclass(frozen=True)
 class Config:
     data_dir: Path
@@ -104,6 +111,7 @@ class Config:
     windy_key: str
     cloudflare_token: str
     flyitaly_key: str
+    seismic_station: str  # network and code, as INGV writes them
     stations: tuple[str, ...]
     operators: tuple[tuple[str, int], ...]  # name and number of the network
     news_feeds: tuple[tuple[str, str], ...]  # name of the paper, address of its feed
@@ -147,6 +155,7 @@ class Config:
             windy_key=_secret("WINDY_KEY"),
             cloudflare_token=_secret("CLOUDFLARE_TOKEN"),
             flyitaly_key=_secret("FLYITALY_KEY"),
+            seismic_station=_station(_env("SEISMIC_STATION", "IV.SARZ")),
             stations=tuple(n for x in _env(
                 "STATIONS", STATIONS).split(",")
                 if (n := x.strip()))[:16],
