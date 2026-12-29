@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -85,6 +86,44 @@ def _station(text: str) -> str:
 
 
 @dataclass(frozen=True)
+class Webcam:
+    """A webcam chosen by who runs the program: its picture opens from the owner's own site."""
+
+    name: str
+    lat: float
+    lon: float
+    picture: str
+    owner: str
+    page: str
+
+
+LINK = re.compile(r"https?://[\w.-]+(:\d+)?/[^\s\"'<>,]*")
+
+
+def _webcams(text: str) -> tuple[Webcam, ...]:
+    """'Name|latitude|longitude|picture|owner|page' separated by ; or new lines; at most forty."""
+    found = []
+    for line in re.split(r"[;\n]", text):
+        if not line.strip():
+            continue
+        parts = [p.strip() for p in line.split("|")]
+        try:
+            name, lat, lon, picture, owner, *page = parts
+            webcam = Webcam(name, float(lat), float(lon), picture, owner, page[0] if page else "")
+        except ValueError:
+            webcam = None
+        # The addresses end up in the security policy of the page: nothing odd may get there.
+        links = webcam and [webcam.picture] + ([webcam.page] if webcam.page else [])
+        if (not webcam or len(parts) > 6 or not (name and owner) or abs(webcam.lat) > 90
+                or abs(webcam.lon) > 180
+                or not all(LINK.fullmatch(u) for u in links)):
+            raise ValueError("CHAINHOME_MY_WEBCAMS: write Name|latitude|longitude|address of the "
+                             f"picture|owner|page, separated by ;  Wrong: {line.strip()[:80]}")
+        found.append(webcam)
+    return tuple(found[:40])
+
+
+@dataclass(frozen=True)
 class Config:
     data_dir: Path
     host: str
@@ -109,6 +148,7 @@ class Config:
     meshmonitor_token: str
     meshmonitor_source: str
     windy_key: str
+    my_webcams: tuple[Webcam, ...]
     cloudflare_token: str
     flyitaly_key: str
     seismic_station: str  # network and code, as INGV writes them
@@ -152,6 +192,7 @@ class Config:
             meshmonitor_url=_env("MESHMONITOR_URL", "").rstrip("/"),
             meshmonitor_token=_secret("MESHMONITOR_TOKEN"),
             meshmonitor_source=_env("MESHMONITOR_SOURCE", "default"),
+            my_webcams=_webcams(_env("MY_WEBCAMS", "")),
             windy_key=_secret("WINDY_KEY"),
             cloudflare_token=_secret("CLOUDFLARE_TOKEN"),
             flyitaly_key=_secret("FLYITALY_KEY"),

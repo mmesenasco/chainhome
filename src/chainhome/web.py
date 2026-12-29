@@ -11,7 +11,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import aiohttp
 from aiohttp import web
@@ -296,7 +296,8 @@ async def api_air(request: web.Request) -> web.Response:
 NOW = ("fires", "sirens", "easa_airspace", "road_flow", "cameras", "webcams", "trains",
        "local_news", "home_line", "atlas", "networks", "exchanges", "services", "blocked",
        "cf_radar", "sigmet", "navarea", "travel_advice", "telecom",
-       "overhead", "power_cuts", "rain_forecast", "meteoalarm", "emergencies")
+       "overhead", "power_cuts", "rain_forecast", "meteoalarm", "emergencies",
+       "my_webcams")
 
 
 async def api_now(request: web.Request) -> web.Response:
@@ -602,21 +603,24 @@ news.</small></p>
 {events}</table></div></body></html>"""
 
 
-def _page(name: str) -> web.Response:
+def _page(name: str, config: Config) -> web.Response:
+    # The page may open pictures from the sites of the webcams in the settings, and no other.
+    own = sorted({"{0.scheme}://{0.netloc}".format(urlsplit(w.picture)) for w in config.my_webcams})
+    policy = MAP_CSP.replace("https://*.windy.com;", " ".join(["https://*.windy.com", *own]) + ";")
     return web.Response(
         text=(STATIC / name).read_text(encoding="utf-8"), content_type="text/html",
-        headers={"Content-Security-Policy": MAP_CSP, "X-Content-Type-Options": "nosniff",
+        headers={"Content-Security-Policy": policy, "X-Content-Type-Options": "nosniff",
                  "Referrer-Policy": "no-referrer"},
     )
 
 
 async def index(request: web.Request) -> web.Response:
-    return _page("index.html")
+    return _page("index.html", request.app[CONFIG])
 
 
 async def explore(request: web.Request) -> web.Response:
     """The same data as thematic paths, for people who do not want to choose layers."""
-    return _page("explore.html")
+    return _page("explore.html", request.app[CONFIG])
 
 
 async def status_page(request: web.Request) -> web.Response:

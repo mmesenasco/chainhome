@@ -55,7 +55,7 @@ const LAYERS = [
   { id: "strikes", label: "Transport strikes", about: "National ones, and those of Piemonte, Liguria, Lombardia and Emilia-Romagna, from the ministry. They are in the Events tab, not on the map.", icon: ring("#c8b79a"), kind: (k) => k === "strike" },
   { id: "flow", label: "Traffic speed, Piemonte", about: "Measured on the road by 5T, compared with the usual speed of each point.", icon: dot(FLOW[2], 3), map: ["flow", "flow-labels"],
     legend: [["usual", FLOW[2], band("ratio", 0.8, 99)], ["slower", FLOW[1], band("ratio", 0.6, 0.8)], ["very slow", FLOW[0], band("ratio", -1, 0.6)], ["still learning", FLOW[3], ["!", ["has", "ratio"]]]] },
-  { id: "cameras", label: "Road cameras", about: "Cameras that motorway operators publish, in Italy and Finland. They open from the operator's own site; nothing is recorded.", icon: CAMERA, map: ["cameras"] },
+  { id: "cameras", label: "Road cameras", about: "Cameras that motorway operators publish, in Italy and Finland, and those you added. They open from the operator's own site; nothing is recorded.", icon: CAMERA, map: ["cameras"] },
   { id: "webcams", label: "Weather and town webcams", about: "Webcams of weather, rivers, ports, mountains and towns within 250 km, provided by windy.com.", icon: WEBCAM, map: ["webcams"] },
   { id: "lightning", label: "Lightning, last hour", about: "Seen by the Meteosat satellite, within several kilometres.", icon: BOLT, map: ["lightning"], kind: (k) => k === "lightning",
     legend: [["last 10 minutes", FLASH[0], band("age", -9999, 600)], ["last half hour", FLASH[1], band("age", 600, 1800)], ["older", FLASH[2], band("age", 1800, 1e6)]] },
@@ -466,7 +466,7 @@ function cameraMedia(p) {
     return el("div", { className: "camera" }, video, credit);
   }
   const pictures = nested(p.pictures), picture = el("img", { alt: p.name, referrerPolicy: "no-referrer", onload: reveal });
-  const turn = (i) => { picture.src = `${pictures[i]}?${Math.floor(now() / 60)}`; [...views.children].forEach((b, k) => b.setAttribute("aria-pressed", String(k === i))); };
+  const turn = (i) => { picture.src = `${pictures[i]}${pictures[i].includes("?") ? "&" : "?"}${Math.floor(now() / 60)}`; [...views.children].forEach((b, k) => b.setAttribute("aria-pressed", String(k === i))); };
   const views = el("div", { className: "group" }, ...pictures.map((_, i) => { const b = el("button", { textContent: `View ${i + 1}` }); b.onclick = () => turn(i); return b; }));
   turn(0);
   return el("div", { className: "camera" }, picture, ...(pictures.length > 1 ? [views] : []), credit);
@@ -491,7 +491,7 @@ function webcamCard(p, more) {
     notes: [more ? "" : "Asking Windy for the picture…"], links: more ? [["Page on Windy", more.page]] : [] };
 }
 const describe = {
-  cameras: (p) => ({ title: p.name, camera: true, media: cameraMedia(p), notes: [p.video ? "A clip of a few seconds, renewed every few minutes: the time is written on it." : ""], links: [["Page of the operator", p.page]] }),
+  cameras: (p) => ({ title: p.name, camera: true, media: cameraMedia(p), notes: [p.video ? "A clip of a few seconds, renewed every few minutes: the time is written on it." : "", p.taken && now() - p.taken > 10800 ? `This picture has not changed since ${time(p.taken)}.` : ""], links: p.page ? [["Page of the operator", p.page]] : [] }),
   roads: roadCard,
   rail: railCard,
   running: (p) => {
@@ -980,7 +980,7 @@ function drawCounts() {
   for (const layer of LAYERS) $(`count-${layer.id}`).textContent = counts[layer.id] ?? "";
 }
 // "0" must mean "looked and found nothing", never "has not looked yet".
-const SOURCES = { radar: "arpa_radar", aircraft: ["adsb_area", "adsb_military"], circling: "adsb_area", fires: "fires", sirens: "sirens", airspace: "easa_airspace", lightning: "lightning", clouds: "clouds", roads: "roads", rail: "rail", running: "trains", trains: "trains", strikes: "strikes", flow: "road_flow", cameras: "cameras", webcams: "webcams", ships: "openwaters_ais", traffic: "openwaters_ais", gnss: "adsb_area",
+const SOURCES = { radar: "arpa_radar", aircraft: ["adsb_area", "adsb_military"], circling: "adsb_area", fires: "fires", sirens: "sirens", airspace: "easa_airspace", lightning: "lightning", clouds: "clouds", roads: "roads", rail: "rail", running: "trains", trains: "trains", strikes: "strikes", flow: "road_flow", cameras: ["cameras", "my_webcams"], webcams: "webcams", ships: "openwaters_ais", traffic: "openwaters_ais", gnss: "adsb_area",
   quake: ["ingv", "emsc"], alert: "dpc_bulletin", grid: "grid", outage: "ioda", space: "noaa_scales", news: "gdelt", rivers: ["arpa_rivers", "omirl", "emilia_rivers", "lombardy_rivers"], weather: "weather", air: "air", cables: "infrastructure", energy: "infrastructure", ranges: "infrastructure", nuclear: "infrastructure", mesh: "meshmonitor", emergency: "adsb_area", line: ["home_line", "networks", "cf_radar"], probes: ["atlas", "exchanges"], online: "services", cyber: "cyber", sigmet: "sigmet", navarea: "navarea", travel: "travel_advice", telecom: "telecom", overhead: "overhead", power_cut: "power_cuts", meteoalarm: "meteoalarm", disaster: "emergencies", seveso: "seveso" };
 const every = (s) => (s < 5400 ? `${Math.round(s / 60)} min` : s < 2 * 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`);
 // How old the data are. The date of the last earthquake or notice says nothing, so there it is when the source was asked.
@@ -1023,11 +1023,12 @@ async function refresh() {
   if (state.at) return; // the past does not change
   const run = ++loading, t = Math.floor(now()), since = t - state.hours * 3600;
   try {
-    const [status, events, tracks, trails, cells, stations, fleet, nodes, cities, close, closeTrails, fires, sirens, airspace, lightning, flow, cameras, webcams, trains, onTheWay, atlas, networks, exchanges, line, ...extra] = await Promise.all([
+    const [status, events, tracks, trails, cells, stations, fleet, nodes, cities, close, closeTrails, fires, sirens, airspace, lightning, flow, roadCameras, webcams, ownWebcams, trains, onTheWay, atlas, networks, exchanges, line, ...extra] = await Promise.all([
       get("/api/status"), get(`/api/events?since=${since}&limit=5000`), get(`/api/tracks?since=${t - LIVE}&source=adsb_military`),
       get(`/api/trails?since=${since}&source=adsb_military`), get(`/api/cells?since=${since}`), get("/api/stations"), get("/api/ships"), get(`/api/tracks?since=${t - 6 * 3600}&source=meshmonitor`), get("/api/cities"),
       get(`/api/tracks?since=${t - LIVE}&source=adsb_area`), get(`/api/trails?since=${since}&source=adsb_area`),
-      get("/api/now/fires"), get("/api/now/sirens"), get("/api/now/easa_airspace"), get("/api/lightning"), get("/api/now/road_flow"), get("/api/now/cameras"), get("/api/now/webcams"), get("/api/now/trains"), get("/api/trains"), get("/api/now/atlas"), get("/api/now/networks"), get("/api/now/exchanges"), get("/api/now/home_line"), get("/api/now/sigmet"), get("/api/now/navarea"), get("/api/now/travel_advice"), get("/api/now/telecom"), get("/api/now/overhead"), get("/api/now/power_cuts"), get("/api/now/meteoalarm"), get("/api/now/emergencies"), get("/static/seveso.json")]);
+      get("/api/now/fires"), get("/api/now/sirens"), get("/api/now/easa_airspace"), get("/api/lightning"), get("/api/now/road_flow"), get("/api/now/cameras"), get("/api/now/webcams"), get("/api/now/my_webcams"), get("/api/now/trains"), get("/api/trains"), get("/api/now/atlas"), get("/api/now/networks"), get("/api/now/exchanges"), get("/api/now/home_line"), get("/api/now/sigmet"), get("/api/now/navarea"), get("/api/now/travel_advice"), get("/api/now/telecom"), get("/api/now/overhead"), get("/api/now/power_cuts"), get("/api/now/meteoalarm"), get("/api/now/emergencies"), get("/static/seveso.json")]);
+    const cameras = { features: [...roadCameras.features, ...ownWebcams.features] };
     cities.features.forEach((f, i) => { f.properties.order = km(home, f.geometry.coordinates); });
     if (run !== loading || state.at) return; // a newer request has started, or the clock was moved back
     const from = (source, max) => tracks.features.filter((f) => f.properties.source === source && t - f.properties.ts <= max);

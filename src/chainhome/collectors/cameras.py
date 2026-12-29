@@ -11,11 +11,15 @@ import json
 import re
 import time
 from datetime import datetime
+from email.utils import parsedate_to_datetime
 from typing import Any
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
+import aiohttp
+
 from ..collector import Collector, parse_utc
+from ..config import Webcam
 from ..db import Batch, Track
 
 ITALY = "https://viabilita.autostrade.it/json/webcams.json"
@@ -167,3 +171,49 @@ def windy_view(doc: dict[str, Any], number: str) -> dict[str, Any]:
             "day": safe((doc.get("player") or {}).get("day")),
             "page": safe((doc.get("urls") or {}).get("detail")) or f"{SOURCE}webcams/{number}",
             "ts": parse_utc(doc["lastUpdatedOn"]) if doc.get("lastUpdatedOn") else None}
+
+
+class MyWebcams(Collector):
+    """Webcams written by hand in the settings: small weather sites, shelters, towns.
+
+    No picture passes through here. Every hour each owner's server is only asked how old its
+    picture is, because a webcam that stopped years ago still answers with its last one.
+    """
+
+    name = "my_webcams"
+    interval = 3600
+    max_data_age = 3 * 3600
+    attribution = "The owner written under each picture"
+
+    def enabled(self) -> bool:
+        return super().enabled() and bool(self.config.my_webcams)
+
+    async def age(self, webcam: Webcam) -> tuple[bool, int | None]:
+        """Whether it answers with a picture, and when that was taken, if the server says so."""
+        try:
+            async with self.session.head(webcam.picture, allow_redirects=True) as answer:
+                kind = answer.headers.get("Content-Type", "")
+                # Some servers refuse the question but do give the picture.
+                works = answer.status in (403, 405, 501) or (
+                    answer.status == 200 and kind.startswith("image/"))
+                changed = answer.headers.get("Last-Modified") if answer.status == 200 else None
+                return works, int(parsedate_to_datetime(changed).timestamp()) if changed else None
+        except (aiohttp.ClientError, TimeoutError, ValueError, TypeError):
+            return False, None
+
+    async def collect(self) -> Batch:
+        now, batch, silent = int(time.time()), Batch(snapshot=[]), []
+        answers = await asyncio.gather(*(self.age(w) for w in self.config.my_webcams))
+        for i, (w, (works, taken)) in enumerate(zip(self.config.my_webcams, answers, strict=True)):
+            if not works:
+                silent.append(w.name)
+                continue
+            batch.snapshot.append(Track(f"mine-{i}", now, w.lat, w.lon, {
+                "name": w.name, "operator": w.owner, "pictures": [w.picture], "page": w.page,
+                "taken": taken, "mine": True}))
+        if not batch.snapshot:
+            raise RuntimeError("no webcam answers: " + ", ".join(silent))
+        batch.data_ts = now
+        batch.note = f"{len(batch.snapshot)} webcams" + (
+            f"; PARTIAL, no picture from {', '.join(silent)}" if silent else "")
+        return batch

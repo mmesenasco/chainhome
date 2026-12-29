@@ -39,6 +39,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `road_flow` | Speed and flow at about 110 points in Piemonte | 10 min | 5T; learns the usual speed of each point in a day |
 | `cameras` | About 1,800 public road cameras: motorways of Autostrade per l'Italia, roads of Finland | 30 min | Only the list. A clip or picture opens from the operator when you ask, and is never stored |
 | `webcams` | Webcams of weather, rivers, ports, mountains and towns within 250 km | 1 day | Off until you set a Windy key; at most about 1,000, all of those within 60 km first |
+| `my_webcams` | The webcams you wrote in the settings, and how old their picture is | 1 h | Off until you write one; only the age of each picture is asked |
 | `emsc` | Earthquakes of magnitude 3.5 or more in Europe, without those INGV already tells | 15 min | EMSC |
 | `sigmet` | Storms, turbulence, icing, mountain waves and volcanic ash dangerous for aircraft | 15 min | SIGMET through NOAA |
 | `navarea` | Warnings to ships in the Mediterranean and the Black Sea | 3 h | NAVAREA III, Spanish Navy; **not for navigation** |
@@ -289,6 +290,7 @@ All optional, as environment variables.
 | `CHAINHOME_MESHMONITOR_URL` | | For example `http://192.168.1.10:8080` |
 | `CHAINHOME_MESHMONITOR_TOKEN` or `..._TOKEN_FILE` | | Token of a read-only MeshMonitor user (4.13 or later) |
 | `CHAINHOME_MESHMONITOR_SOURCE` | `default` | MeshMonitor source id |
+| `CHAINHOME_MY_WEBCAMS` | | Webcams of your own choice, separated by `;` and at most 40: `Name\|latitude\|longitude\|address of the picture\|owner\|page`. The picture opens in the browser from the owner's site and is never copied. Ask the owner first if others will see your map |
 | `CHAINHOME_WINDY_KEY` or `..._KEY_FILE` | | Free key for the Webcams API, from [api.windy.com](https://api.windy.com/keys) |
 | `CHAINHOME_FLYITALY_KEY` or `..._KEY_FILE` | | Free key for a second network of aircraft receivers, from [flyitalyadsb.com](https://flyitalyadsb.com/data/api/) |
 | `CHAINHOME_SEISMIC_STATION` | `IV.SARZ` (Sarezzano) | Station of the seismograph, as network and code of [INGV](https://terremoti.ingv.it/instruments), with a broadband sensor (HHZ) |
