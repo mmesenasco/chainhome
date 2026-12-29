@@ -46,7 +46,7 @@ from .rivers import ArpaRivers, EmiliaRivers, LombardyRivers
 from .satellite import Clouds, Lightning
 from .seismograph import Seismograph
 from .sirens import Sirens
-from .situations import Situations
+from .situations import Forecasts, Situations
 from .telecom import Telecom
 from .tomtom import TomTom
 from .traffic import RoadFlow, Roads
@@ -66,5 +66,6 @@ ALL = [
     AirMeasured, WindMeasured, FloodZones, SlideZones, MeteoAlarm, Emergencies,
     Lightning, Clouds, Fires, Sirens, Easa,
     Infrastructure, OpenWaters, MeshMonitor,
+    Forecasts,
     Situations,  # last: it reads what the others wrote
 ]

@@ -36,6 +36,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `rail` | Railway lines stopped or slowed, with the cause, all of Italy | 10 min | Official RSS feed of RFI; a notice names stations or only the line, and is placed by name |
 | `trains` | Departures, delays and cancellations at eleven stations, and from these the estimated position of trains | 10 min | Boards of RFI, about 200 kB each, some 350 MB a day in all; choose the stations with `CHAINHOME_STATIONS` |
 | `strikes` | Strikes in transport: national ones and those of the regions around Tortona | 6 h | Calendar of the ministry (MIT) |
+| `forecasts` | Rain or a storm within the hour, rain in the day, a wave down the Scrivia: written before, judged after | 2.5 min | Worked out here; needs the radar of Arpa Piemonte |
 | `week` | The next 48 hours and seven days at home: temperature, rain, snow, fog, wind, sun | 60 min | One request an hour to Open-Meteo |
 | `thermometers` | Temperature, humidity, pressure and lying snow measured in Liguria and on the Apennines | 20 min | Arpa Piemonte does not publish today's temperatures to everybody |
 | `tomtom` | Queues with the minutes they cost, accidents and closed roads within 49 km, the speed of the roads, and how long the usual trips take now | While a page shows it, every 5 min | Off until you set a free key. The [terms](https://docs.tomtom.com/legal/terms-and-conditions) forbid storing the answers or sharing one copy between people: nothing is kept, and the engine does not use it |
@@ -108,6 +109,21 @@ Nothing is sent by Chainhome.
 
 Do not run two copies behind the same connection. When a source asks to wait, Chainhome waits,
 also across restarts, and a restart does not repeat a request that is not due yet.
+
+## Forecasts with a score
+
+"In arrivo", in the path "Adesso", tells what is on its way to the house, and how often it was right.
+
+- **Rain or a storm within the hour.** The last picture of the radar is laid over the one of twenty minutes before
+  to find how the rain moves; what stands upstream now is expected here. It cannot see storms born on the spot. On
+  14,500 cases of two winter days of the German radar, 73 warnings in 100 were right and 40 arrivals in 100 were
+  foreseen, half of them within five minutes of the time told.
+- **Rain in the day**, said at six in the morning by the model ICON-2I and judged by the nearest rain gauge.
+- **A wave down the Scrivia**: a rise of half a metre in two hours upstream is expected at the next gauge. The times
+  are a first guess from the length of the river, and are learnt from the waves that are seen.
+
+Each forecast is kept with its outcome: right, false alarm, or missed when something came without a word. Where
+pictures or gauges were lacking nobody is judged.
 
 ## The settings
 

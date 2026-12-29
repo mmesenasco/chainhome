@@ -79,6 +79,7 @@ NAMES: dict[str, tuple[str, str, str]] = {
     "noaa_scales": ("europe", "Tempeste solari", "Solar storms"),
     "my_webcams": ("home", "Le tue webcam", "Your webcams"),
     "meshmonitor": ("home", "Rete Meshtastic", "Meshtastic network"),
+    "forecasts": ("home", "Previsioni con pagella", "Forecasts with a score"),
     "situations": ("home", "Motore delle situazioni", "Engine of the situations"),
 }
 # What a free key opens, and where to ask for it.

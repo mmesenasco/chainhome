@@ -16,6 +16,7 @@ from aiohttp import web
 
 from . import (
     __version__,
+    forecasts,
     health,
     here,
     infrastructure,
@@ -363,6 +364,11 @@ async def api_situations(request: web.Request) -> web.Response:
     app, now = request.app, int(time.time())
     blind = situations.blind_sources(app[DB], app[COLLECTORS], now)
     return web.json_response(situations.report(app[DB], blind, now))
+
+
+async def api_forecasts(request: web.Request) -> web.Response:
+    """What is expected, and how often the forecasts were right."""
+    return web.json_response(forecasts.report(request.app[DB]))
 
 
 async def api_energy(request: web.Request) -> web.Response:
@@ -841,7 +847,7 @@ def build_app(
         web.get("/api/trains", api_trains),
         web.get("/api/place", api_place), web.get("/api/search", api_search),
         web.get("/api/normal", api_normal), web.get("/api/replay", api_replay),
-        web.get("/api/situations", api_situations),
+        web.get("/api/situations", api_situations), web.get("/api/forecasts", api_forecasts),
         web.get("/api/live/{what:traffic|trips}", api_live),
         web.get(r"/api/traffic/{z:\d+}/{x:\d+}/{y:\d+}.png", api_traffic),
         web.get(r"/api/history/{source:\w+}", api_history),
