@@ -48,6 +48,29 @@ def stops_of(train: dict[str, Any], name: str, place: Point, read: datetime,
     return stops
 
 
+FAST = ("ALTA", "FRECCIA", "AV", "EC", "IC", "INTERCITY", "ITALO", "TGV")  # long distance
+
+
+def believable(stops: list[list[Any]], kind: str) -> list[list[Any]]:
+    """The stops a train can really reach in time.
+
+    Boards shorten the names, and many towns share one: "VILLANOVA" near Asti once became the one
+    near Pavia, and the train crossed Piedmont in six minutes. The first stop is the station whose
+    board this is, so it is certain; of the others, the longest run without a leap is kept.
+    """
+    limit = (320 if str(kind).upper().startswith(FAST) else 190) / 3600  # km a second
+
+    def reachable(a: list[Any], b: list[Any]) -> bool:
+        # Times are in whole minutes, and a station is not a point.
+        return distance_km(a[1], a[2], b[1], b[2]) - 2 <= (b[3] - a[3] + 60) * limit
+
+    best: list[list[int]] = [[0]]
+    for i in range(1, len(stops)):
+        runs = [best[j] for j in range(i) if best[j] and reachable(stops[j], stops[i])]
+        best.append([*max(runs, key=len), i] if runs else [])
+    return [stops[i] for i in max(best, key=len)] if stops else []
+
+
 def merge(known: dict[str, Any], boards: dict[str, Any], stations: Any, zone: Any,
           now: int) -> dict[str, Any]:
     """Join what several boards say of the same train, and forget those that have arrived."""
@@ -58,7 +81,7 @@ def merge(known: dict[str, Any], boards: dict[str, Any], stations: Any, zone: An
             continue
         read = datetime.fromtimestamp(ts, zone)
         for t in trains:
-            stops = stops_of(t, place[0], tuple(place[1]), read, stations)
+            stops = believable(stops_of(t, place[0], tuple(place[1]), read, stations), t["kind"])
             if len(stops) < 2:
                 continue
             # The day tells apart today's train from tomorrow's with the same number.
@@ -101,7 +124,8 @@ def journeys(trains: dict[str, Any], tracks: Tracks, now: int) -> dict[str, Any]
                 or t["stops"][-1][3] + late < now - 120:
             continue
         hops = []
-        for a, b in zip(t["stops"], t["stops"][1:], strict=False):
+        stops = believable(t["stops"], t["kind"])  # joined from several boards, or by old versions
+        for a, b in zip(stops, stops[1:], strict=False):
             pair = ((a[1], a[2]), (b[1], b[2]))
             if pair[0] == pair[1]:
                 continue
@@ -111,7 +135,7 @@ def journeys(trains: dict[str, Any], tracks: Tracks, now: int) -> dict[str, Any]
             hops.append([number[pair], a[3] + late, b[3] + late])
         out.append({"n": t["n"], "kind": t["kind"], "to": t["to"], "late": t["late"],
                     "seen": t["seen"], "hops": hops,
-                    "stops": [[s[0], s[3] + late] for s in t["stops"]]})
+                    "stops": [[s[0], s[3] + late] for s in stops]})
     return {"ways": ways, "trains": out}
 
 
