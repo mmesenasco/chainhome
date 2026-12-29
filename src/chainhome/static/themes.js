@@ -260,8 +260,21 @@ const satnav = {
   },
 };
 
+const FLIGHT = { TS: [L("Temporali", "Thunderstorms"), "mid"], TURB: [L("Turbolenza forte", "Severe turbulence"), "mid"], ICE: [L("Ghiaccio in quota", "Severe icing"), "theme"], MTW: [L("Onde di montagna", "Mountain waves"), "theme"], VA: [L("Cenere vulcanica", "Volcanic ash"), "bad"], TC: [L("Ciclone", "Cyclone"), "bad"], SS: [L("Tempesta di sabbia", "Sandstorm"), "mid"], DS: [L("Tempesta di polvere", "Duststorm"), "mid"], RDOACT: [L("Nube radioattiva", "Radioactive cloud"), "bad"] };
+const polygon = (ring, tone) => ({ type: "Feature", properties: { tone }, geometry: { type: "Polygon", coordinates: [ring] } });
+const aloft = {
+  id: "aloft", name: L("Meteo in quota", "Weather aloft"), needs: ["sigmet"], sources: ["sigmet"], view: () => EUROPE,
+  build(d) {
+    const rank = ["bad", "mid", "theme"], all = list(d.sigmet).filter((f) => FLIGHT[f.properties.hazard] && f.properties.until > now()).map((f) => ({ p: f.properties, at: spot(f), what: FLIGHT[f.properties.hazard] })).sort((a, b) => rank.indexOf(a.what[1]) - rank.indexOf(b.what[1]));
+    const marks = all.map((x) => ({ id: `sig-${x.p.entity}`, at: x.at, shape: "dot", tone: x.what[1], size: 0.9, label: x.what[0], title: x.what[0], detail: L(`Regione di volo di ${x.p.region}, fino a ${when(x.p.until).replace(/^alle /, "")}`, `Flight region of ${x.p.region}, until ${when(x.p.until).replace(/^at /, "")}`), rows: [[L("Quota", "Height"), x.p.top ? L(`da ${number((x.p.base || 0) * 0.3048)} a ${number(x.p.top * 0.3048)} m`, `${number((x.p.base || 0) * 0.3048)} to ${number(x.p.top * 0.3048)} m`) : null]].filter((r) => r[1]) }));
+    const ash = all.find((x) => x.what[1] === "bad");
+    return { marks, shade: all.map((x) => polygon(x.p.ring, x.what[1])), items: marks.slice(0, 7), brief: all.length ? count(all.length, L("zona", "area"), L("zone", "areas")) : L("nessuna zona", "none"), empty: L("Nessun avviso per gli aerei in Europa.", "No warning for aircraft over Europe."), more: L("Avvisi per i piloti: gli aerei di linea di solito ci girano intorno.", "Warnings for pilots: airliners usually go around them."),
+      news: ash ? { rank: 3, tone: "bad", text: `${ash.what[0]}: ${ash.p.region}` } : null };
+  },
+};
+
 const quakes = {
-  id: "quakes", name: L("Terremoti", "Earthquakes"), replay: true, needs: ["events"], sources: ["ingv"], view: (d, home) => around(home, 190),
+  id: "quakes", name: L("Terremoti", "Earthquakes"), replay: true, needs: ["events"], sources: ["ingv", "emsc"], view: (d, home) => around(home, 190),
   build(d, home) {
     const all = near(events(d.events, "earthquake"), home, 3000).sort((a, b) => b.p.ts - a.p.ts), local = all.filter((x) => x.d < 300);
     const mark = (x) => ({ id: `quake-${x.p.uid}`, at: x.at, shape: "ring", tone: x.p.magnitude >= 4 ? "bad" : x.p.magnitude >= 3 ? "mid" : "theme", size: Math.min(2.6, 0.8 + x.p.magnitude * 0.3), label: number(x.p.magnitude, 1),
@@ -325,6 +338,14 @@ const cables = {
     const name = (f) => f.properties.name, net = [...new Set(all.filter((f) => f.properties.kind === "cable").map(name))], ends = near(list(d.infrastructure).filter((f) => f.properties.kind === "landing"), home, 700).filter((x) => inside(wide, x.at));
     return { lines: all.map((f) => ({ type: "Feature", geometry: f.geometry, properties: { tone: f.properties.kind === "pipeline" ? "quiet" : "theme" } })), marks: ends.map((x) => ({ id: `end-${x.p.id}`, at: x.at, shape: "dot", tone: "theme", size: 0.9, label: region(x.p.name.split(",")[0]), title: region(x.p.name.split(",")[0]), detail: L("Qui un cavo Internet arriva a terra", "An Internet cable comes ashore here") })),
       items: net.slice(0, 6).map((n) => ({ tone: "theme", title: n, detail: L("Cavo Internet, percorso indicativo", "Internet cable, rough route") })), brief: net.length ? count(net.length, L("cavo", "cable"), L("cavi", "cables")) : L("nessuno", "none"), more: net.length > 6 ? L(`E altri ${net.length - 6}.`, `And ${net.length - 6} more.`) : "", empty: L("Nessun cavo noto qui.", "No known cable here.") };
+  },
+};
+const SUBJECT = { firing: [L("Esercitazioni e tiri", "Firing and exercises"), "bad"], cable: [L("Lavori su cavi", "Work on cables"), "mid"], drilling: [L("Piattaforme e perforazioni", "Platforms and drilling"), "theme"], survey: [L("Rilievi e boe", "Surveys and buoys"), "theme"], danger: [L("Pericolo in mare", "Danger at sea"), "bad"], other: [L("Avviso", "Warning"), "mid"] };
+const notices = {
+  id: "notices", name: L("Avvisi ai naviganti", "Warnings to ships"), needs: ["navarea"], sources: ["navarea"], view: () => [[-6, 31], [40, 47]],
+  build(d, home) {
+    const all = near(list(d.navarea), home, 4000).map((x) => ({ ...x, what: SUBJECT[x.p.what] || SUBJECT.other })), marks = all.map((x) => ({ id: `nav-${x.p.entity}`, at: x.at, shape: "square", tone: x.what[1], size: 1, label: x.what[0], title: x.what[0], detail: `${x.p.sea}, ${away(x.d)}`, rows: [[L("Emesso", "Issued"), day(x.p.ts)]], note: x.p.text }));
+    return { marks, shade: all.filter((x) => x.p.ring).map((x) => polygon(x.p.ring, x.what[1])), items: marks.slice(0, 7), brief: all.length ? count(all.length, L("in vigore", "in force"), L("in vigore", "in force")) : L("nessuno", "none"), empty: L("Nessun avviso con una posizione.", "No warning with a position."), more: L("Bollettino del Mediterraneo e del Mar Nero. Non usarlo per navigare.", "Bulletin of the Mediterranean and Black Sea. Not for navigation.") };
   },
 };
 const harbour = {
@@ -451,6 +472,15 @@ const safety = {
       more: L("Avvisi dell’agenzia italiana per la cybersicurezza. Di solito basta aggiornare il programma o l’apparecchio.", "Warnings of the Italian cybersecurity agency. Usually an update of the program or device is enough.") };
   },
 };
+const ADVICE = [null, [L("Prudenza in alcune zone", "Care in some areas"), "theme"], [L("Alcune zone da evitare", "Some areas to avoid"), "mid"], [L("Solo viaggi indispensabili", "Essential travel only"), "bad"], [L("Viaggi sconsigliati ovunque", "Advised against all travel"), "bad"]];
+const travel = {
+  id: "advice", name: L("Viaggi sconsigliati", "Travel warnings"), needs: ["travel", "countries"], sources: ["travel_advice"], view: () => [[-12, 24], [58, 62]],
+  build(d) {
+    const all = list(d.travel).map((f) => ({ p: f.properties, at: spot(f), what: ADVICE[f.properties.level] })).filter((x) => x.what).sort((a, b) => b.p.level - a.p.level), tones = new Map(all.map((x) => [x.p.country, x.what[1]]));
+    const marks = all.map((x) => ({ id: `adv-${x.p.country}`, at: x.at, shape: "dot", tone: x.what[1], size: x.p.level > 2 ? 1.1 : 0.7, label: country(x.p.country), title: country(x.p.country), detail: x.what[0], rows: [[L("Aggiornato", "Updated"), day(x.p.ts)]], link: x.p.url }));
+    return { marks, shade: list(d.countries).filter((f) => tones.has(f.properties.code) && f.properties.name !== "Vatican").map((f) => ({ ...f, properties: { tone: tones.get(f.properties.code) } })), items: marks.slice(0, 8), brief: L(`${all.filter((x) => x.p.level > 2).length} Paesi`, `${all.filter((x) => x.p.level > 2).length} countries`), empty: L("Nessun Paese sconsigliato.", "No country with a warning."), more: L("È il parere del governo britannico, pensato per i suoi cittadini. Per gli italiani vale viaggiaresicuri.it.", "This is the view of the British government for its citizens.") };
+  },
+};
 const power = {
   id: "power", name: L("Rete elettrica", "Power grid"), needs: ["grid"], sources: ["grid"], view: () => EUROPE,
   build(d) {
@@ -495,9 +525,9 @@ export const THEMES = [
   { id: "news", name: L("Notizie", "News"), about: L("Che cosa scrivono i giornali della zona, paese per paese.", "What the local papers write, town by town."), color: "#EDE3CB", stages: [facts, services, town] },
   { id: "travel", name: L("Viaggiare", "Travel"), about: L("Strade e treni in zona, prima di partire.", "Roads and trains nearby, before you leave."), color: "#FFB84D", stages: [roads, trains, roadCameras, strikes] },
   { id: "water", name: L("Pioggia e fiumi", "Rain and rivers"), about: L("Dal cielo ai fiumi, seguendo l’acqua.", "From the sky to the rivers, following the water."), color: "#74C2F0", stages: [rivers, rain, warnings, waterCameras] },
-  { id: "sky", name: L("Sopra di noi", "Above us"), about: L("Chi vola adesso, da qui all’Europa.", "Who is flying now, from here to Europe."), color: "#B7ADFF", stages: [overhead, forces, satnav] },
+  { id: "sky", name: L("Sopra di noi", "Above us"), about: L("Chi vola adesso, da qui all’Europa.", "Who is flying now, from here to Europe."), color: "#B7ADFF", stages: [overhead, forces, satnav, aloft] },
   { id: "land", name: L("La terra", "The land"), about: L("Quello che si muove, che brucia e che respiriamo.", "What moves, what burns and what we breathe."), color: "#FFA184", stages: [quakes, fires, air] },
-  { id: "sea", name: L("Il mare", "The sea"), about: L("Il mare più vicino, sopra e sotto.", "The nearest sea, above and below."), color: "#66D6CD", stages: [traffic, watched, cables, harbour] },
+  { id: "sea", name: L("Il mare", "The sea"), about: L("Il mare più vicino, sopra e sotto.", "The nearest sea, above and below."), color: "#66D6CD", stages: [traffic, watched, cables, notices, harbour] },
   { id: "internet", name: "Internet", about: L("Se qualcosa non va: è casa, la zona, l’operatore o il servizio?", "If something fails: is it home, the area, the operator or the service?"), color: "#A8D86E", stages: [line, aroundUs, operators, services_, internet, safety] },
-  { id: "europe", name: L("Europa oggi", "Europe today"), about: L("I segnali che vengono da più lontano.", "The signals from further away."), color: "#F29CC4", stages: [sirens, airspace, power] },
+  { id: "europe", name: L("Europa oggi", "Europe today"), about: L("I segnali che vengono da più lontano.", "The signals from further away."), color: "#F29CC4", stages: [sirens, airspace, travel, power] },
 ].map((t) => ({ ...t, icon: ICONS[t.id] }));
