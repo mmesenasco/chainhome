@@ -297,7 +297,8 @@ NOW = ("fires", "sirens", "easa_airspace", "road_flow", "cameras", "webcams", "t
        "local_news", "home_line", "atlas", "networks", "exchanges", "services", "blocked",
        "cf_radar", "sigmet", "navarea", "travel_advice", "telecom",
        "overhead", "power_cuts", "rain_forecast", "meteoalarm", "emergencies",
-       "my_webcams", "wind", "entsoe", "fuel")
+       "my_webcams", "wind", "entsoe", "fuel", "air_measured",
+       "wind_measured")
 
 
 async def api_now(request: web.Request) -> web.Response:
@@ -475,16 +476,20 @@ async def api_wind_hour(request: web.Request) -> web.StreamResponse:
     return response
 
 
-async def api_flood(request: web.Request) -> web.Response:
-    """The zones that water can reach, and whether home is in one: 0 no, 1 rarely, 2, 3 often."""
-    state = json.loads(request.app[DB].get_state("flood") or "null")
-    if not state or not any(c.name == "flood_zones" for c in request.app[COLLECTORS]):
+ZONES = {"flood": "flood_zones", "slides": "slide_zones"}
+
+
+async def api_zones(request: web.Request) -> web.Response:
+    """The zones that water can reach, or where the ground can slide, and the level of home."""
+    key = request.match_info["key"]
+    state = json.loads(request.app[DB].get_state(key) or "null")
+    if not state or not any(c.name == ZONES[key] for c in request.app[COLLECTORS]):
         return web.json_response({"active": False})
-    return web.json_response({"active": True, **state, "url": f"/api/flood.png?{state['ts']}"})
+    return web.json_response({"active": True, **state, "url": f"/api/{key}.png?{state['ts']}"})
 
 
-async def api_flood_picture(request: web.Request) -> web.StreamResponse:
-    path = request.app[CONFIG].data_dir / "flood.png"
+async def api_zones_picture(request: web.Request) -> web.StreamResponse:
+    path = request.app[CONFIG].data_dir / f"{request.match_info['key']}.png"
     if not path.is_file():
         raise web.HTTPNotFound(text="no such picture")
     return web.FileResponse(path, headers={"Content-Type": "image/png"})
@@ -719,7 +724,8 @@ def build_app(
         web.get(r"/api/cables/{id:[a-z0-9-]+}", api_cable),
         web.get("/api/cities", api_cities), web.get("/api/air", api_air),
         web.get("/api/wind", api_wind), web.get(r"/api/wind/{ts:\d+}.bin", api_wind_hour),
-        web.get("/api/flood", api_flood), web.get("/api/flood.png", api_flood_picture),
+        web.get("/api/{key:flood|slides}", api_zones),
+        web.get("/api/{key:flood|slides}.png", api_zones_picture),
         web.get("/api/air/{key}.png", api_air_picture), web.get("/api/radar", api_radar),
         web.get("/api/ships", api_ships), web.get(r"/api/ships/{mmsi:\d{9}}", api_ship),
         web.get("/api/aircraft/{hex:[0-9a-fA-F]{6}}", api_aircraft),

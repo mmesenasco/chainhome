@@ -52,7 +52,10 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `arpa_rain` | Rain fallen in 24 hours at 300 gauges, against the official thresholds | 30 min | Arpa Piemonte, CC BY 4.0; about an hour and a half late |
 | `rain_forecast` | Rain and gusts of the next 24 hours at home, and rain over the valleys upstream of Tortona | every 3 h | ICON-2I RUC of ItaliaMeteo, CC BY 4.0; only the rows around home are downloaded |
 | `wind` | Wind at ten metres over the whole of Italy, every hour for the next twelve, for the animated map | every 3 h | ICON-2I RUC of ItaliaMeteo, CC BY 4.0; about 240 MB a day |
+| `air_measured` | Air as stations measure it: nitrogen dioxide, ozone, sulphur dioxide, benzene, ammonia, dust. With eight weeks of past values | 30 min | Arpa Lombardia, open data. Piedmont does not publish the values of the day |
+| `wind_measured` | Wind as stations measure it, within 80 km | 15 min | OMIRL (Liguria); Arpa Lombardia every 3 h, up to a day late, kept for the past only |
 | `flood_zones` | Zones that a flood can reach, within 50 km | 30 days | ISPRA IdroGEO, CC BY 4.0; whether home is in one is worked out here and sent to nobody |
+| `slide_zones` | Where the ground can slide, within 50 km | 30 days | ISPRA IdroGEO, CC BY 4.0 |
 | `meteoalarm` | Countries of Europe with an orange or red weather warning | 2 h | MeteoAlarm, CC BY 4.0 |
 | `emergencies` | Orange and red disasters of the world, and maps asked of Copernicus | 1 h | GDACS; Copernicus Emergency Management Service |
 | `local_news` | Headlines of seven local papers, placed on the town they are about | 30 min | Headline, link and time only, kept for three days; what a paper says, not a checked fact |
@@ -344,6 +347,7 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 | `/api/cities` | Weather now in the cities around home, GeoJSON |
 | `/api/energy` | The last day of electricity, the prices already set, and a year of fuel around home |
 | `/api/wind` | Hours of wind there are, and how to read their files |
+| `/api/slides` | The same for landslides |
 | `/api/flood` | Map of the zones that a flood can reach, where to lay it, and the level at home |
 | `/api/air` | Pictures of air pollution, where to lay them and the values at home |
 | `/api/tracks?source=&since=` | Last position of each aircraft or node, GeoJSON |
