@@ -160,6 +160,14 @@ async def trips(session: Any, db: Database, config: Config) -> dict[str, Any]:
     return {"ts": int(time.time()), "trips": out}
 
 
+def forget(db: Database) -> None:
+    """Version 0.43.0 kept the last reading and a few counts: they must go, key or no key."""
+    with db.conn as conn:
+        for table in ("snapshot", "samples"):
+            conn.execute(f"DELETE FROM {table} WHERE source='tomtom'")  # noqa: S608
+        conn.execute("DELETE FROM situations WHERE key LIKE 'tomtom-%' OR data LIKE '%\"tomtom\"%'")
+
+
 class TomTom(Collector):
     name = "tomtom"
     interval = 900
@@ -170,12 +178,7 @@ class TomTom(Collector):
         return super().enabled() and on(self.config)
 
     async def collect(self) -> Batch:
-        # Version 0.43.0 kept the last reading and a few counts: they must go.
-        with self.db.conn as conn:
-            for table in ("snapshot", "samples"):
-                conn.execute(f"DELETE FROM {table} WHERE source='tomtom'")  # noqa: S608
-            conn.execute("DELETE FROM situations WHERE key LIKE 'tomtom-%' "
-                         "OR data LIKE '%\"tomtom\"%'")
+        forget(self.db)
         ts, trouble = json.loads(self.db.get_state("tomtom.last") or '[null, ""]')
         if trouble and time.time() - ts < 86400:
             raise RuntimeError(trouble)
