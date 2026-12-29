@@ -90,10 +90,10 @@ const LAYERS = [
   { id: "power_cut", label: "Power cuts", about: "e-distribuzione, every half hour: faults and planned works, added up by town. Most of Italy, not all: some cities have another distributor.", icon: dot(EXTRA.power_cut), map: ["x-power_cut", "x-power_cut-dot"], kind: (k) => k === "power_cut" },
   { id: "meteoalarm", label: "Weather warnings of Europe", about: "MeteoAlarm: countries with an orange or red warning today.", icon: dot(EXTRA.meteoalarm), map: ["x-meteoalarm", "x-meteoalarm-dot"] },
   { id: "disaster", label: "Large emergencies", about: "Orange and red alerts of GDACS, and maps asked of Copernicus in the last two weeks.", icon: dot(EXTRA.disaster), map: ["x-disaster", "x-disaster-dot"], kind: (k) => k === "disaster" },
-  { id: "seveso", label: "Plants with dangerous substances", about: "Seveso directive, from the ISPRA inventory. Many are placed at the centre of their town, not at the gate.", icon: dot(EXTRA.seveso), map: ["x-seveso", "x-seveso-dot"] },
+  { id: "seveso", label: "Plants with dangerous substances", about: "Seveso directive, from the ISPRA inventory. A full dot is the plant itself. A ring is a town, or a part of it, with plants somewhere inside: their place is not known.", icon: dot(EXTRA.seveso), map: ["x-seveso", "x-seveso-dot"] },
   { id: "circling", label: "Circling or on duty", about: "Aircraft that stay over one area, and rescue or police flights within 50 km.", icon: ring(SEVERITY[1]), kind: (k) => k === "aircraft_circling" || k === "aircraft_nearby" },
   { id: "emergency", label: "Aircraft emergencies", about: "Aircraft that declare an emergency by radio code.", icon: ring(SEVERITY[2]), kind: (k) => k === "aircraft_emergency" },
-  { id: "grid", label: "European power grid", about: "Its frequency, the same in the whole of continental Europe, measured in Germany or, when that source is away, in Hungary. Normal is within 0.05 Hz of 50; a jump of 0.2 means that a large part of supply or demand has gone.", icon: ring("#ffd27a"), kind: (k) => k === "grid_frequency" },
+  { id: "grid", label: "European power grid", about: "Its frequency, the same in the whole of continental Europe, measured in Germany or, when that source is away, in Hungary. Normal is within 0.05 Hz of 50; a jump of 0.2 means that a large part of supply or demand has gone.", icon: ring("#ffd27a"), kind: (k) => k === "grid_frequency" || k === "power_missing" },
   { id: "space", label: "Space weather", about: "Solar and geomagnetic storms, from NOAA. They disturb radio and GNSS.", icon: ring(SEVERITY[1]), kind: (k) => k === "space_weather" },
   { id: "news", label: "Violence in the news", about: "Classified by a machine, not verified and often misplaced.", icon: dot("#7c6a6a", 3), kind: (k) => k === "news_violence" },
   { id: "rivers", label: "River levels", about: "Each gauge against its own alert thresholds.", icon: drawing("drop", RIVER[0]), map: ["rivers", "river-labels"],
@@ -178,10 +178,20 @@ const unusual = (f) => (ODD_EVENTS[f.properties.kind] || (() => f.properties.sev
 const tagged = (id, features) => (ODD[id] ? features.map((f) => ({ ...f, properties: { ...f.properties, odd: Boolean(ODD[id](f)) } })) : features);
 // No past is kept for these: while the clock is moved back they are hidden rather than wrong.
 const LIVE_ONLY = new Set(["flow", "running", "trains", "cameras", "webcams", "traffic", "weather", "air", "mesh", "probes", "sigmet", "navarea", "travel", "telecom", "overhead", "power_cut", "meteoalarm", "disaster", "seveso", "gauges"]);
-const OTHER_KINDS = new Set(["weather_alert", "internet_outage", "aircraft_emergency", "aircraft_circling", "aircraft_nearby", "space_weather", "grid_frequency", "news_violence",
+const OTHER_KINDS = new Set(["weather_alert", "internet_outage", "aircraft_emergency", "aircraft_circling", "aircraft_nearby", "space_weather", "grid_frequency", "power_missing", "news_violence",
   "heat", "air_alert", "airspace_warning", "lightning", "road", "rail", "strike", "train_delays", "line_down", "network_drop", "service_down", "cyber_alert", "route_anomaly", "power_cut", "heavy_rain", "disaster"]);
 // These have a layer of their own: no second mark on the map.
 const DRAWN_ELSEWHERE = new Set(["internet_outage", "aircraft_nearby", "heat", "air_alert", "airspace_warning", "lightning", "road", "rail", "strike", "train_delays", "power_cut", "disaster"]);
+// Plants of which only the town is known: one ring for each town, never a dot in its square.
+function plants(doc) {
+  const exact = doc.features.filter((f) => f.properties.exact), towns = new Map();
+  for (const f of doc.features) if (!f.properties.exact) towns.set(String(f.geometry.coordinates), [...(towns.get(String(f.geometry.coordinates)) || []), f]);
+  return { features: [...exact, ...[...towns.values()].map((all) => {
+    const p = all[0].properties;
+    return { ...all[0], properties: { layer: "seveso", id: p.id, ring: true, many: all.length, town: p.town, name: p.place ? `${p.place}, ${p.town}` : p.town,
+      list: all.map((f) => f.properties).map((q) => `${q.name}: ${q.what.toLowerCase()}, ${q.upper ? "upper" : "lower"} tier${q.address ? `, ${q.address}` : ""}`) } };
+  })] };
+}
 const layerOf = (kind) => LAYERS.find((l) => l.kind?.(kind)).id;
 
 // ---- remembered choices ----
@@ -403,7 +413,7 @@ const marineCard = (p, more) => ({ title: p.name, tag: [MARINE[p.kind], thing(p)
 // ---- what happened around one point ----
 const RADII = [10, 25, 50, 100, 200];
 const KIND_NAMES = { aircraft: "aircraft", ship: "ship", gnss: "satellite navigation", weather_alert: "weather alert", internet_outage: "internet",
-  space_weather: "space weather", grid_frequency: "power grid", power_cut: "power cut", heavy_rain: "heavy rain", ground_shake: "seismograph", disaster: "large emergency", line_down: "our line", network_drop: "internet", route_anomaly: "Internet routes", service_down: "online service", cyber_alert: "security", news_violence: "news, unverified", aircraft_emergency: "aircraft emergency", aircraft_circling: "circling", heat: "seen by satellite", air_alert: "air alert", airspace_warning: "airspace", lightning: "lightning", road: "road", rail: "railway", train_delays: "trains", river: "river" };
+  space_weather: "space weather", grid_frequency: "power grid", power_missing: "electricity in Italy", power_cut: "power cut", heavy_rain: "heavy rain", ground_shake: "seismograph", disaster: "large emergency", line_down: "our line", network_drop: "internet", route_anomaly: "Internet routes", service_down: "online service", cyber_alert: "security", news_violence: "news, unverified", aircraft_emergency: "aircraft emergency", aircraft_circling: "circling", heat: "seen by satellite", air_alert: "air alert", airspace_warning: "airspace", lightning: "lightning", road: "road", rail: "railway", train_delays: "trains", river: "river" };
 function openHere(at, keep) {
   const point = Array.isArray(at) ? at : [at.lng, at.lat], radius = state.here;
   const list = el("div", { className: "here" }, el("p", { textContent: "Looking…" }));
@@ -666,7 +676,8 @@ function extraCard(p) {
   if (p.layer === "power_cut") return { title: p.name, tag: [EXTRA.power_cut, p.fault ? "Power cut, fault" : "Planned works"], rows: [["Without power", `${p.customers} customers`], ["Since", time(p.since)], ["Expected back", p.until ? time(p.until) : "not given"]], notes: ["The mark is the town, not the place of the fault."] };
   if (p.layer === "meteoalarm") return { title: p.country, tag: [EXTRA.meteoalarm, p.level >= 4 ? "Red warning" : "Orange warning"], rows: [["For", nested(p.kinds).join(", ")], ["Areas", p.many], ["Until", time(p.until)]], notes: [nested(p.areas).join(", ")], links: [["MeteoAlarm", "https://meteoalarm.org"]] };
   if (p.layer === "disaster") return { title: p.name, tag: [EXTRA.disaster, p.from], rows: [["Where", p.where], ["Since", ago(p.ts)]], links: p.url ? [["Report", p.url]] : [] };
-  if (p.layer === "seveso") return { title: p.name, tag: [EXTRA.seveso, p.upper ? "Seveso plant, upper tier" : "Seveso plant, lower tier"], rows: [["Town", p.town], ["Activity", p.what]], notes: [p.exact ? "" : "Placed at the centre of the town."] };
+  if (p.layer === "seveso" && p.ring) return { title: p.name, tag: [EXTRA.seveso, p.many === 1 ? "One Seveso plant" : `${p.many} Seveso plants`], rows: [], notes: [...nested(p.list), "Somewhere in this area: the ring is not the place of the plant."] };
+  if (p.layer === "seveso") return { title: p.name, tag: [EXTRA.seveso, p.upper ? "Seveso plant, upper tier" : "Seveso plant, lower tier"], rows: [["Town", p.town], ["Address", p.address], ["Activity", p.what]] };
   return { title: p.country, tag: [EXTRA.travel, ADVICE[p.level]], rows: [["Page changed", ago(p.ts)], ["Last change", p.note]], links: [["Read the advice", p.url]] };
 }
 function openFeature(layer, p, at) {
@@ -791,7 +802,7 @@ function addLayers() {
     const mine = (shape) => ["all", ["==", ["get", "layer"], id], ["==", ["geometry-type"], shape]];
     add({ id: `x-${id}`, type: "fill", source: "extra", filter: mine("Polygon"), paint: { "fill-color": colour, "fill-opacity": 0.14, "fill-outline-color": colour } });
     if (id === "overhead") { add({ id: "x-overhead-dot", type: "symbol", source: "extra", filter: mine("Point"), layout: { "icon-image": "plane-other", "icon-rotate": ["coalesce", ["get", "track"], 0], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-size": 0.8 } }); continue; }
-    add({ id: `x-${id}-dot`, type: "circle", source: "extra", minzoom: id === "seveso" ? 7 : 0, filter: mine("Point"), paint: { "circle-radius": ["match", ["coalesce", ["get", "what"], ""], ["mast", "exchange"], 3, 5], "circle-color": colour, "circle-stroke-color": NIGHT, "circle-stroke-width": ["match", ["coalesce", ["get", "what"], ""], ["mast", "exchange"], 0.5, 1.5] } });
+    add({ id: `x-${id}-dot`, type: "circle", source: "extra", minzoom: id === "seveso" ? 7 : 0, filter: mine("Point"), paint: { "circle-radius": ["case", ["has", "ring"], 9, ["match", ["coalesce", ["get", "what"], ""], ["mast", "exchange"], 3, 5]], "circle-color": ["case", ["has", "ring"], "rgba(0,0,0,0)", colour], "circle-stroke-color": ["case", ["has", "ring"], colour, NIGHT], "circle-stroke-width": ["match", ["coalesce", ["get", "what"], ""], ["mast", "exchange"], 0.5, 1.5] } });
   }
   add({ id: "probes", type: "circle", source: "probes", filter: ["!=", ["get", "state"], 3], paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 2, 10, 5.5], "circle-color": ["match", ["get", "state"], 0, "#6FDCA4", 2, SEVERITY[3], "#77828d"], "circle-stroke-color": NIGHT, "circle-stroke-width": 1 } });
   add({ id: "hubs", type: "circle", source: "probes", filter: ["==", ["get", "state"], 3], paint: { "circle-radius": 9, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": ["match", ["get", "level"], 0, "#e8edf2", 1, SEVERITY[1], SEVERITY[3]], "circle-stroke-width": 2 } });
@@ -1064,7 +1075,7 @@ async function refresh() {
       get("/api/status"), get(`/api/events?since=${since}&limit=5000`), get(`/api/tracks?since=${t - LIVE}&source=adsb_military`),
       get(`/api/trails?since=${since}&source=adsb_military`), get(`/api/cells?since=${since}`), get("/api/stations"), get("/api/ships"), get(`/api/tracks?since=${t - 6 * 3600}&source=meshmonitor`), get("/api/cities"),
       get(`/api/tracks?since=${t - LIVE}&source=adsb_area`), get(`/api/trails?since=${since}&source=adsb_area`),
-      get("/api/now/fires"), get("/api/now/sirens"), get("/api/now/easa_airspace"), get("/api/lightning"), get("/api/now/road_flow"), get("/api/now/cameras"), get("/api/now/webcams"), get("/api/now/my_webcams"), get("/api/now/trains"), get("/api/trains"), get("/api/now/atlas"), get("/api/now/networks"), get("/api/now/exchanges"), get("/api/now/home_line"), get("/api/now/sigmet"), get("/api/now/navarea"), get("/api/now/travel_advice"), get("/api/now/telecom"), get("/api/now/overhead"), get("/api/now/power_cuts"), get("/api/now/meteoalarm"), get("/api/now/emergencies"), get("/static/seveso.json")]);
+      get("/api/now/fires"), get("/api/now/sirens"), get("/api/now/easa_airspace"), get("/api/lightning"), get("/api/now/road_flow"), get("/api/now/cameras"), get("/api/now/webcams"), get("/api/now/my_webcams"), get("/api/now/trains"), get("/api/trains"), get("/api/now/atlas"), get("/api/now/networks"), get("/api/now/exchanges"), get("/api/now/home_line"), get("/api/now/sigmet"), get("/api/now/navarea"), get("/api/now/travel_advice"), get("/api/now/telecom"), get("/api/now/overhead"), get("/api/now/power_cuts"), get("/api/now/meteoalarm"), get("/api/now/emergencies"), get("/static/seveso.json").then(plants)]);
     const cameras = { features: [...roadCameras.features, ...ownWebcams.features] };
     cities.features.forEach((f, i) => { f.properties.order = km(home, f.geometry.coordinates); });
     if (run !== loading || state.at) return; // a newer request has started, or the clock was moved back
@@ -1098,7 +1109,7 @@ async function refresh() {
     state.fires = fires.features;
     Object.assign(counts, { aircraft: aircraft.length, ships: ships.length, traffic: traffic.length, mesh: mesh.length, rivers: over ? `${over} high of ${rivers.length}` : rivers.length, weather: cities.features.length, gnss: gnss.length, gauges: wettest ? `up to ${wettest} mm` : gauges.length ? "dry" : 0 });
     for (const layer of LAYERS) if (layer.kind && layer.id !== "grid") counts[layer.id] = 0;
-    for (const f of state.events) if (f.properties.kind !== "grid_frequency") counts[layerOf(f.properties.kind)]++;
+    for (const f of state.events) if (f.properties.kind !== "grid_frequency" && f.properties.kind !== "power_missing") counts[layerOf(f.properties.kind)]++;
     const own = line.features[0]?.properties, low = networks.features.filter((f) => f.properties.level).length;
     if (own) counts.line = `${own.up ? `${Math.round(own.ms)} ms` : "line down"}${low ? `, ${low} low` : ""}`;
     for (const id of Object.keys(EXTRA)) counts[id] = extra.flatMap((d) => d.features).filter((f) => f.properties.layer === id).length;
@@ -1176,7 +1187,9 @@ async function refreshGrid(sources) {
   for (const v of [49.95, 50.05]) line(`M0 ${y(v)}H${W}`, SEVERITY[1], "4 3");
   line(values.map(([t, v], i) => `${i && t - values[i - 1][0] < 600 ? "L" : "M"}${x(t).toFixed(1)} ${y(v).toFixed(1)}`).join(""), "#ffd27a");
   const hours = Math.round((last[0] - t0) / 360) / 10;
-  $("grid-box").replaceChildren(svg, el("p", { textContent: `Last ${hours} hours. Dashed: the normal band, 49.95 to 50.05 Hz.` }));
+  const italy = sources.some((s) => s.source === "entsoe" && s.last_ok) ? (await get("/api/now/entsoe")).features[0]?.properties : null;
+  $("grid-box").replaceChildren(svg, el("p", { textContent: `Last ${hours} hours. Dashed: the normal band, 49.95 to 50.05 Hz.` }),
+    ...(italy && now() - italy.ts < 6 * 3600 ? [el("p", { textContent: `Italy at ${time(italy.ts)}: ${(italy.load / 1000).toFixed(1)} GW used${italy.clean == null ? "" : `, ${italy.clean}% of what it makes from renewables`}${italy.price == null ? "" : `, ${italy.price} €/MWh in the north`}. ENTSO-E.` })] : []));
 }
 
 // ---- alerts in Ukraine: which regions, and how much of each ----

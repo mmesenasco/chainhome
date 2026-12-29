@@ -7,6 +7,7 @@ from .cameras import Cameras, MyWebcams, Webcams
 from .cloudflare import CloudflareRadar
 from .dpc import DpcBulletin
 from .easa import Easa
+from .entsoe import Entsoe
 from .europe import Emsc, Navarea, Sigmet, TravelAdvice
 from .exposed import FloodZones
 from .fires import Fires
@@ -51,7 +52,8 @@ ALL = [
     HomeLine, Atlas, Networks, Exchanges, Services, Blocked, Cyber,
     CloudflareRadar, Telecom,
     Emsc, Sigmet, Navarea, TravelAdvice,
-    PowerCuts, Seismograph, ArpaRain, RainForecast, Wind, FloodZones, MeteoAlarm, Emergencies,
+    PowerCuts, Entsoe, Seismograph, ArpaRain, RainForecast, Wind,
+    FloodZones, MeteoAlarm, Emergencies,
     Lightning, Clouds, Fires, Sirens, Easa,
     Infrastructure, OpenWaters, MeshMonitor,
 ]
