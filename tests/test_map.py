@@ -33,7 +33,7 @@ def ask(config, db, *paths, collectors=()):
 
 def test_page_loads_only_its_own_files(config, db):
     [(response, page), *_] = ask(
-        config, db, "/", "/status", "/static/app.js", "/static/app.css", "/static/basemap.js",
+        config, db, "/expert", "/status", "/static/app.js", "/static/app.css", "/static/basemap.js",
         "/static/countries.json", "/static/vendor/maplibre-gl.mjs",
         "/static/vendor/maplibre-gl-worker.mjs",
     )
@@ -41,7 +41,7 @@ def test_page_loads_only_its_own_files(config, db):
     assert "script-src 'self';" in policy and "unsafe-inline" not in policy
     assert response.headers["Cache-Control"] == "no-cache"
     for link in re.findall(r'(?:src|href)="([^"]+)"', page):
-        page_of_its_own = link in ("/status", "/explore")
+        page_of_its_own = link in ("/status", "/")
         assert page_of_its_own or (STATIC / link.removeprefix("/static/")).is_file(), link
 
 

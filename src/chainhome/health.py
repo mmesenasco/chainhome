@@ -136,8 +136,8 @@ def redact(text: str, config: Config) -> str:
 WORDS = {
     "en": {
         "title": "Sources",
-        "map": "Map",
-        "guided": "Guided view",
+        "map": "Expert view",
+        "guided": "Home page",
         "about": "“Blind” means that the source does not answer: no news from it is not good news.",
         "head": ("Source", "State", "Last answer", "Newest data", "Last run"),
         "ok": "ok",
@@ -175,8 +175,8 @@ WORDS = {
     },
     "it": {
         "title": "Fonti dei dati",
-        "map": "Mappa",
-        "guided": "Vista guidata",
+        "map": "Modalità esperto",
+        "guided": "Pagina principale",
         "about": "“Cieca” vuol dire che la fonte non risponde: se tace, non è una buona notizia.",
         "head": ("Fonte", "Stato", "Ultima risposta", "Dati più recenti", "Ultima lettura"),
         "ok": "ok",
@@ -377,29 +377,47 @@ def request(
 
 # ---- the page ----
 STYLE = """
-body{font:15px/1.5 system-ui,sans-serif;margin:2rem auto;max-width:74rem;padding:0 1rem;
-background:#0d1626;color:#e6edf7}h1{font-size:1.4rem}h2{font-size:1.1rem;margin-top:2rem}a{color:#8cc8ff}
-nav a{margin-right:1.2rem}.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%}
-th,td{text-align:left;padding:.45rem .7rem;border-bottom:1px solid #2a3a55;vertical-align:top}
-th,small,dt{color:#a9b9d0}th{font-weight:600}.ok{color:#6fdca4}.stale{color:#ffc55c}
-.blind{color:#ff8a78;font-weight:600}.ok,.stale,.blind,.starting{white-space:nowrap}
-.starting{color:#a9b9d0}td.t{white-space:nowrap}
-td{overflow-wrap:anywhere}summary{cursor:pointer;min-height:32px;padding:.25rem 0;color:#8cc8ff}
-.more{padding:.4rem 0 .8rem}dl{display:grid;grid-template-columns:max-content 1fr;gap:.2rem 1.2rem;
-margin:.4rem 0}dd{margin:0}pre{margin:.4rem 0;padding:.8rem;border-radius:8px;background:#17243a;
-overflow:auto;max-height:22rem;font-size:13px;white-space:pre-wrap}
-button{font:inherit;font-weight:600;min-height:44px;padding:0 1rem;border:0;border-radius:9px;
-background:#8cc8ff;color:#0d1626;cursor:pointer}.ask{display:flex;flex-wrap:wrap;gap:.6rem 1.2rem;
-align-items:center;margin:.7rem 0 .3rem}.ask label{min-height:32px;
-display:flex;align-items:center;gap:.5rem}
-textarea{width:100%;height:14rem;margin-top:.4rem;padding:.8rem;box-sizing:border-box;border:0;
-border-radius:8px;background:#17243a;color:inherit;font:13px/1.45 ui-monospace,monospace}
-@media(max-width:700px){.src tr:first-child,.src td:nth-child(3),.src td:nth-child(4){display:none}
-.src tr{display:block;padding:.5rem 0;border-bottom:1px solid #2a3a55}
-.src td{border:0;padding:.1rem 0}
-.src td:nth-child(1),.src td:nth-child(2){display:inline-block;margin-right:.8rem;font-weight:600}
-.src td:nth-child(5){display:block}dl{grid-template-columns:1fr}dt{margin-top:.4rem}}
+@font-face{font-family:Archivo;src:url("/static/vendor/archivo.woff2") format("woff2");
+font-weight:100 900;font-stretch:62% 125%;font-display:swap}
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0 auto;max-width:78rem;padding:26px 28px 60px;background:#131e30;color:#eef4fc;
+font:400 16px/1.42 Archivo,system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:34px}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto;color:inherit;font-weight:700;
+font-size:19px;font-stretch:112%;text-decoration:none}
+.brand svg{fill:none;stroke:currentcolor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.plain{min-height:46px;padding:0 18px;display:flex;align-items:center;border-radius:12px;
+background:#0d1626;color:inherit;font-weight:600;text-decoration:none}.plain:hover{background:#1f3049}
+h1{margin:0;font-size:clamp(32px,4vw,48px);line-height:1.05;font-stretch:112%;letter-spacing:-.02em}
+h2{margin:44px 0 12px;font-size:23px;font-stretch:112%}.lead{margin:10px 0 24px;font-size:19px}
+.lead small{display:block;margin-top:4px;font-size:15px}a{color:#8cc8ff}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.wrap{overflow-x:auto;border-radius:18px;background:#0d1626;padding:4px 20px}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:11px 14px 11px 0;
+border-top:1px solid #2f415f;vertical-align:top}tr:first-child>*{border-top:0}
+th,small,dt{color:#b4c4da}th{font-weight:600;font-size:14.5px}td.t{white-space:nowrap;color:#b4c4da}
+.src td:first-child{font-weight:600}.ok,.stale,.blind,.starting{white-space:nowrap;font-weight:600}
+.ok{color:#6fdca4}.stale{color:#ffc55c}.blind{color:#ff7a66}.starting{color:#b4c4da}
+td{overflow-wrap:anywhere}summary{cursor:pointer;min-height:32px;padding:4px 0;color:#8cc8ff}
+.more{padding:6px 0 10px}dl{display:grid;grid-template-columns:max-content 1fr;
+gap:4px 20px;margin:6px 0}
+dd{margin:0}pre{margin:6px 0;padding:13px;border-radius:12px;background:#17243a;overflow:auto;
+max-height:22rem;font-size:13px;white-space:pre-wrap}
+button{font:inherit;font-weight:700;min-height:46px;padding:0 18px;border:0;border-radius:12px;
+background:#fff;color:#0e1726;cursor:pointer}.ask{display:flex;flex-wrap:wrap;gap:10px 20px;
+align-items:center;margin:12px 0 5px}.ask label{min-height:32px;display:flex;align-items:center;
+gap:8px}textarea{width:100%;height:14rem;margin-top:7px;padding:13px;border:0;border-radius:12px;
+background:#17243a;color:inherit;font:13px/1.45 ui-monospace,monospace}
+@media(max-width:700px){body{padding:16px 14px 40px}header{margin-bottom:22px}
+.wrap{padding:4px 14px}
+.src tr:first-child,.src td:nth-child(3),.src td:nth-child(4){display:none}
+.src tr{display:block;padding:10px 0;border-top:1px solid #2f415f}
+.src td{border:0;padding:2px 0}
+.src td:nth-child(1),.src td:nth-child(2){display:inline-block;margin-right:12px}
+.src td:nth-child(5){display:block}dl{grid-template-columns:1fr}dt{margin-top:6px}}
 """
+LOGO = ("<svg viewBox='0 0 24 24' width='28' height='28' aria-hidden='true'><path "
+        "d='M2 12h20M4 12L7 3l3 9-3 9zM13.500 12l3-9 3 9-3 9z'/></svg>")
 
 
 def _time(ts: int | None, w: dict[str, Any]) -> str:
@@ -520,11 +538,14 @@ def page(
 
     return (
         f"<!doctype html><html lang='{lang}'><head><meta charset='utf-8'>"
-        "<meta name='viewport' content='width=device-width'>"
+        "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+        "<link rel='icon' href='/static/favicon.svg'>"
         f"<title>Chainhome - {w['title']}</title><style>{STYLE}</style></head>"
-        f"<body data-copied='{w['copied']}'><h1>{w['title']}, Chainhome {__version__}</h1>"
-        f"<nav><a href='/explore'>{w['guided']}</a><a href='/'>{w['map']}</a></nav>"
-        f"<p>{said} <small>{w['about']}</small></p>"
+        f"<body data-copied='{w['copied']}'><header><a class='brand' href='/'>{LOGO}"
+        f"<span>Chainhome</span></a><a class='plain' href='/'>{w['guided']}</a>"
+        f"<a class='plain' href='/#/radar'>Radar</a>"
+        f"<a class='plain' href='/expert'>{w['map']}</a></header><h1>{w['title']}</h1>"
+        f"<p class='lead'>{said}<small>{w['about']} Chainhome {__version__}.</small></p>"
         f"<div class='wrap'><table class='src'>{head(w['head'])}{''.join(rows)}</table></div>"
         f"<h2>{w['events']}</h2><div class='wrap'><table>{head(w['event_head'])}{told}</table>"
         "</div>"

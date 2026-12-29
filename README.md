@@ -107,10 +107,12 @@ also across restarts, and a restart does not repeat a request that is not due ye
 
 ## The guided view
 
-`/explore` shows the same data to people who do not want to choose layers. Nine paths (local news, energy, the Internet, travel, rain and
+The home page, at `/`, shows the same data to people who do not want to choose layers; the map with every layer is
+at `/expert`, the sources at `/status`. Nine paths (local news, energy, the Internet, travel, rain and
 rivers, above us, the land, the sea, Europe today) have a few steps each. A step shows one thing
 on a dark relief map, with the few events that matter and one button to go on. The page is in Italian or
-English, after the language of the browser, and gets lighter by day and darker by night.
+English, after the language of the browser, and gets lighter by day and darker by night. The home page loads no live map: its background is drawn once and kept
+in the browser, and its headlines are read again every five minutes.
 
 ![The guided view](docs/assets/explore.jpg)
 
@@ -137,7 +139,7 @@ control: from far it shows what crosses Europe (military flights, jamming, air a
 the region (rain, rivers, fires, earthquakes), close by trains, roads, cameras and pumps. The list beside it counts
 what lies within the distance you see. With "Find a place" the centre is that place.
 
-On a phone, open `/explore` and choose "Add to Home Screen" from the browser menu. On an iPhone it then opens
+On a phone, open the home page and choose "Add to Home Screen" from the browser menu. On an iPhone it then opens
 like an app; Android does the same only over HTTPS, and over plain HTTP keeps a simple shortcut.
 
 "Is it normal?" compares what is measured now with the same hour of the days before, up to eight weeks

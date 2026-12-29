@@ -30,6 +30,7 @@ from .collector import Collector, source_state
 from .collectors import arpa_radar, cameras, forecast, satellite, weather
 from .config import Config
 from .db import Database
+from .geo import distance_km
 from .running import journeys
 from .situations import exceeded
 from .tracks import Tracks
@@ -48,7 +49,7 @@ VESSELS = "https://ais.openwaters.io/v1/vessels/"
 CABLE = "https://www.submarinecablemap.com/api/v3/cable/"
 STATIC = Path(__file__).parent / "static"
 CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'"
-STATUS_CSP = CSP + "; script-src 'self'; connect-src 'self'"
+STATUS_CSP = CSP + "; script-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self'"
 TILES = "https://tiles.openfreemap.org"
 MAP_CSP = (
     f"default-src 'none'; script-src 'self'; worker-src 'self' blob:; style-src 'self'; "
@@ -563,16 +564,17 @@ async def ask(app: web.Application, url: str, keep: int) -> dict | None:
 
 async def api_ships(request: web.Request) -> web.Response:
     """Last position of every ship, with just enough to draw it."""
-    features = []
+    features, c = [], request.app[CONFIG]
+    near = _int(request, "near", 0, 0, 20000)  # km from home; 0 is everywhere
     for r in request.app[DB].rows("SELECT * FROM snapshot WHERE source='openwaters_ais'"):
+        if near and distance_km(c.lat, c.lon, r["lat"], r["lon"]) > near:
+            continue
         d = json.loads(r["data"])
         features.append(_feature(r, {
             "entity": r["entity"], "ts": r["ts"], "why": d["why"], "name": d.get("name", ""),
             "cog": d.get("cog", d.get("heading", 0)), "still": d.get("nav_status") in (1, 5),
         }))
-    response = web.json_response({"type": "FeatureCollection", "features": features})
-    response.enable_compression()
-    return response
+    return web.json_response({"type": "FeatureCollection", "features": features})
 
 
 async def api_ship(request: web.Request) -> web.Response:
@@ -718,6 +720,10 @@ async def api_help(request: web.Request) -> web.Response:
 async def _revalidate(request: web.Request, response: web.StreamResponse) -> None:
     # Browsers must ask again after an update, or an old script would meet a new API.
     response.headers.setdefault("Cache-Control", "no-cache")
+    # The larger answers travel packed: ten times less from a phone, or from outside home.
+    if isinstance(response, web.Response) and response.content_type == "application/json" \
+            and len(response.body or b"") > 4000:
+        response.enable_compression()
 
 
 def build_app(
@@ -731,7 +737,7 @@ def build_app(
     app[RECORDS] = []
     app.on_response_prepare.append(_revalidate)
     app.add_routes([
-        web.get("/", index), web.get("/explore", explore),
+        web.get("/", explore), web.get("/explore", explore), web.get("/expert", index),
         web.get("/status", status_page), web.get("/api/config", api_config),
         web.get("/api/trails", api_trails), web.get("/api/cells", api_cells),
         web.get("/api/stations", api_stations),
