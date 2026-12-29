@@ -50,6 +50,7 @@ export const around = ([lon, lat], radius) => {
   return [[lon - dx, lat - dy], [lon + dx, lat + dy]];
 };
 const EUROPE = [[-9, 36], [38, 60]];
+const frameOf = (points) => [0, 1].map((side) => [0, 1].map((k) => (side ? Math.max : Math.min)(...points.map((p) => p[k])) + (side ? 0.08 : -0.08)));
 // The nearest sea is where the nearest ships are.
 export function sea(d, home) {
   if (d.box) return d.box; // in the past only a few ships are known
@@ -73,6 +74,18 @@ const about = (x, ...words) => words.some((w) => (x.p.about || []).includes(w));
 // ---- stages ----
 const WHAT = { accident: [L("Incidente", "Accident"), "bad", 4], closed: [L("Strada chiusa", "Road closed"), "bad", 3], hazard: [L("Pericolo", "Hazard"), "bad", 4],
   queue: [L("Coda", "Queue"), "mid", 2], other: [L("Avviso", "Notice"), "mid", 1], works: [L("Lavori", "Works"), "quiet", 0] };
+// Only while this step is open: TomTom's answers are never kept.
+const trips = {
+  id: "trips", name: L("Tempi di viaggio", "Travel times"), needs: ["trips"], sources: ["tomtom"], reach: 5, view: (d, home) => frameOf([home, ...(d.trips?.trips || []).map((x) => [x.lon, x.lat])]),
+  build(d, home) {
+    const all = (d.trips?.trips || []).map((x) => ({ ...x, late: x.usual ? x.minutes - x.usual : 0 })), worst = all.reduce((w, x) => (x.late > (w?.late ?? 0) ? x : w), null);
+    const tone = (x) => (x.late >= 20 || x.late >= x.usual * 0.5 ? "bad" : x.late >= 8 || x.late >= x.usual * 0.2 ? "mid" : "ok"), long = (m) => (m < 60 ? L(`${m} minuti`, `${m} minutes`) : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`);
+    const marks = all.map((x) => ({ id: `trip-${x.name}`, at: [x.lon, x.lat], shape: "dot", tone: tone(x), size: 1.2, label: `${x.name}: ${long(x.minutes)}`, title: `${x.name}: ${long(x.minutes)}`,
+      detail: `${Math.abs(x.late) < 3 ? L("Come al solito a quest’ora", "As usual at this time") : x.late > 0 ? L(`${x.late} minuti più del solito`, `${x.late} minutes more than usual`) : L(`${-x.late} minuti meno del solito`, `${-x.late} minutes less than usual`)}, ${number(x.km)} km`, note: L("In auto, partendo adesso. © TomTom", "By car, leaving now. © TomTom") }));
+    return { marks, items: marks, flow: true, brief: !all.length ? "" : worst && tone(worst) !== "ok" ? `${worst.name} +${worst.late}′` : L("regolari", "as usual"),
+      more: L("In auto, partendo adesso da casa. Il confronto è con la stessa ora degli altri giorni.", "By car, leaving home now. Compared with the same hour of other days."), empty: L("TomTom non risponde, oppure le letture gratuite di oggi sono finite.", "TomTom does not answer, or today’s free readings are over.") };
+  },
+};
 const roads = {
   id: "roads", name: L("Strade", "Roads"), replay: true, italian: true, reach: 190, needs: ["events", "jams"], sources: ["roads", "tomtom"], view: (d, home) => around(home, 48),
   build(d, home) {
@@ -84,7 +97,7 @@ const roads = {
       label: i < 4 && x.what[2] ? x.what[0] : "", title: `${x.what[0]}, ${x.p.road}`, detail: upper(ITALIAN ? plainRoad(x.p.text) : x.p.text), note: L(`Avviso originale: ${x.p.text}`, ""), rows: [[L("Distanza", "Distance"), away(x.d)], [L("Segnalato", "Reported"), when(x.p.ts)], ...(x.p.end ? [[L("Fino a", "Until"), when(x.p.end)]] : [])], path: x.p.path }));
     // What TomTom measures: how much time a queue costs. In the past only the bulletins are known.
     const JAM = { jam: L("Coda", "Queue"), accident: L("Incidente", "Accident"), closed: L("Strada chiusa", "Road closed"), lane: L("Corsia chiusa", "Lane closed"), works: L("Lavori", "Works"), hazard: L("Pericolo", "Hazard"), flood: L("Allagamento", "Flood"), breakdown: L("Veicolo in avaria", "Broken down vehicle"), ice: L("Ghiaccio", "Ice"), weather: L("Maltempo", "Bad weather"), other: L("Avviso", "Notice") };
-    const queues = moment != null ? [] : list(d.jams).filter((f) => t - f.properties.ts < 3000).map((f) => ({ p: f.properties, at: spot(f) })).sort((a, b) => b.p.minutes - a.p.minutes), slow = queues.filter((x) => x.p.what === "jam"), lost = (m) => L(`${count(m, "minuto perso", "minuti persi")}`, `${count(m, "minute lost", "minutes lost")}`);
+    const queues = moment != null ? [] : list(d.jams).map((f) => ({ p: f.properties, at: spot(f) })).sort((a, b) => b.p.minutes - a.p.minutes), slow = queues.filter((x) => x.p.what === "jam"), lost = (m) => L(`${count(m, "minuto perso", "minuti persi")}`, `${count(m, "minute lost", "minutes lost")}`);
     const jams = queues.map((x) => { const p = x.p, road = p.roads[0] || p.from, tone = p.what === "works" || p.what === "lane" ? "quiet" : p.what === "jam" ? (p.minutes >= 10 ? "bad" : p.minutes >= 3 ? "mid" : "quiet") : "bad", where = [p.from, p.to].filter(Boolean).join(" → ");
       return { id: `jam-${p.entity}`, at: x.at, path: p.path, shape: p.what === "jam" ? "dot" : "sign", tone, size: tone === "quiet" ? 0.5 : p.what === "jam" ? 0.7 : 1, label: p.what === "jam" && p.minutes >= 3 ? `+${p.minutes}′` : "", title: `${JAM[p.what]}${road ? `, ${road}` : ""}`, detail: [where, p.minutes ? lost(p.minutes) : "", p.length >= 0.5 ? `${number(p.length, 1)} km` : ""].filter(Boolean).join(", "), rows: [[L("Dice", "It says"), p.text], [L("Distanza", "Distance"), away(p.closest)], [L("Fino a", "Until"), p.until ? when(p.until) : null]].filter((r) => r[1]), note: "© TomTom" }; });
     const told = jams.filter((m, i) => m.tone !== "quiet" && queues[i].p.closest <= 40).slice(0, 5), total = slow.filter((x) => x.p.closest <= 40).reduce((s, x) => s + x.p.minutes, 0);
@@ -804,7 +817,7 @@ const ICONS = {
 export const THEMES = [
   { id: "now", name: L("Adesso", "Now"), about: L("Che cosa sta succedendo, unendo tutte le fonti.", "What is going on, from all the sources together."), color: "#F4F7FB", stages: [ours, beyond, ended] },
   { id: "news", name: L("Notizie", "News"), about: L("Che cosa scrivono i giornali della zona, paese per paese.", "What the local papers write, town by town."), color: "#EDE3CB", stages: [facts, services, town] },
-  { id: "travel", name: L("Viaggiare", "Travel"), about: L("Strade e treni in zona, prima di partire.", "Roads and trains nearby, before you leave."), color: "#FFB84D", stages: [roads, trains, roadCameras, strikes] },
+  { id: "travel", name: L("Viaggiare", "Travel"), about: L("Strade e treni in zona, prima di partire.", "Roads and trains nearby, before you leave."), color: "#FFB84D", stages: [roads, trips, trains, roadCameras, strikes] },
   { id: "water", name: L("Pioggia e fiumi", "Rain and rivers"), about: L("Meteo, fiumi e allerte, qui intorno.", "From the sky to the rivers, following the water."), color: "#74C2F0", stages: [rain, coming, breeze, rivers, warnings, waterCameras] },
   { id: "sky", name: L("Sopra di noi", "Above us"), about: L("Chi vola adesso, da qui all’Europa.", "Who is flying now, from here to Europe."), color: "#B7ADFF", stages: [overhead, forces, satnav, aloft] },
   { id: "land", name: L("Terra e aria", "Land and air"), about: L("Terremoti, frane, incendi e qualità dell’aria.", "What moves, what burns and what we breathe."), color: "#FFA184", stages: [quakes, slides, fires, air] },

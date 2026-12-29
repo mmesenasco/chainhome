@@ -27,7 +27,7 @@ from . import (
     situations,
 )
 from .collector import Collector, source_state
-from .collectors import arpa_radar, cameras, forecast, satellite, weather
+from .collectors import arpa_radar, cameras, forecast, satellite, tomtom, weather
 from .config import Config
 from .db import Database
 from .geo import distance_km
@@ -38,7 +38,6 @@ from .tracks import Tracks
 DB = web.AppKey("db", Database)
 CONFIG = web.AppKey("config", Config)
 COLLECTORS = web.AppKey("collectors", list)
-FLOWS = web.AppKey("flows", dict)  # pictures of the traffic, for five minutes
 SESSION = web.AppKey("session", object)  # an aiohttp session, or None in tests
 ASKED = web.AppKey("asked", dict)
 TRACKS = web.AppKey("tracks", list)  # read when somebody first looks at the trains
@@ -304,7 +303,7 @@ NOW = ("fires", "sirens", "easa_airspace", "road_flow", "cameras", "webcams", "t
        "local_news", "home_line", "atlas", "networks", "exchanges", "services", "blocked",
        "cf_radar", "sigmet", "navarea", "travel_advice", "telecom",
        "overhead", "power_cuts", "rain_forecast", "meteoalarm", "emergencies",
-       "my_webcams", "wind", "entsoe", "power_prices", "tomtom", "fuel", "air_measured",
+       "my_webcams", "wind", "entsoe", "power_prices", "fuel", "air_measured",
        "wind_measured", "air_piedmont", "pollen", "charging")
 
 
@@ -563,44 +562,39 @@ async def ask(app: web.Application, url: str, keep: int) -> dict | None:
     return doc
 
 
-TILES_A_DAY = 5000  # the free plan has 200,000 a month
+def _tomtom(request: web.Request) -> tuple[Any, Database, Config]:
+    app = request.app
+    if not tomtom.on(app[CONFIG]) or app[SESSION] is None:
+        raise web.HTTPNotFound(text="no key for TomTom")
+    return app[SESSION], app[DB], app[CONFIG]
 
 
 async def api_traffic(request: web.Request) -> web.Response:
-    """The speed of the roads as a picture, by TomTom. The key stays here, the picture 5 minutes."""
-    app, c = request.app, request.app[CONFIG]
+    """The speed of the roads as a picture. It passes through, so that the key stays here."""
+    session, db, config = _tomtom(request)
     z, x, y = (int(request.match_info[k]) for k in "zxy")
-    if not c.tomtom_key or "tomtom" in c.disabled or app[SESSION] is None \
-            or not 5 <= z <= 16 or max(x, y) >= 1 << z:
+    if not 5 <= z <= 16 or max(x, y) >= 1 << z:
         raise web.HTTPNotFound(text="no such picture")
-    memory, now, key = app[FLOWS], time.time(), (z, x, y)
-    day = f"day {int(now // 86400)}"
-    if key not in memory or memory[key][0] < now:
-        if memory.get(day, 0) >= TILES_A_DAY:
-            raise web.HTTPTooManyRequests(text="enough for today")
-        if len(memory) > 1500:
-            count = memory.get(day, 0)
-            memory.clear()
-            memory[day] = count
-        memory[day] = memory.get(day, 0) + 1
-        picture = None
-        try:
-            async with app[SESSION].get(
-                    f"https://api.tomtom.com/traffic/map/4/tile/flow/relative0-dark/{z}/{x}/{y}.png",
-                    params={"key": c.tomtom_key, "tileSize": "512"},
-                    timeout=aiohttp.ClientTimeout(total=12)) as resp:
-                body = await resp.read()
-                if resp.status == 200 and body.startswith(b"\x89PNG"):
-                    picture = body
-                else:
-                    log.info("traffic picture: TomTom answers %d", resp.status)
-        except (aiohttp.ClientError, TimeoutError) as exc:
-            log.info("traffic picture: %s", type(exc).__name__)
-        memory[key] = (now + (300 if picture else 60), picture)
-    if memory[key][1] is None:
-        raise web.HTTPBadGateway(text="TomTom has no picture now")
-    return web.Response(body=memory[key][1], content_type="image/png",
-                        headers={"Cache-Control": "max-age=240"})
+    try:
+        body, keep = await tomtom.ask(session, db, "tiles", f"{tomtom.FLOW}/{z}/{x}/{y}.png",
+                                      {"key": config.tomtom_key, "tileSize": "512"})
+    except tomtom.Refused as exc:
+        return web.Response(status=exc.status, text=str(exc))
+    if not body.startswith(b"\x89PNG"):
+        raise web.HTTPBadGateway(text="this is not a picture")
+    return web.Response(body=body, content_type="image/png", headers={"Cache-Control": keep})
+
+
+async def api_live(request: web.Request) -> web.Response:
+    """Queues, or times of the usual trips: asked now, for this page only."""
+    try:
+        if request.match_info["what"] == "trips":
+            doc, keep = await tomtom.trips(*_tomtom(request)), "no-store"
+        else:
+            doc, keep = await tomtom.incidents(*_tomtom(request))
+    except tomtom.Refused as exc:
+        return web.json_response({"error": str(exc)}, status=exc.status)
+    return web.json_response(doc, headers={"Cache-Control": keep})
 
 
 async def api_ships(request: web.Request) -> web.Response:
@@ -681,7 +675,7 @@ async def api_config(request: web.Request) -> web.Response:
     c = request.app[CONFIG]
     return web.json_response({
         "version": __version__, "home": [c.lon, c.lat], "theatre": c.theatre, "tiles": TILES,
-        "geocoder": c.geocoder, "traffic": bool(c.tomtom_key) and "tomtom" not in c.disabled,
+        "geocoder": c.geocoder, "traffic": tomtom.on(c),
     })
 
 
@@ -772,7 +766,7 @@ def build_app(
 ) -> web.Application:
     app = web.Application()
     app[CONFIG], app[DB], app[COLLECTORS] = config, db, collectors
-    app[SESSION], app[ASKED], app[TRACKS], app[FLOWS] = session, {}, [None], {}
+    app[SESSION], app[ASKED], app[TRACKS] = session, {}, [None]
     app[TURN] = asyncio.Lock()
     app[USUAL] = []
     app[RECORDS] = []
@@ -788,6 +782,7 @@ def build_app(
         web.get("/api/place", api_place), web.get("/api/search", api_search),
         web.get("/api/normal", api_normal), web.get("/api/replay", api_replay),
         web.get("/api/situations", api_situations),
+        web.get("/api/live/{what:traffic|trips}", api_live),
         web.get(r"/api/traffic/{z:\d+}/{x:\d+}/{y:\d+}.png", api_traffic),
         web.get(r"/api/history/{source:\w+}", api_history),
         web.get("/api/energy", api_energy), web.get("/api/records", api_records),

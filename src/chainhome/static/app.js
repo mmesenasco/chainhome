@@ -97,7 +97,7 @@ const LAYERS = [
   { id: "emergency", label: "Aircraft emergencies", about: "Aircraft that declare an emergency by radio code.", icon: ring(SEVERITY[2]), kind: (k) => k === "aircraft_emergency" },
   { id: "grid", label: "European power grid", about: "Its frequency, the same in the whole of continental Europe, measured in Germany or, when that source is away, in Hungary. Normal is within 0.05 Hz of 50; a jump of 0.2 means that a large part of supply or demand has gone.", icon: ring("#ffd27a"), kind: (k) => k === "grid_frequency" },
   { id: "electricity", label: "Electricity in Italy", about: "ENTSO-E, with your own free token, one or two hours late: use, sources, price and exchanges with the neighbours. An arrow tells the country, not the path of the cables.", icon: ring(EXTRA.electricity), map: ["x-electricity", "x-electricity-dot"], kind: (k) => k === "power_missing" || k === "power_odd" },
-  { id: "jam", label: "Queues and incidents, TomTom", about: "With your own free key, every twenty minutes: queues with the minutes they cost, accidents, closed roads. © TomTom.", icon: dot(EXTRA.jam), map: ["x-jam", "x-jam-dot"] },
+  { id: "jam", label: "Queues and incidents, TomTom", about: "With your own free key, while this layer is on: queues with the minutes they cost, accidents, closed roads. © TomTom.", icon: dot(EXTRA.jam), map: ["x-jam", "x-jam-dot"] },
   { id: "charging", label: "Charging points", about: "Open Charge Map, an open list written by volunteers, within 40 km. Large: 50 kW or more. Prices are often missing or old, and it does not tell which are free.", icon: dot(EXTRA.charging), map: ["x-charging", "x-charging-dot"] },
   { id: "fuel", label: "Fuel prices", about: "From far, the middle price of petrol in each province, blue where it is lower than in Italy and orange where it is higher. From near, every pump within 25 km. As reported to the Ministry, renewed each morning.", icon: dot(EXTRA.fuel), map: ["x-fuel", "x-fuel-dot", "fuel-price", "fuel-area", "fuel-area-price"], kind: (k) => k === "fuel_jump" },
   { id: "space", label: "Space weather", about: "Solar and geomagnetic storms, from NOAA. They disturb radio and GNSS.", icon: ring(SEVERITY[1]), kind: (k) => k === "space_weather" },
@@ -1102,6 +1102,14 @@ function drawHealth(sources) {
   link.title = sources.filter((s) => s.state !== "ok").map((s) => `${s.source}: ${s.state}`).join("\n") || "All sources answer";
 }
 
+// TomTom counts every request and lets nobody keep the answers: asked only while the layer is on.
+const NONE = fc([]);
+let queued = { at: 0, doc: NONE };
+async function queues() {
+  if (!config.traffic || document.hidden || !shown("jam")) return NONE;
+  if (Date.now() - queued.at > 295_000) queued = { at: Date.now(), doc: await get("/api/live/traffic").catch(() => NONE) };
+  return queued.doc;
+}
 let lastGood = null, loading = 0;
 async function refresh() {
   if (state.at) return; // the past does not change
@@ -1111,7 +1119,7 @@ async function refresh() {
       get("/api/status"), get(`/api/events?since=${since}&limit=5000`), get(`/api/tracks?since=${t - LIVE}&source=adsb_military`),
       get(`/api/trails?since=${since}&source=adsb_military`), get(`/api/cells?since=${since}`), get("/api/stations"), get("/api/ships"), get(`/api/tracks?since=${t - 6 * 3600}&source=meshmonitor`), get("/api/cities"),
       get(`/api/tracks?since=${t - LIVE}&source=adsb_area`), get(`/api/trails?since=${since}&source=adsb_area`),
-      get("/api/now/fires"), get("/api/now/sirens"), get("/api/now/easa_airspace"), get("/api/lightning"), get("/api/now/road_flow"), get("/api/now/cameras"), get("/api/now/webcams"), get("/api/now/my_webcams"), get("/api/now/trains"), get("/api/trains"), get("/api/now/atlas"), get("/api/now/networks"), get("/api/now/exchanges"), get("/api/now/home_line"), get("/api/now/sigmet"), get("/api/now/navarea"), get("/api/now/travel_advice"), get("/api/now/telecom"), get("/api/now/overhead"), get("/api/now/power_cuts"), get("/api/now/meteoalarm"), get("/api/now/emergencies"), get("/static/seveso.json").then(plants), get("/api/now/entsoe").then(flows), get("/api/now/fuel"), get("/api/now/air_measured"), get("/api/now/wind_measured"), get("/api/now/air_piedmont"), get("/api/now/charging"), get("/api/now/tomtom")]);
+      get("/api/now/fires"), get("/api/now/sirens"), get("/api/now/easa_airspace"), get("/api/lightning"), get("/api/now/road_flow"), get("/api/now/cameras"), get("/api/now/webcams"), get("/api/now/my_webcams"), get("/api/now/trains"), get("/api/trains"), get("/api/now/atlas"), get("/api/now/networks"), get("/api/now/exchanges"), get("/api/now/home_line"), get("/api/now/sigmet"), get("/api/now/navarea"), get("/api/now/travel_advice"), get("/api/now/telecom"), get("/api/now/overhead"), get("/api/now/power_cuts"), get("/api/now/meteoalarm"), get("/api/now/emergencies"), get("/static/seveso.json").then(plants), get("/api/now/entsoe").then(flows), get("/api/now/fuel"), get("/api/now/air_measured"), get("/api/now/wind_measured"), get("/api/now/air_piedmont"), get("/api/now/charging"), queues()]);
     const cameras = { features: [...roadCameras.features, ...ownWebcams.features] };
     cities.features.forEach((f, i) => { f.properties.order = km(home, f.geometry.coordinates); });
     if (run !== loading || state.at) return; // a newer request has started, or the clock was moved back
