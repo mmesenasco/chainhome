@@ -151,28 +151,7 @@ const VIEWS = {
     on: ["line", "probes", "online", "outage", "cyber", "cables", "grid", "electricity", "power_cut", "nuclear", "mesh"] },
   military: { label: "Military", title: "Aircraft, ships, jamming and alerts over Europe", place: "europe",
     on: ["aircraft", "circling", "emergency", "gnss", "airspace", "ships", "navarea", "ranges", "sirens"] },
-  radar: { label: "Radar", title: "Centred on home: the layers follow the zoom", on: [] },
 };
-// The "Radar" view: what is worth seeing depends on how close one looks. From far, what crosses countries; at the
-// scale of a region, what threatens it; close by, what moves in the streets and on the rails.
-const BANDS = [ // "reach" is how far the list of events goes, in km; 0 is everywhere
-  { id: "wide", label: "Europe", below: 6.2, reach: 0,
-    on: ["clouds", "lightning", "aircraft", "emergency", "gnss", "airspace", "sirens", "outage", "ships", "grid", "line", "online", "space", "strikes", "meteoalarm", "disaster"] },
-  { id: "medium", label: "Region", below: 8.8, reach: 300,
-    on: ["radar", "lightning", "weather", "aircraft", "emergency", "circling", "ships", "rivers", "alert", "fires", "quake", "rail", "outage", "grid", "power_cut", "line", "online", "strikes"] },
-  { id: "close", label: "Local", below: 99, reach: 50,
-    on: ["radar", "lightning", "weather", "aircraft", "emergency", "circling", "ships", "rivers", "alert", "fires", "quake", "rail", "running", "trains", "roads", "flow", "cameras", "webcams", "mesh", "strikes", "grid", "power_cut", "line", "online"] },
-];
-VIEWS.radar.on = [...new Set(BANDS.flatMap((b) => b.on))];
-// Outside its own scale a layer still shows what is serious. For events the test is in "matters".
-const SERIOUS = {
-  rivers: [">=", ["coalesce", ["get", "over"], -1], 2],
-  fires: [">=", ["get", "mw"], 300],
-  trains: has("state", 2), ships: has("why", "listed", "military"),
-};
-const SERIOUS_EVENTS = new Set(["quake", "alert", "emergency", "circling", "rail", "roads"]);
-const matters = ({ geometry, properties: p }) => p.severity >= (p.kind === "road" ? 9 : 2)
-  || (p.severity >= 1 && Boolean(geometry) && km(home, geometry.coordinates) <= 50);
 // What is out of the ordinary, for the marks of each layer and for the events. The "Alert" view draws nothing else.
 const near = (f, reach) => Boolean(f.geometry) && km(home, f.geometry.coordinates) <= reach;
 const ODD = {
@@ -219,7 +198,6 @@ const state = {
   near: { alert: 150, ...(typeof saved.near === "object" ? saved.near : {}) }, // how far the list of events reaches in each preset, km; 0 is everywhere
   open: new Set(), // layers whose details are unfolded
   off: new Set(),
-  band: BANDS[1],
   folded: new Set(saved.edits && Array.isArray(saved.folded) ? saved.folded : GROUPS.map((g) => g.id)),
   ground: ["satellite", "recent"].includes(saved.ground) ? saved.ground : "map", // what lies under the layers
   at: null, // the moment on the map; null is the present
@@ -237,12 +215,11 @@ const state = {
 const preset = (id) => VIEWS[state.view].on.includes(id);
 const settle = () => { state.off = new Set(LAYERS.map((l) => l.id).filter((id) => preset(id) === state.edits[state.view].has(id))); };
 settle();
-// How much of a layer is drawn now: "all", only what is "serious" or out of the ordinary ("odd"), or nothing.
+// How much of a layer is drawn now: "all", only what is out of the ordinary ("odd"), or nothing.
 function shown(id) {
   if (state.off.has(id)) return "";
   if (VIEWS[state.view].odd && !state.edits[state.view].has(id)) return "odd";
-  if (state.view !== "radar" || state.edits.radar.has(id) || state.band.on.includes(id)) return "all";
-  return id in SERIOUS || SERIOUS_EVENTS.has(id) ? "serious" : "";
+  return "all";
 }
 const save = () => {
   try {
@@ -969,13 +946,12 @@ function filterMarks() {
   for (const layer of LAYERS) {
     if (!layer.map || (!layer.legend && !ODD[layer.id])) continue;
     const tests = muted(layer).map((line) => line[2]), level = shown(layer.id);
-    if (level === "serious" && SERIOUS[layer.id]) tests.push(["!", SERIOUS[layer.id]]);
     if (level === "odd" && ODD[layer.id]) tests.push(["!=", ["get", "odd"], true]);
     if (level === "odd" && layer.id === "running") tests.push(["!", has("state", 2)]);
     for (const id of [...layer.map, ...(layer.id === "aircraft" ? ["aircraft-labels"] : [])]) {
       if (id === "trails") {
         // A trail knows only whose it is.
-        const roles = new Set(tests.flatMap((t) => t[2][1])); // aircraft have no "serious" test
+        const roles = new Set(tests.flatMap((t) => t[2][1]));
         const gone = state.planes.filter((f) => roles.has(f.properties.role)).map((f) => f.properties.entity);
         map.setFilter(id, gone.length ? ["!", has("entity", ...gone)] : null);
         continue;
@@ -997,7 +973,7 @@ function applyLayers() {
   }
   const wanted = (f) => { const layer = layerOf(f.properties.kind); return !state.off.has(layer) && (shown(layer) !== "odd" || unusual(f)); };
   const visible = state.events.filter((f) => wanted(f) && (!state.at || f.properties.ts <= state.at));
-  const drawn = (f, layer) => shown(layer) === "all" || (shown(layer) === "serious" && matters(f)) || (shown(layer) === "odd" && unusual(f));
+  const drawn = (f, layer) => shown(layer) === "all" || (shown(layer) === "odd" && unusual(f));
   map.getSource("events").setData(fc(visible.filter((f) => f.geometry && !DRAWN_ELSEWHERE.has(f.properties.kind) && drawn(f, layerOf(f.properties.kind)))));
   const ongoing = new Set(), past = new Set(); // countries with an outage: strong while it lasts, faint afterwards
   for (const { properties: p } of visible) if (p.kind === "internet_outage" && p.severity) (p.ongoing && !state.at ? ongoing : past).add(p.country);
@@ -1033,7 +1009,7 @@ function isAway({ geometry, properties: p }, reach) {
 }
 function drawFeed(events) {
   // The same outage comes back many times a day: one row, with how often.
-  const groups = new Map(), away = new Set(), reach = state.near[state.view] ?? (state.view === "radar" ? state.band.reach : 0);
+  const groups = new Map(), away = new Set(), reach = state.near[state.view] ?? 0;
   const strikes = events.filter((f) => f.properties.kind === "strike" && f.properties.end > (state.at || now())).map((f) => f.properties).sort((a, b) => a.start - b.start);
   drawStrikes(strikes);
   for (const f of events) {
@@ -1663,9 +1639,8 @@ function drawPanel() {
     const off = state.off.has(layer.id), open = state.open.has(layer.id);
     $(`box-${layer.id}`).checked = !off;
     $(`layer-${layer.id}`).classList.toggle("off", off);
-    const level = shown(layer.id), later = !off && level !== "all", own = BANDS.findIndex((b) => b.on.includes(layer.id));
-    $(`layer-${layer.id}`).classList.toggle("later", later && !level);
-    $(`scale-${layer.id}`).textContent = !later ? "" : level === "odd" ? "unusual only" : level ? "serious only" : own > BANDS.indexOf(state.band) ? "zoom in" : "zoom out";
+    const level = shown(layer.id);
+    $(`scale-${layer.id}`).textContent = level === "odd" ? "unusual only" : "";
     $(`layer-${layer.id}`).classList.toggle("filtered", !off && muted(layer).length > 0);
     $(`about-${layer.id}`).hidden = !open;
     $(`more-${layer.id}`).setAttribute("aria-expanded", String(open));
@@ -1682,7 +1657,7 @@ function drawPanel() {
     // Folded, a group still says what it shows and what is wrong.
     const silent = on.filter((id) => $(`count-${id}`).classList.contains("silent"));
     const names = (ids) => ids.map((id) => SHORT[id]).join(", "), fine = on.filter((id) => !silent.includes(id));
-    short.replaceChildren(on.length ? names(fine) : ticked ? "at another zoom" : "nothing shown",
+    short.replaceChildren(on.length ? names(fine) : "nothing shown",
       ...(silent.length ? [el("em", { textContent: `${fine.length ? " · " : ""}no answer: ${names(silent)}` })] : []));
     short.hidden = !folded;
     $(`group-${group.id}`).hidden = folded;
@@ -1691,8 +1666,7 @@ function drawPanel() {
   }
   for (const button of $("views").children) button.setAttribute("aria-pressed", String(button.value === state.view));
   const changes = [...state.edits[state.view]].filter(present).length + LAYERS.filter((l) => present(l.id) && !state.off.has(l.id) && muted(l).length).length;
-  const scale = BANDS.indexOf(state.band), hint = ["Zoom in for rivers, fires and earthquakes.", "Zoom in for trains, roads and cameras; out for clouds and conflicts.", "Zoom out for the region."][scale];
-  $("view-about").textContent = `${state.view === "radar" ? `${state.band.label} scale. ${hint} ` : `${VIEWS[state.view].title}. `}${total} ${total === 1 ? "layer" : "layers"}${changes ? `, ${changes} ${changes === 1 ? "change" : "changes"} by you.` : "."}`;
+  $("view-about").textContent = `${VIEWS[state.view].title}. ${total} ${total === 1 ? "layer" : "layers"}${changes ? `, ${changes} ${changes === 1 ? "change" : "changes"} by you.` : "."}`;
   $("view-reset").hidden = !changes;
 }
 $("view-reset").onclick = () => {
@@ -1701,8 +1675,8 @@ $("view-reset").onclick = () => {
 };
 const goPlace = { italy: () => map.fitBounds([[5.2, 42.6], [15.4, 47.6]], { padding: 10 }), home: () => goHome(), europe: () => goEurope(), region: () => map.fitBounds([[home[0] - 4.2, home[1] - 2.6], [home[0] + 4.2, home[1] + 2.4]], { padding: 10 }) };
 for (const [id, view] of Object.entries(VIEWS)) {
-  const button = el("button", { value: id, id: `view-${id}`, textContent: view.label, title: view.place ? `${view.title}. Moves the map there.` : `${view.title}.` });
-  button.onclick = () => { state.view = id; settle(); save(); applyLayers(); goPlace[view.place]?.(); };
+  const button = el("button", { value: id, id: `view-${id}`, textContent: view.label, title: `${view.title}. Moves the map there.` });
+  button.onclick = () => { state.view = id; settle(); save(); applyLayers(); goPlace[view.place](); };
   $("views").append(button);
 }
 for (const [label, hours] of Object.entries(WINDOWS)) $("window").append(el("option", { value: hours, textContent: `Last ${label}`, selected: hours === state.hours }));
@@ -1710,14 +1684,6 @@ $("window").onchange = (e) => {
   state.hours = Number(e.target.value); save();
   if (state.at) backToNow(); else { drawBar(); refresh(); }
 };
-// A little slack, so that a zoom near the edge does not flicker between two scales.
-function setBand() {
-  const zoom = map.getZoom(), at = BANDS.indexOf(state.band), slack = 0.15;
-  if (zoom < state.band.below + slack && (!at || zoom > BANDS[at - 1].below - slack)) return;
-  state.band = BANDS.find((b) => zoom < b.below);
-  if (state.view === "radar" && map.getSource("events")) applyLayers();
-}
-map.on("zoom", setBand);
 const [south, west, north, east] = config.theatre;
 const goHome = (options) => { const c = circle(home, 160); map.fitBounds([[c[72][0], c[48][1]], [c[24][0], c[0][1]]], { padding: 20, ...options }); };
 control_home.onclick = () => goHome();
@@ -1741,7 +1707,7 @@ let trainsWait = 0;
 map.on("zoom", () => { trainsWait ||= requestAnimationFrame(() => { trainsWait = 0; moveTrains(); }); });
 
 const begin = async () => {
-  setBand(); addLayers(); setGround(state.ground); setPanel(state.closed); drawBar();
+  addLayers(); setGround(state.ground); setPanel(state.closed); drawBar();
   regionNames = new Map((await get("/static/ukraine.json")).features.map((f) => [f.properties.code, f.properties.name]));
   if (!sharedView) goHome({ duration: 0 });
   await refresh();

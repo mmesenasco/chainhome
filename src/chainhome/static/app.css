@@ -82,10 +82,9 @@ button[aria-pressed="true"] { background: var(--text); color: var(--bg); border-
 .chip[aria-pressed="false"] i { opacity: .3; }
 #layers .age { display: block; font-size: 12px; line-height: 1.25; color: var(--muted); }
 #layers .age.old { color: var(--s1); }
-#layers .off .age, #layers .later .age, body.past #layers .age { display: none; }
+#layers .off .age, body.past #layers .age { display: none; }
 #layers .scale-note { display: block; font-size: 12px; line-height: 1.25; color: var(--link); }
 #layers .scale-note:empty { display: none; }
-#layers .later .name, #layers .later .count { color: var(--muted); }
 #layers .sources { padding: 0; margin: 0 0 8px; font-size: 12px; color: var(--muted); }
 #layers .sources li { margin-bottom: 3px; }
 #layers .sources b { display: block; font-weight: 500; color: var(--text-2); }

@@ -91,6 +91,14 @@ button.item:hover { background: var(--chip); }
 .tabs [aria-current] svg { color: var(--on); }
 .credit { position: absolute; right: 24px; bottom: 6px; font-size: 12px; text-shadow: 0 0 4px #000, 0 0 4px #000; }
 
+.scope { gap: 9px; color: #7fe0b0; }
+.radar aside { position: absolute; left: 24px; top: 24px; width: 330px; max-height: calc(100% - 48px); overflow-y: auto; scrollbar-width: thin; padding: 14px 22px 18px; border-radius: 22px; background: var(--panel); box-shadow: var(--shadow); }
+.radar h1 { font-size: 28px; line-height: 1.1; } #reach { margin-top: 4px; color: var(--tint); font-weight: 600; font-variant-numeric: tabular-nums; }
+#readout { margin: 12px 0; padding: 0; list-style: none; font-size: 16px; } #readout li { min-height: 40px; padding: 6px 0; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 11px; }
+#readout i { flex: none; width: 10px; height: 10px; border-radius: 99px; } #readout a { flex: 1; font-weight: 600; text-decoration: none; } #readout a:hover { text-decoration: underline; } #readout span { color: var(--dim); font-size: 15px; text-align: right; }
+.hint { color: var(--dim); font-size: 15px; }
+.sweep { position: absolute; left: 50%; top: 50%; width: 100vmin; height: 100vmin; margin: -50vmin 0 0 -50vmin; border-radius: 50%; pointer-events: none !important; background: conic-gradient(from 0deg, transparent 0 300deg, rgb(127 224 176 / .16) 358deg, rgb(127 224 176 / .5) 360deg); animation: sweep 7s linear infinite; }
+@keyframes sweep { to { transform: rotate(1turn); } }
 #card { position: fixed; right: 24px; top: 100px; width: 372px; max-height: calc(100vh - 200px); overflow-y: auto; padding: 20px 22px; border-radius: 20px; background: var(--panel); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 12px; overflow-wrap: anywhere; }
 #card h2 { padding-right: 44px; font-size: 23px; line-height: 1.15; }
 .close { position: absolute; right: 10px; top: 10px; width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; display: grid; place-items: center; }
@@ -160,12 +168,13 @@ body > .wind-box { position: fixed; right: 24px; bottom: 34px; background: var(-
   .path aside { left: 0; right: 0; top: auto; bottom: 0; width: auto; height: 50vh; padding: 14px 18px calc(16px + env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; gap: 8px; }
   .top .back:first-child, .head p { display: none; } .top { justify-content: flex-end; } .top:not(:has(:nth-child(2))) { display: none; } .head h1 { font-size: 23px; } .step { min-height: 50px; }
   .credit { left: 12px; right: auto; bottom: calc(50vh + 4px); }
+  .radar aside { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 34vh; padding: 10px 18px calc(12px + env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; } .radar h1 { font-size: 22px; } .radar .top:not(:has(:nth-child(2))) { display: flex; } .radar .top .back:first-child { display: flex; min-height: 34px; } .radar .credit { bottom: calc(34vh + 4px); } .radar .sweep { top: 35%; } #readout li { min-height: 34px; padding: 3px 0; }
   #card { left: 0; right: 0; top: auto; bottom: 0; width: auto; height: 56vh; max-height: none; border-radius: 24px 24px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
   #player { right: 12px; left: 12px; bottom: calc(50vh + 26px); } #player input { flex: 1; width: auto; min-width: 0; }
   body > .wind-box { right: 12px; left: 12px; width: auto; bottom: calc(50vh + 26px); } body.open > .wind-box { display: none; }
   body.open #player { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .sweep { display: none; } * { animation: none !important; transition: none !important; } }
 
 .chart { margin: 8px 0 12px; font-size: 13px; } .chart > b { display: block; font-size: 14px; font-weight: 600; }
 .chart-said { min-height: 20px; display: flex; flex-wrap: wrap; gap: 2px 14px; color: #b4c4da; font-variant-numeric: tabular-nums; }

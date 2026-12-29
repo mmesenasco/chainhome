@@ -10,7 +10,8 @@ from chainhome.collectors.meshmonitor import MeshMonitor
 from chainhome.collectors.sirens import Sirens, regions
 from chainhome.db import Batch, Cell, Sample, Track
 
-APP = (Path(__file__).parent.parent / "src/chainhome/static/app.js").read_text("utf-8")
+STATIC = Path(__file__).parent.parent / "src/chainhome/static"
+APP = (STATIC / "app.js").read_text("utf-8")
 
 
 def test_replay_joins_sources_and_keeps_privacy(config, db):
@@ -86,10 +87,16 @@ def test_every_line_of_a_legend_can_filter():
     assert not re.findall(entry + r"\]", block)  # a colour without its test
 
 
-def test_scales_of_the_radar_view_name_real_layers():
-    layers = set(re.findall(r'^  \{ id: "(\w+)", label', APP.split("const GROUPS")[0], re.M))
-    bands = APP.split("const BANDS = [")[1].split("\n];")[0]
-    lists = [set(re.findall(r'"(\w+)"', x)) for x in re.findall(r"on: \[(.*?)\]", bands)]
-    assert len(lists) == 3 and all(x <= layers for x in lists)
-    assert "trains" in lists[2] - lists[1] and "rivers" in lists[1] - lists[0]
-    assert "clouds" in lists[0] - lists[1]
+def test_the_radar_is_a_page_of_its_own_made_of_real_steps():
+    """Only the distance chooses: from Europe to the house, each scale names steps that exist."""
+    themes = (STATIC / "themes.js").read_text("utf-8")
+    radar = (STATIC / "radar.js").read_text("utf-8")
+    steps = {name: re.search(rf"^const {name} = (?:\w+\(|{{\n  id: )\"([\w-]+)\"", themes, re.M)[1]
+             for group in re.findall(r"stages: \[([^]]*)\]", themes) for name in group.split(", ")}
+    known = {f"{theme}/{steps[name]}" for theme, group in re.findall(
+        r'\{ id: "(\w+)", name: .*?stages: \[([^]]*)\]', themes) for name in group.split(", ")}
+    scales = re.findall(r"^  (\w+): \[(\[.*)\],$", radar, re.M)
+    assert [name for name, _ in scales] == ["europe", "north", "zone", "around", "home"]
+    for _, parts in scales:
+        assert set(re.findall(r'"(\w+/[\w-]+)"', parts)) <= known
+    assert '  radar: { label' not in APP
