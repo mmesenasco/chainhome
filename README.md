@@ -45,6 +45,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `exchanges` | Traffic of the exchanges in Milano (MINAP) and Roma (Namex) | 15 min | |
 | `services` | Faults reported by Google, Apple, Cloudflare, AWS, Azure and others | 15 min | What they say of themselves, often late |
 | `blocked` | Countries where WhatsApp, Telegram, Signal, Messenger or Tor usually fail | 6 h | OONI, **non-commercial use only** (CC BY-NC-SA) |
+| `cf_radar` | Outages confirmed by Cloudflare with their cause, drops in traffic, route hijacks and leaks that touch Italy | 30 min | Off until you set a token; **non-commercial use only** (CC BY-NC) |
 | `cyber` | Warnings of CSIRT Italia | 1 h | |
 | `lightning` | Lightning over Europe, from Meteosat | 7 min | 5 to 10 minutes late; places within several kilometres, flashes inside clouds included |
 | `clouds` | Infrared picture of the clouds over Europe | 15 min | One every half hour, kept for a day; low clouds and fog do not show |
@@ -253,6 +254,7 @@ All optional, as environment variables.
 | `CHAINHOME_TRACK_RETENTION_DAYS` | `180` | Positions and grid cells |
 | `CHAINHOME_THEATRE_BBOX` | `34,-25,72,45` | South, west, north, east |
 | `CHAINHOME_OMIRL_BBOX` | `44.35,8.6,44.95,9.4` | Same order |
+| `CHAINHOME_CLOUDFLARE_TOKEN` or `..._TOKEN_FILE` | | Free Cloudflare API token with the single permission Account > Radar > Read, from [dash.cloudflare.com](https://dash.cloudflare.com/profile/api-tokens) |
 | `CHAINHOME_OPERATORS` | Eolo, TIM, Fastweb, Vodafone, WindTre, Iliad, Tiscali | Networks to follow, as `Name\|AS number`, comma separated, at most 12 |
 | `CHAINHOME_NEWS_FEEDS` | Seven papers around Tortona | RSS feeds as `Name\|https://address`, comma separated, at most 12. For none, add `local_news` to `CHAINHOME_DISABLED` |
 | `CHAINHOME_MESHMONITOR_URL` | | For example `http://192.168.1.10:8080` |

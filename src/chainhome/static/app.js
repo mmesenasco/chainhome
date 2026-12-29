@@ -71,7 +71,7 @@ const LAYERS = [
   { id: "sirens", label: "Air alerts in Ukraine", about: "Stronger red: whole region. Faint: part of it, or on alert for more than a month.", icon: square(ALERT), map: ["sirens", "sirens-edge"], kind: (k) => k === "air_alert" },
   { id: "airspace", label: "Airspace warnings", about: "EASA bulletins on where it is dangerous to fly.", icon: ring(AIRSPACE), map: ["airspace"], kind: (k) => k === "airspace_warning" },
   { id: "outage", label: "Internet outages", about: "By country, from IODA. Strong while it lasts, faint afterwards.", icon: square("#98a1ab"), map: ["outages"], kind: (k) => k === "internet_outage" },
-  { id: "line", label: "Our line and the operators", about: "Answer time of the line of this house, measured every minute, and operators or provinces where fewer networks answer than the day before.", icon: ring("#a8d86e"), kind: (k) => k === "line_down" || k === "network_drop" },
+  { id: "line", label: "Our line and the operators", about: "Answer time of the line of this house, measured every minute, and operators or provinces where fewer networks answer than the day before.", icon: ring("#a8d86e"), kind: (k) => k === "line_down" || k === "network_drop" || k === "route_anomaly" },
   { id: "probes", label: "Internet probes", about: "RIPE Atlas: small measuring devices within 300 km, placed roughly. Many going off together mean a fault of the area or of an operator.", icon: dot("#a8d86e"), map: ["probes", "hubs"],
     legend: [["on", "#6fd08c", has("state", 0)], ["off for less than half an hour", SEVERITY[3], has("state", 2)], ["off for longer", "#77828d", has("state", 1)], ["province or exchange", "#e8edf2", has("state", 3)]] },
   { id: "online", label: "Online services", about: "Faults that Google, Apple, Cloudflare and others report on their own pages, often late.", icon: ring(SEVERITY[2]), kind: (k) => k === "service_down" },
@@ -142,7 +142,7 @@ const matters = ({ geometry, properties: p }) => p.severity >= (p.kind === "road
 // No past is kept for these: while the clock is moved back they are hidden rather than wrong.
 const LIVE_ONLY = new Set(["flow", "running", "trains", "cameras", "webcams", "traffic", "weather", "air", "mesh", "probes"]);
 const OTHER_KINDS = new Set(["weather_alert", "internet_outage", "aircraft_emergency", "aircraft_circling", "aircraft_nearby", "space_weather", "grid_frequency", "news_violence",
-  "heat", "air_alert", "airspace_warning", "lightning", "road", "rail", "strike", "train_delays", "line_down", "network_drop", "service_down", "cyber_alert"]);
+  "heat", "air_alert", "airspace_warning", "lightning", "road", "rail", "strike", "train_delays", "line_down", "network_drop", "service_down", "cyber_alert", "route_anomaly"]);
 // These have a layer of their own: no second mark on the map.
 const DRAWN_ELSEWHERE = new Set(["internet_outage", "aircraft_nearby", "heat", "air_alert", "airspace_warning", "lightning", "road", "rail", "strike", "train_delays"]);
 const layerOf = (kind) => LAYERS.find((l) => l.kind?.(kind)).id;
@@ -383,7 +383,7 @@ const marineCard = (p, more) => ({ title: p.name, tag: [MARINE[p.kind], thing(p)
 // ---- what happened around one point ----
 const RADII = [10, 25, 50, 100, 200];
 const KIND_NAMES = { aircraft: "aircraft", ship: "ship", gnss: "satellite navigation", weather_alert: "weather alert", internet_outage: "internet",
-  space_weather: "space weather", grid_frequency: "power grid", line_down: "our line", network_drop: "internet", service_down: "online service", cyber_alert: "security", news_violence: "news, unverified", aircraft_emergency: "aircraft emergency", aircraft_circling: "circling", heat: "seen by satellite", air_alert: "air alert", airspace_warning: "airspace", lightning: "lightning", road: "road", rail: "railway", train_delays: "trains", river: "river" };
+  space_weather: "space weather", grid_frequency: "power grid", line_down: "our line", network_drop: "internet", route_anomaly: "Internet routes", service_down: "online service", cyber_alert: "security", news_violence: "news, unverified", aircraft_emergency: "aircraft emergency", aircraft_circling: "circling", heat: "seen by satellite", air_alert: "air alert", airspace_warning: "airspace", lightning: "lightning", road: "road", rail: "railway", train_delays: "trains", river: "river" };
 function openHere(at, keep) {
   const point = Array.isArray(at) ? at : [at.lng, at.lat], radius = state.here;
   const list = el("div", { className: "here" }, el("p", { textContent: "Looking…" }));
@@ -551,12 +551,15 @@ const describe = {
       const words = ["none", "yellow", "orange", "red"], risks = nested(p.risks) || {};
       rows.push(["Valid", p.valid], ...Object.entries(risks).map(([k, v]) => [upper(k), words[v]]));
     } else if (p.kind === "internet_outage") {
-      rows.push(["Seen by", p.datasource], ["Duration", `${Math.round(p.duration / 60)} min`], ["Still on", p.ongoing ? "yes" : "no"]);
-      notes.push("For the whole country: where exactly is not known.");
+      rows.push(["Seen by", p.datasource], ["Duration", `${Math.round(p.duration / 60)} min`], ["Still on", p.ongoing ? "yes" : "no"], ["Cause", p.cause && upper(p.cause.toLowerCase().replaceAll("_", " "))], ["Where", p.scope]);
+      if (p.text) notes.push(p.text);
+      if (p.url) links.push(["Read more", p.url]);
+      notes.push(p.cause && !p.nationwide ? "Part of the country or some networks only." : "For the whole country: where exactly is not known.");
     } else if (p.kind === "cyber_alert") {
       rows.push(["Used in attacks", p.exploited ? "yes" : "not stated"]);
       links.push(["Read the warning", p.url]);
-    } else if (["line_down", "network_drop", "service_down"].includes(p.kind)) {
+    } else if (["line_down", "network_drop", "service_down", "route_anomaly"].includes(p.kind)) {
+      if (p.kind === "route_anomaly") { rows.push(["Announced by", p.by], ["Confidence", p.confidence ? `${p.confidence} (8 or more is high)` : null], ["Prefixes", nested(p.prefixes)?.join(", ") || p.count]); notes.push("Seen by Cloudflare Radar. Many are mistakes of configuration."); }
       rows.push(["Still on", p.ongoing ? "yes" : "no"], ["Last seen", ago(p.until)]);
       if (p.kind === "service_down") notes.push("As the service itself reports.");
     } else if (p.kind === "news_violence") {
@@ -966,7 +969,7 @@ function drawCounts() {
 }
 // "0" must mean "looked and found nothing", never "has not looked yet".
 const SOURCES = { radar: "arpa_radar", aircraft: ["adsb_area", "adsb_military"], circling: "adsb_area", fires: "fires", sirens: "sirens", airspace: "easa_airspace", lightning: "lightning", clouds: "clouds", roads: "roads", rail: "rail", running: "trains", trains: "trains", strikes: "strikes", flow: "road_flow", cameras: "cameras", webcams: "webcams", ships: "openwaters_ais", traffic: "openwaters_ais", gnss: "adsb_area",
-  quake: "ingv", alert: "dpc_bulletin", grid: "grid", outage: "ioda", space: "noaa_scales", news: "gdelt", rivers: ["arpa_rivers", "omirl", "emilia_rivers", "lombardy_rivers"], weather: "weather", air: "air", cables: "infrastructure", energy: "infrastructure", ranges: "infrastructure", nuclear: "infrastructure", mesh: "meshmonitor", emergency: "adsb_area", line: ["home_line", "networks"], probes: ["atlas", "exchanges"], online: "services", cyber: "cyber" };
+  quake: "ingv", alert: "dpc_bulletin", grid: "grid", outage: "ioda", space: "noaa_scales", news: "gdelt", rivers: ["arpa_rivers", "omirl", "emilia_rivers", "lombardy_rivers"], weather: "weather", air: "air", cables: "infrastructure", energy: "infrastructure", ranges: "infrastructure", nuclear: "infrastructure", mesh: "meshmonitor", emergency: "adsb_area", line: ["home_line", "networks", "cf_radar"], probes: ["atlas", "exchanges"], online: "services", cyber: "cyber" };
 const every = (s) => (s < 5400 ? `${Math.round(s / 60)} min` : s < 2 * 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`);
 // How old the data are. The date of the last earthquake or notice says nothing, so there it is when the source was asked.
 function drawAge(layer, list) {
