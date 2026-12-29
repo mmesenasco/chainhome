@@ -36,6 +36,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `rail` | Railway lines stopped or slowed, with the cause, all of Italy | 10 min | Official RSS feed of RFI; a notice names stations or only the line, and is placed by name |
 | `trains` | Departures, delays and cancellations at eleven stations, and from these the estimated position of trains | 10 min | Boards of RFI, about 200 kB each, some 350 MB a day in all; choose the stations with `CHAINHOME_STATIONS` |
 | `strikes` | Strikes in transport: national ones and those of the regions around Tortona | 6 h | Calendar of the ministry (MIT) |
+| `tomtom` | Queues with the minutes they cost, accidents and closed roads within 49 km; the speed of the roads as colours on the map | 20 min | Off until you set a free key: 2,500 readings a month, Chainhome stops at 2,400. Only the present is kept |
 | `road_flow` | Speed and flow at about 110 points in Piemonte | 10 min | 5T; learns the usual speed of each point in a day |
 | `cameras` | About 1,800 public road cameras: motorways of Autostrade per l'Italia, roads of Finland | 30 min | Only the list. A clip or picture opens from the operator when you ask, and is never stored |
 | `webcams` | Webcams of weather, rivers, ports, mountains and towns within 250 km | 1 day | Off until you set a Windy key; at most about 1,000, all of those within 60 km first |
@@ -97,6 +98,7 @@ Nothing is sent by Chainhome.
 | Provider | Published limit | Chainhome uses |
 |---|---|---|
 | adsb.lol | 500 a day per address, all programs together | 382 a day |
+| TomTom | 2,500 incident readings and 200,000 map tiles a month (free plan) | 2,232 readings; tiles only while somebody looks, 5,000 a day at most |
 | FlyItalyADSB | 30 a minute and 300,000 a month per key | 75,000 a month at most |
 | Open Waters | 20 area queries a minute per address | 7 every 15 min, plus 1 when you open a ship |
 | Open-Meteo | 10,000 calls a day, where each place may count as one; non-commercial use | About 5,000 a day at most |
@@ -351,6 +353,7 @@ All optional, as environment variables.
 | `CHAINHOME_MY_WEBCAMS` | | Webcams of your own choice, separated by `;` and at most 40: `Name\|latitude\|longitude\|address of the picture\|owner\|page`. The picture opens in the browser from the owner's site and is never copied. Ask the owner first if others will see your map |
 | `CHAINHOME_WINDY_KEY` or `..._KEY_FILE` | | Free key for the Webcams API, from [api.windy.com](https://api.windy.com/keys) |
 | `CHAINHOME_FLYITALY_KEY` or `..._KEY_FILE` | | Free key for a second network of aircraft receivers, from [flyitalyadsb.com](https://flyitalyadsb.com/data/api/) |
+| `CHAINHOME_TOMTOM_KEY` or `..._KEY_FILE` | | Free key for traffic, from [my.tomtom.com](https://my.tomtom.com); only the Traffic API is needed. Give it to nobody: with a key others can use up your readings |
 | `CHAINHOME_ENTSOE_TOKEN` or `..._TOKEN_FILE` | | Free token for electricity in Italy: register on [transparency.entsoe.eu](https://transparency.entsoe.eu), ask for API access by email, then make the token in your account |
 | `CHAINHOME_SEISMIC_STATION` | `IV.SARZ` (Sarezzano) | Station of the seismograph, as network and code of [INGV](https://terremoti.ingv.it/instruments), with a broadband sensor (HHZ) |
 | `CHAINHOME_STATIONS` | Eleven around Tortona, with Milan, Genoa and Piacenza | Italian stations whose departures are read, separated by commas, at most 16; empty in a `.env` file means the default |

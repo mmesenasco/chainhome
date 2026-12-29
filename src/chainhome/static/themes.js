@@ -74,7 +74,7 @@ const about = (x, ...words) => words.some((w) => (x.p.about || []).includes(w));
 const WHAT = { accident: [L("Incidente", "Accident"), "bad", 4], closed: [L("Strada chiusa", "Road closed"), "bad", 3], hazard: [L("Pericolo", "Hazard"), "bad", 4],
   queue: [L("Coda", "Queue"), "mid", 2], other: [L("Avviso", "Notice"), "mid", 1], works: [L("Lavori", "Works"), "quiet", 0] };
 const roads = {
-  id: "roads", name: L("Strade", "Roads"), replay: true, italian: true, reach: 190, needs: ["events"], sources: ["roads"], view: (d, home) => around(home, 48),
+  id: "roads", name: L("Strade", "Roads"), replay: true, italian: true, reach: 190, needs: ["events", "jams"], sources: ["roads", "tomtom"], view: (d, home) => around(home, 48),
   build(d, home) {
     const t = now(), all = near(events(d.events, "road"), home, 60)
       // A notice without an end is dropped after three hours: nobody says when it is over.
@@ -82,9 +82,16 @@ const roads = {
       .map((x) => ({ ...x, what: WHAT[x.p.closed ? "closed" : x.p.what] || WHAT.other })).sort((a, b) => b.what[2] - a.what[2] || a.d - b.d);
     const marks = all.map((x, i) => ({ id: `road-${x.p.uid}`, at: x.at, shape: "sign", tone: x.what[1], size: x.what[2] > 1 ? 1.15 : x.what[2] ? 0.95 : 0.65,
       label: i < 4 && x.what[2] ? x.what[0] : "", title: `${x.what[0]}, ${x.p.road}`, detail: upper(ITALIAN ? plainRoad(x.p.text) : x.p.text), note: L(`Avviso originale: ${x.p.text}`, ""), rows: [[L("Distanza", "Distance"), away(x.d)], [L("Segnalato", "Reported"), when(x.p.ts)], ...(x.p.end ? [[L("Fino a", "Until"), when(x.p.end)]] : [])], path: x.p.path }));
+    // What TomTom measures: how much time a queue costs. In the past only the bulletins are known.
+    const JAM = { jam: L("Coda", "Queue"), accident: L("Incidente", "Accident"), closed: L("Strada chiusa", "Road closed"), lane: L("Corsia chiusa", "Lane closed"), works: L("Lavori", "Works"), hazard: L("Pericolo", "Hazard"), flood: L("Allagamento", "Flood"), breakdown: L("Veicolo in avaria", "Broken down vehicle"), ice: L("Ghiaccio", "Ice"), weather: L("Maltempo", "Bad weather"), other: L("Avviso", "Notice") };
+    const queues = moment != null ? [] : list(d.jams).filter((f) => t - f.properties.ts < 3000).map((f) => ({ p: f.properties, at: spot(f) })).sort((a, b) => b.p.minutes - a.p.minutes), slow = queues.filter((x) => x.p.what === "jam"), lost = (m) => L(`${count(m, "minuto perso", "minuti persi")}`, `${count(m, "minute lost", "minutes lost")}`);
+    const jams = queues.map((x) => { const p = x.p, road = p.roads[0] || p.from, tone = p.what === "works" || p.what === "lane" ? "quiet" : p.what === "jam" ? (p.minutes >= 10 ? "bad" : p.minutes >= 3 ? "mid" : "quiet") : "bad", where = [p.from, p.to].filter(Boolean).join(" → ");
+      return { id: `jam-${p.entity}`, at: x.at, path: p.path, shape: p.what === "jam" ? "dot" : "sign", tone, size: tone === "quiet" ? 0.5 : p.what === "jam" ? 0.7 : 1, label: p.what === "jam" && p.minutes >= 3 ? `+${p.minutes}′` : "", title: `${JAM[p.what]}${road ? `, ${road}` : ""}`, detail: [where, p.minutes ? lost(p.minutes) : "", p.length >= 0.5 ? `${number(p.length, 1)} km` : ""].filter(Boolean).join(", "), rows: [[L("Dice", "It says"), p.text], [L("Distanza", "Distance"), away(p.closest)], [L("Fino a", "Until"), p.until ? when(p.until) : null]].filter((r) => r[1]), note: "© TomTom" }; });
+    const told = jams.filter((m, i) => m.tone !== "quiet" && queues[i].p.closest <= 40).slice(0, 5), total = slow.filter((x) => x.p.closest <= 40).reduce((s, x) => s + x.p.minutes, 0);
+    marks.push(...jams);
     const serious = all.filter((x) => x.what[2] >= 2), works = all.filter((x) => !x.what[2]).length;
-    return { marks, brief: serious.length ? count(serious.length, L("problema", "problem"), L("problemi", "problems")) : L("scorrono", "nothing serious"),
-      items: marks.filter((m, i) => all[i].what[2]).slice(0, 6), more: works ? count(works, L("cantiere segnalato", "roadworks reported"), L("cantieri segnalati, in grigio sulla mappa", "roadworks reported, grey on the map")) : "",
+    return { marks, flow: true, brief: serious.length ? count(serious.length, L("problema", "problem"), L("problemi", "problems")) : L("scorrono", "nothing serious"),
+      items: [...told, ...marks.filter((m, i) => all[i]?.what[2]).slice(0, told.length ? 4 : 6)], more: (queues.length ? L(`${total ? `Entro 40 km le code costano in tutto ${count(total, "minuto", "minuti")}. ` : ""}I colori delle strade sono la velocità misurata da TomTom: verde scorre, rosso è fermo. `, `${total ? `Within 40 km queues cost ${count(total, "minute", "minutes")} in all. ` : ""}The colours of the roads are the speed measured by TomTom: green flows, red stands still. `) : "") + (works ? count(works, L("cantiere segnalato", "roadworks reported"), L("cantieri segnalati, in grigio sulla mappa", "roadworks reported, grey on the map")) : ""),
       empty: L("Nessun problema segnalato entro 60 km.", "No problem reported within 60 km."),
       news: serious.length ? { rank: serious[0].what[2], tone: serious[0].what[1], text: `${serious[0].what[0]}, ${serious[0].p.road}` } : { rank: 0, text: L("Strade senza problemi segnalati", "No road problems reported") } };
   },

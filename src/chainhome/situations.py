@@ -534,6 +534,7 @@ def trains(v: View) -> list[Case]:
 
 def roads(v: View) -> list[Case]:
     out: list[Case] = []
+    seen = [x for x in v.present("tomtom", 3000) if x["closest"] <= 25]
     found = [e for e in v.events("road", 3 * HOUR, 25)
              if e["data"]["what"] in ("accident", "hazard")
              or (e["data"].get("closed") and e["data"]["what"] not in ("works", "cleared"))]
@@ -550,13 +551,39 @@ def roads(v: View) -> list[Case]:
                 and x["ratio"] < 0.6 and distance_km(*at, x["lat"], x["lon"]) <= 8]
         proofs += [Proof("road_flow", "slow", MEASURES, x["ts"], {"name": x["name"]})
                    for x in slow[:1]]
+        for x in [x for x in seen if beside(x, at, 4) and x["what"] != "works"][:2]:
+            seen.remove(x)
+            proofs.append(queue(x))
         level = 1 + bool(e["data"].get("closed") and big) + (len(proofs) > 2)
         out.append(Case("road", f"road-{e['uid']}", min(level, 3), int(e["km"] <= 12), e["ts"],
                         e["last_seen"], *at, proofs,
                         {"road": e["data"]["road"], "what": e["data"]["what"],
                          "closed": bool(e["data"].get("closed")), "km": round(e["km"])},
                         quiet=5400, join_km=4))
+    for x in seen:  # what the bulletins do not say: only what costs time, or stops everybody
+        big = any(r[:1] in "AE" for r in x["roads"])
+        if not (x["what"] == "jam" and x["minutes"] >= 10 or big and x["what"] in (
+                "accident", "closed", "flood")):
+            continue
+        minutes = x["minutes"]
+        out.append(Case("road", f"tomtom-{x['entity']}", 2 if minutes >= 30 or (
+            big and x["what"] == "closed") else 1, int(x["closest"] <= 12), x.get("since") or
+            x["ts"], x["ts"], x["lat"], x["lon"], [queue(x)], {
+                "road": (x["roads"] or [x["from"]])[0], "closed": x["what"] == "closed",
+                "what": {"jam": "queue", "accident": "accident"}.get(x["what"], "hazard"),
+                "km": round(x["closest"]), "minutes": minutes}, quiet=3600, join_km=4))
     return out
+
+
+def beside(x: dict[str, Any], at: tuple[float, float], km: float) -> bool:
+    line = x.get("path") or [[x["lon"], x["lat"]]]
+    return any(distance_km(*at, b, a) <= km for a, b in line)
+
+
+def queue(x: dict[str, Any]) -> Proof:
+    return Proof("tomtom", "traffic", MEASURES if x["what"] == "jam" else STATES, x["ts"], {
+        "what": x["what"], "minutes": x["minutes"], "length": x["length"],
+        "from": x["from"], "to": x["to"]})
 
 
 def air(v: View) -> list[Case]:
