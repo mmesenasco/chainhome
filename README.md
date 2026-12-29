@@ -42,6 +42,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `sigmet` | Storms, turbulence, icing, mountain waves and volcanic ash dangerous for aircraft | 15 min | SIGMET through NOAA |
 | `navarea` | Warnings to ships in the Mediterranean and the Black Sea | 3 h | NAVAREA III, Spanish Navy; **not for navigation** |
 | `travel_advice` | Countries, or parts of them, that the British government advises against visiting | 6 h | FCDO, Open Government Licence; only changed pages are read again |
+| `telecom` | Data centres within 250 km, telecom masts and telephone exchanges within 40 km | 7 days | OpenStreetMap, ODbL, through Overpass |
 | `local_news` | Headlines of seven local papers, placed on the town they are about | 30 min | Headline, link and time only, kept for three days; what a paper says, not a checked fact |
 | `home_line` | Whether the Internet line of the house works, its answer time, and whether well-known sites answer | 1 min | Opens a connection to three public resolvers (Cloudflare, Google, Quad9) and, every 5 min, to nine sites; sends nothing |
 | `atlas` | RIPE Atlas probes within 300 km: on or off, by operator, and their ping to two root servers within 60 km | 10 min | Places rounded to about 1 km; a drop is at least 3 probes and 30% together |

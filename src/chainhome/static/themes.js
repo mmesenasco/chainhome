@@ -436,6 +436,22 @@ const operators = {
     return { marks, items, brief: low.length ? L(`${low.length} sotto il solito`, `${low.length} below the usual`) : odd.length ? count(odd.length, L("segnalazione", "report"), L("segnalazioni", "reports")) : all.length ? L("nella norma", "as usual") : L("senza dati", "no data"), empty: L("Nessuna misura recente.", "No recent reading."), more: L("“Nella norma” vuol dire che da fuori la rete risponde come ieri. Un guasto piccolo può non vedersi.", "“As usual” means the network answers from outside as yesterday. A small fault may not show.") };
   },
 };
+const PLANT = { data_center: L("Centro dati", "Data centre"), mast: L("Traliccio per telecomunicazioni", "Telecom mast"), exchange: L("Centrale telefonica", "Telephone exchange") };
+const CARRY = { "mobile phone": L("telefonia mobile", "mobile phone"), television: L("televisione", "television"), radio: L("radio", "radio"), "radio links": L("ponti radio", "radio links"), internet: "internet", "amateur radio": L("radioamatori", "amateur radio") };
+const plants = {
+  id: "plants", name: L("Tralicci e centri dati", "Masts and data centres"), needs: ["telecom", "fires"], sources: ["telecom"], view: (d, home) => around(home, 45),
+  build(d, home) {
+    const all = near(list(d.telecom), home, 300), hot = list(d.fires).filter((f) => !f.properties.familiar && now() - f.properties.ts < DAY);
+    const beside = (x) => hot.some((f) => km(x.at, spot(f)) < 3), called = (x) => x.p.name || x.p.operator;
+    const marks = all.map((x) => { const risk = beside(x), centre = x.p.what === "data_center"; return { id: `plant-${x.p.entity}`, at: x.at, shape: centre ? "square" : "dot", tone: risk ? "bad" : centre ? "theme" : "quiet", size: centre ? 1.1 : 0.7, label: centre ? called(x) : undefined, title: centre && called(x) ? called(x) : PLANT[x.p.what], detail: risk ? L("Una fonte di calore a meno di 3 km", "A heat source less than 3 km away") : `${centre && called(x) ? `${PLANT[x.p.what]}, ` : ""}${away(x.d)}`,
+      rows: [[L("Nome", "Name"), centre ? null : x.p.name], [L("Gestore", "Operator"), x.p.operator], [L("Serve per", "Used for"), (x.p.carries || []).map((c) => CARRY[c] || c).join(", ")], [L("Altezza", "Height"), x.p.height ? `${x.p.height.replace(/ ?m$/, "")} m` : null]].filter((r) => r[1]), link: x.p.url }; });
+    const centres = all.filter((x) => x.p.what === "data_center"), masts = all.filter((x) => x.p.what === "mast"), risky = all.filter(beside), items = [];
+    if (risky.length) items.push({ tone: "bad", title: L("Calore vicino a un impianto", "Heat near a site"), detail: L(`${risky.length} a meno di 3 km da una nuova fonte di calore`, `${risky.length} less than 3 km from a new heat source`) });
+    if (masts.length) items.push({ tone: "quiet", title: L(`${masts.length} tralicci entro 40 km`, `${masts.length} masts within 40 km`), detail: L(`Il più vicino ${away(masts[0].d)}`, `The nearest ${away(masts[0].d)}`) });
+    items.push(...centres.filter((x, i) => called(x) && centres.findIndex((y) => called(y) === called(x)) === i).slice(0, 5).map((x) => marks.find((m) => m.id === `plant-${x.p.entity}`)));
+    return { marks, items, brief: all.length ? L(`${all.length} sulla mappa`, `${all.length} on the map`) : L("nessuno", "none"), empty: L("Nessun impianto disegnato qui.", "No site drawn here."), more: L("Dalla mappa libera OpenStreetMap: molti tralicci mancano, e pochi dicono di chi sono.", "From the free map OpenStreetMap: many masts are missing, and few say whose they are.") };
+  },
+};
 const services_ = {
   id: "online", name: L("Servizi", "Services"), needs: ["online"], sources: ["services"], view: () => EUROPE,
   build(d) {
@@ -528,6 +544,6 @@ export const THEMES = [
   { id: "sky", name: L("Sopra di noi", "Above us"), about: L("Chi vola adesso, da qui all’Europa.", "Who is flying now, from here to Europe."), color: "#B7ADFF", stages: [overhead, forces, satnav, aloft] },
   { id: "land", name: L("La terra", "The land"), about: L("Quello che si muove, che brucia e che respiriamo.", "What moves, what burns and what we breathe."), color: "#FFA184", stages: [quakes, fires, air] },
   { id: "sea", name: L("Il mare", "The sea"), about: L("Il mare più vicino, sopra e sotto.", "The nearest sea, above and below."), color: "#66D6CD", stages: [traffic, watched, cables, notices, harbour] },
-  { id: "internet", name: "Internet", about: L("Se qualcosa non va: è casa, la zona, l’operatore o il servizio?", "If something fails: is it home, the area, the operator or the service?"), color: "#A8D86E", stages: [line, aroundUs, operators, services_, internet, safety] },
+  { id: "internet", name: "Internet", about: L("Se qualcosa non va: è casa, la zona, l’operatore o il servizio?", "If something fails: is it home, the area, the operator or the service?"), color: "#A8D86E", stages: [line, aroundUs, plants, operators, services_, internet, safety] },
   { id: "europe", name: L("Europa oggi", "Europe today"), about: L("I segnali che vengono da più lontano.", "The signals from further away."), color: "#F29CC4", stages: [sirens, airspace, travel, power] },
 ].map((t) => ({ ...t, icon: ICONS[t.id] }));
