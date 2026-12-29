@@ -52,7 +52,11 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `arpa_rain` | Rain fallen in 24 hours at 300 gauges, against the official thresholds | 30 min | Arpa Piemonte, CC BY 4.0; about an hour and a half late |
 | `rain_forecast` | Rain and gusts of the next 24 hours at home, and rain over the valleys upstream of Tortona | every 3 h | ICON-2I RUC of ItaliaMeteo, CC BY 4.0; only the rows around home are downloaded |
 | `wind` | Wind at ten metres over the whole of Italy, every hour for the next twelve, for the animated map | every 3 h | ICON-2I RUC of ItaliaMeteo, CC BY 4.0; about 240 MB a day |
-| `air_measured` | Air as stations measure it: nitrogen dioxide, ozone, sulphur dioxide, benzene, ammonia, dust. With eight weeks of past values | 30 min | Arpa Lombardia, open data. Piedmont does not publish the values of the day |
+| `air_measured` | Air as stations measure it: nitrogen dioxide, ozone, sulphur dioxide, benzene, ammonia, dust. With eight weeks of past values | 30 min | Arpa Lombardia, open data. |
+| `air_piedmont` | Air measured in Piedmont, Tortona included, with hydrogen fluoride and chloride at Spinetta Marengo; ten years of past days | 2 h | Regione Piemonte, Aria Ambiente: the service behind the public page, undocumented, may change. The values of a day come out the day after |
+| `arpa_archive` | Every day of rain since 1988 and of the rivers since 1995, around home | 30 min until all is read, then once a day | Arpa Piemonte, CC BY 4.0. The rivers are published once a year |
+| `pollen` | Pollen at home, now and for the next days | 6 h | CAMS, by Open-Meteo |
+| `charging` | Charging points within 40 km, with plugs, power and, where written, price | 7 days | Open Charge Map, open export, CC BY 4.0; about 50 MB each time |
 | `wind_measured` | Wind as stations measure it, within 80 km | 15 min | OMIRL (Liguria); Arpa Lombardia every 3 h, up to a day late, kept for the past only |
 | `flood_zones` | Zones that a flood can reach, within 50 km | 30 days | ISPRA IdroGEO, CC BY 4.0; whether home is in one is worked out here and sent to nobody |
 | `slide_zones` | Where the ground can slide, within 50 km | 30 days | ISPRA IdroGEO, CC BY 4.0 |
@@ -345,6 +349,7 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 | `/api/infrastructure` | Cables, pipelines, platforms, wind farms, military areas and nuclear plants, GeoJSON |
 | `/api/cables/ID` | Owners, length and landing points of a submarine cable |
 | `/api/cities` | Weather now in the cities around home, GeoJSON |
+| `/api/records` | How this month, the rivers, the earthquakes and the dust compare with the archives |
 | `/api/energy` | The last day of electricity, the prices already set, and a year of fuel around home |
 | `/api/wind` | Hours of wind there are, and how to read their files |
 | `/api/slides` | The same for landslides |

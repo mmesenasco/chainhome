@@ -2,8 +2,10 @@
 
 from .adsb import AdsbArea, AdsbMilitary, Overhead
 from .alerts import Emergencies, MeteoAlarm
+from .archive import ArpaArchive
 from .arpa_radar import ArpaRadar
 from .cameras import Cameras, MyWebcams, Webcams
+from .charging import Charging
 from .cloudflare import CloudflareRadar
 from .dpc import DpcBulletin
 from .easa import Easa
@@ -35,6 +37,8 @@ from .noaa import NoaaScales
 from .omirl import Omirl
 from .openwaters import OpenWaters
 from .outages import PowerCuts
+from .piedmont import AirPiedmont
+from .pollen import Pollen
 from .rail import Rail, Strikes, Trains
 from .rainfall import ArpaRain
 from .rivers import ArpaRivers, EmiliaRivers, LombardyRivers
@@ -55,6 +59,7 @@ ALL = [
     CloudflareRadar, Telecom,
     Emsc, Sigmet, Navarea, TravelAdvice,
     PowerCuts, Entsoe, Fuel, Seismograph, ArpaRain, RainForecast, Wind,
+    ArpaArchive, AirPiedmont, Pollen, Charging,
     AirMeasured, WindMeasured, FloodZones, SlideZones, MeteoAlarm, Emergencies,
     Lightning, Clouds, Fires, Sirens, Easa,
     Infrastructure, OpenWaters, MeshMonitor,

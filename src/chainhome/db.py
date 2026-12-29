@@ -214,6 +214,7 @@ class Database:
     def prune(
         self, retention_days: int, track_retention_days: int, now: int | None = None,
         sample_days: dict[str, int] | None = None, cell_days: dict[str, int] | None = None,
+        keep: Iterable[str] = (),
     ) -> None:
         now = now or int(time.time())
         with self.conn:
@@ -223,9 +224,11 @@ class Database:
             for source, days in (sample_days or {}).items():
                 self.conn.execute("DELETE FROM samples WHERE source=? AND ts < ?",
                                   (source, now - days * 86400))
+            spared = tuple(keep)
             for table in ("events", "samples"):
                 self.conn.execute(
-                    f"DELETE FROM {table} WHERE ts < ?", (now - retention_days * 86400,)
+                    f"DELETE FROM {table} WHERE ts < ? AND source NOT IN "
+                    f"({','.join('?' * len(spared))})", (now - retention_days * 86400, *spared)
                 )
             for table in ("tracks", "cells"):
                 self.conn.execute(

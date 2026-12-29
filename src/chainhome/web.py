@@ -16,7 +16,7 @@ from urllib.parse import urlencode, urlsplit
 import aiohttp
 from aiohttp import web
 
-from . import __version__, here, infrastructure, normal, radar, replay, ships
+from . import __version__, here, infrastructure, normal, radar, records, replay, ships
 from .collector import Collector, source_state
 from .collectors import arpa_radar, cameras, forecast, satellite, weather
 from .config import Config
@@ -182,6 +182,7 @@ async def api_cells(request: web.Request) -> web.Response:
 
 NOMINATIM = "https://nominatim.openstreetmap.org/"
 TURN = web.AppKey("turn", asyncio.Lock)
+RECORDS = web.AppKey("records", list)
 USUAL = web.AppKey("usual", list)  # when it was worked out, and what came out
 
 
@@ -298,7 +299,7 @@ NOW = ("fires", "sirens", "easa_airspace", "road_flow", "cameras", "webcams", "t
        "cf_radar", "sigmet", "navarea", "travel_advice", "telecom",
        "overhead", "power_cuts", "rain_forecast", "meteoalarm", "emergencies",
        "my_webcams", "wind", "entsoe", "fuel", "air_measured",
-       "wind_measured")
+       "wind_measured", "air_piedmont", "pollen", "charging")
 
 
 async def api_now(request: web.Request) -> web.Response:
@@ -318,6 +319,14 @@ async def api_normal(request: web.Request) -> web.Response:
     if not kept or time.time() - kept[0] > 300:
         kept[:] = [int(time.time()), normal.look(request.app[DB])]
     return web.json_response({"ts": kept[0], "measures": kept[1]})
+
+
+async def api_records(request: web.Request) -> web.Response:
+    """How today compares with the archives."""
+    kept = request.app[RECORDS]
+    if not kept or time.time() - kept[0] > 3600:
+        kept[:] = [int(time.time()), records.look(request.app[DB], request.app[CONFIG])]
+    return web.json_response({"ts": kept[0], **kept[1]})
 
 
 async def api_energy(request: web.Request) -> web.Response:
@@ -706,6 +715,7 @@ def build_app(
     app[SESSION], app[ASKED], app[TRACKS] = session, {}, [None]
     app[TURN] = asyncio.Lock()
     app[USUAL] = []
+    app[RECORDS] = []
     app.on_response_prepare.append(_revalidate)
     app.add_routes([
         web.get("/", index), web.get("/explore", explore),
@@ -717,7 +727,8 @@ def build_app(
         web.get("/api/trains", api_trains),
         web.get("/api/place", api_place), web.get("/api/search", api_search),
         web.get("/api/normal", api_normal), web.get("/api/replay", api_replay),
-        web.get("/api/energy", api_energy), web.get("/api/replay", api_replay),
+        web.get("/api/energy", api_energy), web.get("/api/records", api_records),
+        web.get("/api/replay", api_replay),
         web.get("/api/now/{source}", api_now),
         web.get("/api/lightning", api_lightning), web.get("/api/clouds", api_clouds),
         web.get(r"/api/clouds/{ts:\d+}.png", api_clouds_frame),
