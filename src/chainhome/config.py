@@ -198,6 +198,8 @@ class Config:
     entsoe_token: str
     tomtom_key: str
     trips: tuple[tuple[str, float, float], ...]  # where one drives to
+    tak: bool  # give the picture to ATAK
+    tak_reach: float  # km from home
     alerts: str  # off, few, more
     alerts_night: bool  # keep quiet from 23 to 7, except for what is urgent
     alert_webhook: str
@@ -255,6 +257,8 @@ class Config:
             entsoe_token=_secret("ENTSOE_TOKEN"),
             tomtom_key=_secret("TOMTOM_KEY"),
             trips=_trips(_env("TRIPS", TRIPS if _profile() == "tortona" else "")),
+            tak=_bool("TAK", "false"),
+            tak_reach=float(_env("TAK_REACH_KM", "300")),
             alerts=_choice("ALERTS", "few", ("off", "few", "more")),
             alerts_night=_bool("ALERTS_NIGHT", "true"),
             alert_webhook=_web(_secret("ALERT_WEBHOOK"), "ALERT_WEBHOOK"),

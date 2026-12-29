@@ -249,6 +249,24 @@ Any other program works: it gets a POST with `id`, `what` (`start`, `worse`, `ov
 answer, the message is tried again every minute while the situation is open. These messages help;
 they do not replace IT-alert, 112 or the notices of your town.
 
+## On the map of ATAK
+
+With `CHAINHOME_TAK=true` Chainhome also behaves as a small TAK Server that only gives: open
+situations, new heat sources and where their smoke would go, earthquakes, military and nearby
+aircraft, ships of interest, within `CHAINHOME_TAK_REACH_KM` (300) of home, renewed every thirty
+seconds. What is over leaves the map by itself.
+
+In ATAK: Settings, Network Preferences, Network Connection Preferences, *Manage Server
+Connections*, add. Address: the host of Chainhome. In the advanced options choose **TCP** and the
+port of `CHAINHOME_TAK_PORT` (**8187**), and switch off authentication.
+
+- There is no password and no encryption: home network or VPN only. Never open this port to the
+  Internet. A situation such as "the line of the house is down" is drawn where the house is.
+- What the phone sends, its own position included, is thrown away unread. Nothing is stored.
+- Military aircraft and ships are marked *unknown*, civil ones *neutral*: ADS-B and AIS do not tell
+  a friend from a foe.
+- Positions of your mesh, webcams and TomTom data are never sent.
+
 ## The map
 
 The panel lists the layers in groups. A folded group says in words what it shows and which source does not
@@ -435,6 +453,9 @@ All optional, as environment variables.
 | `CHAINHOME_WUNDERGROUND_STATION` | | The ID of your station there |
 | `CHAINHOME_TOMTOM_KEY` or `..._KEY_FILE` | | Free key for traffic, from [my.tomtom.com](https://my.tomtom.com); the Traffic API and the Routing API are needed. Give it to nobody: with a key others can use up your readings |
 | `CHAINHOME_TRIPS` | Milano, Genova, Alessandria, Piacenza | Where you usually drive to, for the travel times: `Name\|latitude\|longitude`, separated by commas, at most six |
+| `CHAINHOME_TAK` | `false` | `true` opens the feed for [ATAK](#on-the-map-of-atak) |
+| `CHAINHOME_TAK_PORT` | `8187` | Its port on the host |
+| `CHAINHOME_TAK_REACH_KM` | `300` | How far from home it reaches |
 | `CHAINHOME_ALERT_WEBHOOK` or `..._WEBHOOK_FILE` | | Where alerts are sent, see [Alerts on the phone](#alerts-on-the-phone) |
 | `CHAINHOME_ALERTS` | `few` | `off`, `few` or `more`; also on the page |
 | `CHAINHOME_ALERTS_NIGHT` | `true` | Silence from 23 to 7 except for what is serious; also on the page |

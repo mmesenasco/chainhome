@@ -18,7 +18,7 @@ COPY LICENSE NOTICE /app/
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1
 USER 10001:10001
 VOLUME /data
-EXPOSE 8080
+EXPOSE 8080 8087
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
     CMD ["chainhome", "healthcheck"]
 CMD ["chainhome", "serve"]
