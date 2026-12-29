@@ -2,8 +2,7 @@
 
 Air: the stations of Arpa Lombardia, every hour, from the open data of the region. Piedmont has no
 such service for today's values. Wind: OMIRL for Liguria and the ridge, every ten minutes; Arpa
-Lombardia for the Oltrepò and the plain comes some hours late: it is kept for the past, and shown
-only when it is recent.
+Lombardia for the Oltrepò and the plain comes up to a day late: it is kept for the past only.
 """
 
 from __future__ import annotations
@@ -43,6 +42,7 @@ NAMES = {"no2": "Nitrogen dioxide", "o3": "Ozone", "so2": "Sulphur dioxide", "pm
          "pm2_5": "PM2.5", "benzene": "Benzene", "nh3": "Ammonia", "co": "Carbon monoxide"}
 DAILY = ("pm10", "pm2_5")  # often one value a day, published the day after
 REACH = {"air": 80, "wind": 80}  # km
+LATE = 36 * 3600
 GALE = 62  # km/h, force 8
 
 
@@ -202,20 +202,21 @@ class WindMeasured(_Lombardy):
         return out
 
     async def lombardy(self, now: int) -> list[dict[str, Any]]:
+        if now - int(self.db.get_state("wind_measured.asked") or 0) < 3 * 3600:
+            return []
         sensors = {i: s for i, s in (await self.sensors(
             "nf78-nj6b", "tipologia", REACH["wind"])).items()
             if s["what"] in ("Velocità Vento", "Direzione Vento")}
         if not sensors:
             return []
         rows: dict[tuple[str, int], dict[str, Any]] = {}
-        # A day after a silence, otherwise the last hours.
-        silent = now - int(self.db.get_state("wind_measured.asked") or 0) > 3 * 3600
-        since = now - (DAY if silent else 4 * 3600)
-        for i, ts, value, operator in await self.values("647i-nhxk", list(sensors), since):
+        # Values come up to a day late: a shorter window would miss them for good.
+        for i, ts, value, operator in await self.values(
+                "647i-nhxk", list(sensors), now - LATE):
             s = sensors[i]
             row = rows.setdefault((s["station"], ts), {
                 "id": f"L{s['station']}", "name": s["name"], "lat": s["lat"], "lon": s["lon"],
-                "ts": ts})
+                "ts": ts, "late": True})
             if s["what"] == "Direzione Vento":
                 if operator == "1":
                     row["from"] = round(value)
@@ -235,7 +236,7 @@ class WindMeasured(_Lombardy):
                 latest[r["id"]] = r
         for r in latest.values():
             batch.places.append(Place(f"kmh/{r['id']}", r["name"], r["lat"], r["lon"]))
-            if now - r["ts"] > 2 * 3600:
+            if r.get("late") or now - r["ts"] > 2 * 3600:
                 continue
             most = max(r["kmh"], r.get("gust") or 0)
             batch.snapshot.append(Track(r["id"], r["ts"], r["lat"], r["lon"], {

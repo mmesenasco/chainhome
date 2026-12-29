@@ -59,8 +59,11 @@ def test_wind_of_two_regions(config, db):
     assert [r["id"] for r in rows] == ["A"]
     rows.append({"id": "L1", "name": "Plain", "lat": 45.0, "lon": 9.0, "ts": NOW - 600,
                  "kmh": 20.0, "gust": 95.0, "from": 270})
+    rows.append({**rows[-1], "id": "L2", "late": True})
     batch = source.build(rows, NOW)
     assert [(e.kind, e.severity) for e in batch.events] == [("strong_wind", 1), ("strong_wind", 2)]
+    assert [t.entity for t in batch.snapshot] == ["A", "L1"]  # the late one is only for the past
+    assert "kmh/L2" in {s.series for s in batch.samples}
     assert batch.snapshot[1].data["gust"] == 95.0 and batch.data_ts == NOW
 
 

@@ -53,7 +53,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `rain_forecast` | Rain and gusts of the next 24 hours at home, and rain over the valleys upstream of Tortona | every 3 h | ICON-2I RUC of ItaliaMeteo, CC BY 4.0; only the rows around home are downloaded |
 | `wind` | Wind at ten metres over the whole of Italy, every hour for the next twelve, for the animated map | every 3 h | ICON-2I RUC of ItaliaMeteo, CC BY 4.0; about 240 MB a day |
 | `air_measured` | Air as stations measure it: nitrogen dioxide, ozone, sulphur dioxide, benzene, ammonia, dust. With eight weeks of past values | 30 min | Arpa Lombardia, open data. Piedmont does not publish the values of the day |
-| `wind_measured` | Wind as stations measure it, within 80 km | 15 min | OMIRL (Liguria); Arpa Lombardia, some hours late, shown only when recent |
+| `wind_measured` | Wind as stations measure it, within 80 km | 15 min | OMIRL (Liguria); Arpa Lombardia every 3 h, up to a day late, kept for the past only |
 | `flood_zones` | Zones that a flood can reach, within 50 km | 30 days | ISPRA IdroGEO, CC BY 4.0; whether home is in one is worked out here and sent to nobody |
 | `slide_zones` | Where the ground can slide, within 50 km | 30 days | ISPRA IdroGEO, CC BY 4.0 |
 | `meteoalarm` | Countries of Europe with an orange or red weather warning | 2 h | MeteoAlarm, CC BY 4.0 |
