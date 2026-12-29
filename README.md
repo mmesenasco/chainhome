@@ -80,7 +80,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `cyber` | Warnings of CSIRT Italia | 1 h | |
 | `lightning` | Lightning over Europe, from Meteosat | 7 min | 5 to 10 minutes late; places within several kilometres, flashes inside clouds included |
 | `clouds` | Infrared picture of the clouds over Europe | 15 min | One every half hour, kept for a day; low clouds and fog do not show |
-| `fires` | Fires and other heat sources over Europe, from two satellites | 90 min | NASA FIRMS; about 3 hours late, blind under clouds; tells a familiar source from a new one |
+| `fires` | Fires and other heat sources over Europe, from two satellites; with the forecast wind, where their smoke would go in the next six hours | 90 min | NASA FIRMS; about 3 hours late, blind under clouds; tells a familiar source from a new one |
 | `sirens` | Air alerts in Ukraine, by region | 3 min | Two **unofficial** services, one in reserve; never use it for safety |
 | `easa_airspace` | EASA bulletins on airspace over conflict zones | 6 h | |
 | `infrastructure` | Submarine cables and landing points, pipelines, platforms, wind farms, military areas at sea, nuclear plants | 7 days | TeleGeography, **non-commercial use only** (CC BY-NC-SA), and EMODnet; no military areas for Italy |

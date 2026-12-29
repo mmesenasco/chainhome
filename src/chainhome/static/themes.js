@@ -253,6 +253,15 @@ export function skyline(week, own) {
   const hour = week.hours.find((h) => h.ts > now() - HOUR), next = week.days.find((x) => sameDay(x.ts, 1));
   return [hour && `${number(own?.temp ?? hour.temp)}°, ${SKY(hour.code)}.`, next && L(`Domani ${SKY(next.code)}, da ${number(next.min)}° a ${number(next.max)}°.`, `Tomorrow ${SKY(next.code)}, ${number(next.min)}° to ${number(next.max)}°.`)].filter(Boolean).join(" ");
 }
+// The dangers and the charts, for this page and for the box of the expert map.
+export function weekSheet(week, narrow = false) {
+  const wet = (x) => (x.snow >= 0.5 ? L(`${number(x.snow)} cm di neve`, `${number(x.snow)} cm of snow`) : x.mm >= 0.2 ? `${number(x.mm, x.mm < 10 ? 1 : 0)} mm` : "–"), hours = week.hours.filter((h) => h.ts > now() - HOUR), stamp = (ts) => `${upper(shortDay(ts))} ${clock(ts)}`;
+  return { risks: dangers(week), charts: [
+    lineChart({ title: L("Temperatura nelle prossime 48 ore", "Temperature in the next 48 hours"), lines: [{ name: L("Aria", "Air"), colour: AMBER, values: hours.map((h) => [h.ts, h.temp]) }, { name: L("Percepita", "Feels like"), colour: GREY, dash: true, values: hours.filter((h) => h.feels != null).map((h) => [h.ts, h.feels]) }], say: (v) => `${number(v)}°`, stamp, locale: LOCALE }),
+    hourBars({ title: L("Pioggia prevista, millimetri l’ora", "Rain expected, millimetres an hour"), values: hours.map((h) => [h.ts, h.mm || 0]), now: 0, good: new Set(), names: [L("Pioggia", "Rain")], say: (v) => number(v, v < 10 && v % 1 ? 1 : 0), stamp, locale: LOCALE }),
+    narrow ? table({ title: L("La settimana", "The week"), heads: [L("Giorno", "Day"), L("Cielo", "Sky"), L("Gradi", "Degrees"), L("Pioggia", "Rain")], rows: week.days.filter((x) => x.ts > now() - DAY).map((x) => [upper(shortDay(x.ts)), upper(SKY(x.code)), `${number(x.min)}/${number(x.max)}°`, wet(x)]) })
+    : table({ title: L("La settimana", "The week"), heads: [L("Giorno", "Day"), L("Cielo", "Sky"), L("Minima", "Lowest"), L("Massima", "Highest"), L("Pioggia", "Rain"), L("Raffiche", "Gusts")], rows: week.days.filter((x) => x.ts > now() - DAY).map((x) => [{ text: upper(shortDay(x.ts)), strong: true }, upper(SKY(x.code)), { text: `${number(x.min)}°`, colour: warmth(x.min) }, { text: `${number(x.max)}°`, colour: warmth(x.max) }, wet(x), x.gust == null ? "" : `${number(x.gust)} km/h`]) })] };
+}
 const ahead = {
   id: "week", name: L("Prossimi giorni", "Next days"), needs: ["week", "station"], sources: ["week"], reach: 5, view: (d, home) => around(home, 60),
   build(d) {
@@ -261,12 +270,8 @@ const ahead = {
     const [today, next] = week.days.filter((x) => x.ts > now() - DAY), risks = dangers(week), hours = week.hours.filter((h) => h.ts > now() - HOUR), line = (x) => `${upper(SKY(x.code))}${x.mm >= 0.5 ? `, ${number(x.mm)} mm` : ""}${x.gust >= 45 ? L(`, raffiche ${number(x.gust)} km/h`, `, gusts ${number(x.gust)} km/h`) : ""}`;
     const items = [...risks, ...week.days.filter((x) => x.ts > now() - DAY).slice(0, 3).map((x) => ({ tone: "theme", title: `${upper(shortDay(x.ts))}: ${L("da", "from")} ${number(x.min)}° ${L("a", "to")} ${number(x.max)}°`, detail: line(x) }))];
     if (today?.sunrise) items.push({ tone: "quiet", title: L(`Sole dalle ${clock(today.sunrise)} alle ${clock(today.sunset)}`, `Sun from ${clock(today.sunrise)} to ${clock(today.sunset)}`), detail: today.uv >= 3 ? L(`Indice UV fino a ${number(today.uv)}: ${today.uv >= 6 ? "alto, serve protezione" : "moderato"}`, `UV index up to ${number(today.uv)}: ${today.uv >= 6 ? "high, protect yourself" : "moderate"}`) : L("Raggi UV bassi", "Low UV") });
-    const stamp = (ts) => `${upper(shortDay(ts))} ${clock(ts)}`;
     return { marks: [], items, brief: next ? L(`domani ${number(next.min)}°/${number(next.max)}°`, `tomorrow ${number(next.min)}°/${number(next.max)}°`) : "", empty: "", wide: true,
-      charts: [
-        lineChart({ title: L("Temperatura nelle prossime 48 ore", "Temperature in the next 48 hours"), lines: [{ name: L("Aria", "Air"), colour: AMBER, values: hours.map((h) => [h.ts, h.temp]) }, { name: L("Percepita", "Feels like"), colour: GREY, dash: true, values: hours.filter((h) => h.feels != null).map((h) => [h.ts, h.feels]) }], say: (v) => `${number(v)}°`, stamp, locale: LOCALE }),
-        hourBars({ title: L("Pioggia prevista, millimetri l’ora", "Rain expected, millimetres an hour"), values: hours.map((h) => [h.ts, h.mm || 0]), now: 0, good: new Set(), names: [L("Pioggia", "Rain")], say: (v) => number(v, v < 10 && v % 1 ? 1 : 0), stamp, locale: LOCALE }),
-        table({ title: L("La settimana", "The week"), heads: [L("Giorno", "Day"), L("Cielo", "Sky"), L("Minima", "Lowest"), L("Massima", "Highest"), L("Pioggia", "Rain"), L("Raffiche", "Gusts")], rows: week.days.filter((x) => x.ts > now() - DAY).map((x) => [{ text: upper(shortDay(x.ts)), strong: true }, upper(SKY(x.code)), { text: `${number(x.min)}°`, colour: warmth(x.min) }, { text: `${number(x.max)}°`, colour: warmth(x.max) }, x.snow >= 0.5 ? L(`${number(x.snow)} cm di neve`, `${number(x.snow)} cm of snow`) : x.mm >= 0.2 ? `${number(x.mm, x.mm < 10 ? 1 : 0)} mm` : "–", x.gust == null ? "" : `${number(x.gust)} km/h`]) })],
+      charts: weekSheet(week).charts,
       more: L("Previsione di Open-Meteo per il punto di casa, rifatta ogni ora. Oltre i tre giorni è indicativa.", "Forecast of Open-Meteo for the point of home, made again every hour. Beyond three days it is only a hint."),
       news: risks[0] ? { rank: risks[0].rank, tone: risks[0].tone, text: `${number(ownStation(d)?.temp ?? hours[0].temp)}°, ${risks[0].title.charAt(0).toLowerCase()}${risks[0].title.slice(1)}` } : { rank: 0.5, text: skyline(week, ownStation(d)) } };
   },
@@ -289,6 +294,7 @@ const warmthNearby = {
       more: L("I numeri vicino all’Appennino sono misure della rete ligure; per le città valgono gli aeroporti o una stima.", "Numbers near the Apennines are measured by the network of Liguria; for cities they come from airports or a model.") };
   },
 };
+const TOWARDS = ({ path: [a, ...more] }) => { const b = more.at(-1), t = Math.atan2((b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180), b[1] - a[1]) * 180 / Math.PI; return FROM[Math.round((t + 360) / 45) % 8]; };
 const FROM = [L("nord", "north"), L("nord-est", "north-east"), L("est", "east"), L("sud-est", "south-east"), L("sud", "south"), L("sud-ovest", "south-west"), L("ovest", "west"), L("nord-ovest", "north-west")];
 // ---- what is expected, and how often it was right ----
 const sayRain = (one, storm) => { const m = Math.max(5, Math.round((one.due - now()) / 300) * 5); return one.due - now() < 180 ? (storm ? L("Temporale in arrivo adesso", "Storm arriving now") : L("Pioggia in arrivo adesso", "Rain arriving now")) : storm ? L(`Temporale tra circa ${m} minuti`, `Storm in about ${m} minutes`) : L(`Pioggia tra circa ${m} minuti`, `Rain in about ${m} minutes`); };
@@ -469,7 +475,7 @@ const quakes = {
   },
 };
 const fires = {
-  id: "fires", name: L("Incendi", "Fires"), replay: true, needs: ["fires", "seveso"], sources: ["fires"], view: (d, home) => around(home, 190),
+  id: "fires", name: L("Incendi", "Fires"), replay: true, needs: ["fires", "seveso", "smoke"], sources: ["fires"], view: (d, home) => around(home, !centre && !moment && d.smoke?.features?.some((f) => f.properties.home != null) ? 45 : 190),
   build(d, home) {
     const all = near(list(d.fires).filter((f) => now() - f.properties.ts < DAY + 5400), home, 2500);
     const mark = (x) => ({ id: `fire-${x.p.entity}`, at: x.at, shape: "flame", tone: x.p.familiar ? "quiet" : x.d < 100 && x.p.mw >= 10 ? "bad" : "mid", size: x.p.familiar ? 0.85 : 1.1, title: x.p.familiar ? L("Fonte di calore abituale", "Usual heat") : L("Nuova fonte di calore", "New heat source"),
@@ -478,9 +484,13 @@ const fires = {
     const plants = near(list(d.seveso), home, 150), // Most plants are known only by their town: then it is a hint, never the headline.
       beside = local.filter((x) => x.d < 60).map((x) => ({ x, plant: plants.find((p) => km(p.at, x.at) < (p.p.exact ? 1.5 : 3)) })).filter((x) => x.plant).sort((a, b) => b.plant.p.exact - a.plant.p.exact)[0], sure = beside?.plant.p.exact;
     const danger = beside ? [{ id: "danger", at: beside.x.at, shape: "flame", tone: sure ? "bad" : "mid", size: 1.4, title: sure ? L("Calore vicino a un impianto a rischio", "Heat near a dangerous plant") : L("Calore in un comune con impianti a rischio", "Heat in a town with dangerous plants"), detail: `${beside.plant.p.name}, ${beside.plant.p.town}`, note: L("Impianto con sostanze pericolose (direttiva Seveso). Può essere il suo normale funzionamento: conta quello che dicono i Vigili del Fuoco.", "A plant with dangerous substances (Seveso directive). It may be its normal work: what counts is what the fire brigade says.") }] : [];
-    return { marks: [...all.map(mark), ...danger], items: [...danger, ...fresh.filter((x) => x.d < 300).slice(0, 6).map((x) => { const m = mark(x); return { ...m, detail: `${away(x.d)}, ${when(x.p.ts)}` }; })], brief: local.length ? L(`${local.length} entro 100 km`, `${local.length} within 100 km`) : L("nessuno vicino", "none nearby"),
-      empty: L("Nessuna nuova fonte di calore entro 300 km nell’ultimo giorno.", "No new heat source within 300 km in the last day."), more: L("Il satellite passa poche volte al giorno e non vede sotto le nubi.", "The satellite passes a few times a day and cannot see through cloud."),
-      news: sure ? { rank: 4, tone: "bad", text: L("Calore vicino a un impianto a rischio", "Heat near a dangerous plant") } : local.length ? { rank: local.some((x) => x.p.mw >= 10) ? 2 : 1, tone: "mid", text: L(`Fonte di calore vista ${away(local[0].d)}`, `Heat source ${away(local[0].d)}`) } : null };
+    // Only for the present and for home: elsewhere the hours of arrival would be those of another place.
+    const plumes = moment || !d.smoke?.active ? [] : d.smoke.features.filter((f) => f.geometry.type === "Polygon"), course = (id) => plumes.find((f) => f.properties.fire === id)?.properties, reach = centre ? null : plumes.map((f) => f.properties).filter((p) => p.home != null).sort((a, b) => a.home - b.home)[0];
+    const goes = (p) => (!p ? "" : p.calm ? L("Con poco vento il fumo resterebbe lì", "With little wind smoke would stay there") : L(`Il fumo andrebbe verso ${TOWARDS(p)}`, `Smoke would go ${TOWARDS(p)}`)), soon = reach && (reach.home < 30 ? L("subito", "at once") : L(`verso le ${clock(now() + reach.home * 60)}`, `around ${clock(now() + reach.home * 60)}`));
+    const warned = reach ? [{ tone: "mid", title: L("Il vento porterebbe il fumo verso casa", "The wind would carry smoke towards home"), detail: L(`Dalla fonte di calore a ${number(reach.km)} km, ${soon}`, `From the heat source ${number(reach.km)} km away, ${soon}`) }] : [];
+    return { shade: plumes.map((f) => ({ ...f, properties: { tone: f.properties.home != null && !centre ? "mid" : "quiet" } })), marks: [...all.map(mark), ...danger], items: [...danger, ...warned, ...fresh.filter((x) => x.d < 300).slice(0, 6).map((x) => { const m = mark(x); return { ...m, detail: [`${away(x.d)}, ${when(x.p.ts)}`, goes(course(x.p.entity))].filter(Boolean).join(". ") }; })], brief: local.length ? L(`${local.length} entro 100 km`, `${local.length} within 100 km`) : L("nessuno vicino", "none nearby"),
+      empty: L("Nessuna nuova fonte di calore entro 300 km nell’ultimo giorno.", "No new heat source within 300 km in the last day."), more: L("Il satellite passa poche volte al giorno e non vede sotto le nubi.", "The satellite passes a few times a day and cannot see through cloud.") + (plumes.length ? L(" Le strisce mostrano dove il vento previsto porterebbe il fumo nelle prossime sei ore: è un calcolo, e può darsi che non stia bruciando nulla.", " The bands show where the forecast wind would carry smoke in the next six hours: it is worked out, and something may not be burning.") : ""),
+      news: sure ? { rank: 4, tone: "bad", text: L("Calore vicino a un impianto a rischio", "Heat near a dangerous plant") } : reach && reach.mw >= 10 ? { rank: 3, tone: "mid", text: L("Il vento porterebbe del fumo verso casa", "The wind would carry smoke towards home") } : local.length ? { rank: local.some((x) => x.p.mw >= 10) ? 2 : 1, tone: "mid", text: L(`Fonte di calore vista ${away(local[0].d)}`, `Heat source ${away(local[0].d)}`) } : null };
   },
 };
 const AIR = [L("buona", "good"), L("discreta", "fair"), L("moderata", "moderate"), L("scarsa", "poor"), L("molto scarsa", "very poor"), L("pessima", "extremely poor")];

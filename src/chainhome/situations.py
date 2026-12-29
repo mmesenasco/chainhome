@@ -28,6 +28,7 @@ from . import normal
 from .config import Config
 from .db import Database
 from .geo import distance_km
+from .smoke import reaches_home
 
 HOUR, DAY = 3600, 86400
 ROME = ZoneInfo("Europe/Rome")
@@ -192,7 +193,9 @@ class View:
                 "lat": lat, "lon": lon}
 
     def smoke(self, lat: float, lon: float) -> bool:
-        """Does the wind of now blow from there towards home?"""
+        """Would the wind carry smoke from there to the house in the next hours?"""
+        if (sure := reaches_home(self.db, self.config, lat, lon, self.now)) is not None:
+            return sure
         for x in self.present("wind", 12 * HOUR):
             hour = min(x["hours"], key=lambda h: abs(h["ts"] - self.now), default=None)
             if hour and hour["kmh"] >= 4:
