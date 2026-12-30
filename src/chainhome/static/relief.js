@@ -38,7 +38,7 @@ export const style = (tiles) => ({
   sources: {
     osm: { type: "vector", url: `${tiles}/planet` }, relief: dem(), terrain: dem(),
     picture: { type: "image", url: "/static/blank.png", coordinates: [[-0.01, 0.01], [0.01, 0.01], [0.01, -0.01], [-0.01, -0.01]] },
-    shade: EMPTY, lines: EMPTY, trains: EMPTY, rings: EMPTY, marks: EMPTY, chosen: EMPTY,
+    shade: EMPTY, lines: EMPTY, rails: EMPTY, trains: EMPTY, rings: EMPTY, marks: EMPTY, chosen: EMPTY,
   },
   layers: [
     { id: "ground", type: "background", paint: { "background-color": NONE } },
@@ -51,6 +51,10 @@ export const style = (tiles) => ({
     { id: "shade", type: "fill", source: "shade", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.3 } },
     { id: "border", type: "line", source: "osm", "source-layer": "boundary", filter: ["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1]], paint: { "line-color": NONE, "line-width": 1.2 } },
     line("minor", ["secondary", "tertiary"], 10, 1.1), line("main", ["trunk", "primary"], 8, 1.8), line("motor", ["motorway"], 5, 3), line("rail", ["rail"], 8, 1.7),
+    // As on paper maps: a light line cut by dark ties. Shown only where trains run on it.
+    { id: "rails-edge", type: "line", source: "rails", layout: { visibility: "none", "line-cap": "round" }, paint: { "line-color": "#0B1220", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 2.6, 12, 7], "line-opacity": 0.7 } },
+    { id: "rails", type: "line", source: "rails", layout: { visibility: "none" }, paint: { "line-color": "#C9D8EA", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.4, 12, 4.2] } },
+    { id: "rails-ties", type: "line", source: "rails", minzoom: 7, layout: { visibility: "none" }, paint: { "line-color": "#33465F", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.8, 12, 2.6], "line-dasharray": [3, 3] } },
     { id: "lines", type: "line", source: "lines", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": ["interpolate", ["linear"], ["zoom"], 5, 1.5, 12, 5], "line-opacity": 0.85 } },
     { id: "rings", type: "line", source: "rings", paint: { "line-color": "#7FE0B0", "line-width": 1.4, "line-opacity": 0.5 } },
     ...trainLayers("train", "trains"),

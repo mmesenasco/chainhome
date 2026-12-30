@@ -307,20 +307,32 @@ class PowerPrices(Entsoe):
             except (RuntimeError, ValueError) as exc:
                 if "token" in str(exc):
                     raise
-                silent.append(code)
+                silent.append(f"{code} ({exc})")
             await asyncio.sleep(0.3)
+        if not self.day(found.get("IT", {}), now):
+            # The other collector asks for the same price every half hour: what it has is good.
+            found["IT"] = {r["ts"]: r["value"] for r in self.db.rows(
+                "SELECT ts, value FROM samples WHERE source='entsoe' AND series='price/north' "
+                "AND ts >= ?", (start,))}
         batch = self.prices(found, now)
+        told = {t.entity for t in batch.snapshot}
+        silent += [f"{c} (no price for today)" for c in found if c not in told]
         if silent:
-            batch.note += f"; PARTIAL, no answer for {', '.join(silent)}"
+            batch.note += f"; PARTIAL, missing {', '.join(silent)}"
         return batch
+
+    @staticmethod
+    def day(rows: dict[int, float], now: int) -> dict[int, float]:
+        """The prices of today in Rome, if there are enough of them to speak of a day."""
+        today = datetime.fromtimestamp(now, ROME).date()
+        out = {t: v for t, v in rows.items() if datetime.fromtimestamp(t, ROME).date() == today}
+        return out if len(out) >= 12 else {}
 
     def prices(self, found: dict[str, dict[int, float]], now: int) -> Batch:
         batch = Batch(snapshot=[])
-        today = datetime.fromtimestamp(now, ROME).date()
         for code, rows in found.items():
-            day = {t: v for t, v in rows.items()
-                   if datetime.fromtimestamp(t, ROME).date() == today}
-            if len(day) < 12:
+            day = self.day(rows, now)
+            if not day:
                 continue
             here = max((t for t in day if t <= now), default=min(day))
             mean = round(sum(day.values()) / len(day), 1)

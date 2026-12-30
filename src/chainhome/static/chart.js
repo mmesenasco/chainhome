@@ -78,21 +78,27 @@ export function bars({ title, rows, note = "" }) {
 }
 // A row of days for each service, as status pages do. rows: { name, values: [[ts, level]] }.
 const STATE = [GREEN, "#e8b93c", "#e8803c", "#e0524d"];
-export function statusStrip({ title, rows, days, now, names, none, stamp, cells = 28 }) {
-  const span = days * 86400 / cells, start = Math.ceil(now / span) * span - days * 86400, said = div("chart-said"), rest = () => said.replaceChildren(...[...names.map((n, i) => [n, STATE[i]]), [none, "#33445f"]].map(([n, colour]) => { const i = document.createElement("i"); i.style.borderTopColor = colour; return node("span", {}, i, n); }));
+export function statusStrip({ title, note = "", rows, days, now, names, none, stamp, today, locale, parts = 4 }) {
+  // Whole days of the reader, today last: each has its name under it. What has not come yet stays empty.
+  const midnight = (back) => { const d = new Date(now * 1000); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - back); return d.getTime() / 1000; };
+  const week = Array.from({ length: days }, (_, i) => [midnight(days - 1 - i), midnight(days - 2 - i)]), said = div("chart-said"), rest = () => said.replaceChildren(...[...names.map((n, i) => [n, STATE[i]]), [none, "#33445f"]].map(([n, colour]) => { const i = document.createElement("i"); i.style.borderTopColor = colour; return node("span", {}, i, n); }));
   rest();
-  const box = div("chart strip", node("b", { textContent: title }), said);
+  const box = div("chart strip", node("b", { textContent: title }), ...(note ? [div("chart-said", note)] : []), said);
   for (const r of rows) {
     const line = div("strip-cells");
-    for (let c = 0; c < cells; c++) {
-      const from = start + c * span, some = r.values.filter(([t]) => t >= from && t < from + span).map((p) => p[1]), worst = some.length ? Math.max(...some) : null, cell = document.createElement("i");
-      cell.style.background = worst == null ? "#33445f" : STATE[Math.min(3, Math.round(worst))];
-      cell.onpointerenter = () => { said.textContent = `${r.name}, ${stamp(from)}: ${worst == null ? none : names[Math.min(3, Math.round(worst))]}`; };
-      line.append(cell);
+    for (const [start, end] of week) {
+      const one = div("strip-day");
+      for (let c = 0; c < parts; c++) {
+        const span = (end - start) / parts, from = start + c * span, to = from + span, some = r.values.filter(([t]) => t >= from && t < to).map((p) => p[1]), worst = some.length ? Math.max(...some) : null, cell = document.createElement("i");
+        if (from > now) cell.className = "later"; else { cell.style.background = worst == null ? "#33445f" : STATE[Math.min(3, Math.round(worst))]; cell.onpointerenter = () => { said.textContent = `${r.name}, ${stamp(from, to)}: ${worst == null ? none : names[Math.min(3, Math.round(worst))]}`; }; }
+        one.append(cell);
+      }
+      line.append(one);
     }
     line.onpointerleave = rest;
     box.append(div("strip-row", node("span", { textContent: r.name }), line));
   }
+  box.append(div("strip-row strip-days", node("span"), div("strip-cells", ...week.map(([start], i) => { const d = new Date(start * 1000); return node("span", { className: "strip-day", textContent: i === days - 1 ? today : `${d.toLocaleDateString(locale, { weekday: "short" })} ${d.getDate()}` }); }))));
   return box;
 }
 // heads: names of the columns; rows: cells as text, or { text, url, colour, strong }.
