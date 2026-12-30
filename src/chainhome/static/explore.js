@@ -4,6 +4,7 @@ import * as maplibregl from "./vendor/maplibre-gl.mjs";
 import { choice, dayNow, style, look } from "./relief.js";
 import { dayAt } from "./past.js";
 import { FARTHEST, FIRST, NEAREST, RADAR, bandAt, compose, reachAt, reachWords, rings, within } from "./radar.js";
+import { tagsOn } from "./tags.js";
 import { TONES, picture, trainFeatures } from "./symbols.js";
 import { compass, windBox, windOn } from "./wind.js";
 import { L, LOCALE, THEMES, around, clock, compared, houseLevel, km, setCentre, setClock, skyline, when } from "./themes.js";
@@ -126,6 +127,9 @@ function setMarks(map, doc, theme) {
   const features = doc.marks.map((m) => point(m, theme));
   for (const id of new Set(features.map((f) => f.properties.icon))) drawIcon(map, id);
   map.getSource("marks").setData(fc(features));
+  // The most telling first: they choose their place before the others.
+  const telling = new Set((doc.items || []).map((i) => i.id)), rank = (m) => (telling.has(m.id) ? 0 : m.tone === "quiet" ? 2 : 1);
+  map.tags?.set(doc.marks.filter((m) => m.tag).sort((a, b) => rank(a) - rank(b)).map((m) => ({ ...m, color: colour(m.tone, theme) })));
   map.running = doc.marks.filter((m) => m.run).map((m) => m.run);
   setTrains(map);
 }
@@ -569,6 +573,7 @@ function grounds({ proofs, story }) {
 }
 let keep = null; // a place to stay on when moving to another path
 function pick(m) {
+  requestAnimationFrame(() => map?.tags?.again()); // the card may have come over some labels, or left them free
   chosen = m;
   const box = $("card");
   box.hidden = !m;
@@ -638,8 +643,12 @@ const openMap = () => (opening ||= (async () => {
   map = makeMap("map", { center: home, zoom: 9 });
   map.getCanvas().setAttribute("aria-label", L("Mappa", "Map"));
   await ready(map);
+  // The panels that a label must not go under, and the name of the house.
+  map.tags = tagsOn(map, () => { const p = map.project(home); return [[p.x - 14, p.y - 14, p.x + 58, p.y + 14], ...[...document.querySelectorAll("#page > *, #sheet, #card, #player, #controls")].filter((n) => !n.hidden && n.offsetWidth).map((n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })]; });
   map.on("click", (e) => {
     if (!view.theme) return;
+    const told = map.tags.find(e.point), tagged = told && view.docs[view.stage]?.marks.find((m) => m.id === told);
+    if (tagged) { choose(tagged); return; }
     const r = 14, [hit] = map.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], { layers: ["marks", "moving"] })
       .sort((a, b) => { const away = (f) => { const p = map.project(f.geometry.coordinates); return Math.hypot(p.x - e.point.x, p.y - e.point.y); }; return away(a) - away(b); });
     const mark = hit && view.docs[view.stage]?.marks.find((m) => m.id === hit.properties.id);
@@ -647,6 +656,10 @@ const openMap = () => (opening ||= (async () => {
   });
   let waiting = 0;
   map.on("zoom", () => { if (map.running?.length) waiting ||= requestAnimationFrame(() => { waiting = 0; setTrains(map); }); });
+  map.on("mousemove", (e) => {
+    const told = map.tags.find(e.point), near = told || map.queryRenderedFeatures([[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]], { layers: ["moving"] })[0]?.properties.id || null;
+    map.tags.point(near); if (told) map.getCanvas().style.cursor = "pointer"; else if (!near) map.getCanvas().style.cursor = "";
+  });
   map.on("mousemove", ["marks", "moving"], () => { map.getCanvas().style.cursor = view.theme ? "pointer" : ""; });
   map.on("mouseleave", ["marks", "moving"], () => { map.getCanvas().style.cursor = ""; });
   map.on("zoom", scale); map.on("resize", scale);

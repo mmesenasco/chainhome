@@ -23,6 +23,7 @@ from . import (
     infrastructure,
     names,
     normal,
+    operators,
     radar,
     records,
     replay,
@@ -152,8 +153,10 @@ async def api_tracks(request: web.Request) -> web.Response:
         [*params, _int(request, "limit", 2000, 1, 10000)],
     )
     return web.json_response({"type": "FeatureCollection", "features": [
-        _feature(r, json.loads(r["data"]) | {k: r[k] for k in ("source", "entity", "ts")})
-        for r in rows
+        _feature(r, data | {k: r[k] for k in ("source", "entity", "ts")} | (
+            operators.who(request.app[DB], r["entity"], data.get("flight", ""))
+            if r["source"].startswith("adsb") else {}))
+        for r in rows for data in (json.loads(r["data"]),)
     ]})
 
 

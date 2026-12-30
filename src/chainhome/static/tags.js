@@ -1,0 +1,83 @@
+// Labels beside the aircraft, as on the screen of a controller: a small box tied to its aircraft by
+// a line, that looks for a free place around it. Where there is no room only the code stays, then
+// nothing; an aircraft under the pointer always shows all of it.
+const INK = "#F3F7FC", DIM = "#C3D0E2", BOX = "rgb(11 20 36 / .88)", FONT = "Archivo, system-ui, sans-serif";
+const PAD = 7, LINE = 17, NEAR = 20, FAR = 46;
+// Up and to the right first, as controllers have it; then around, near and further away.
+const SIDES = [[1, -1], [1, 1], [-1, -1], [-1, 1], [1, 0], [-1, 0], [0, -1], [0, 1]];
+export const PLACES = [NEAR, FAR].flatMap((far) => SIDES.map(([x, y]) => [x, y, far]));
+const hits = (a, b, gap = 0) => a[0] < b[2] + gap && a[2] > b[0] - gap && a[1] < b[3] + gap && a[3] > b[1] - gap;
+const box = (x, y, w, h, [dx, dy, far]) => {
+  const cx = x + dx * far * (dy ? 0.75 : 1), cy = y + dy * far * (dx ? 0.75 : 1), left = dx > 0 ? cx : dx < 0 ? cx - w : cx - w / 2, top = dy > 0 ? cy : dy < 0 ? cy - h : cy - h / 2;
+  return [left, top, left + w, top + h];
+};
+// Where each label goes. `items` come in order of importance, with x, y and sizes [[w, h] whole, [w, h] short];
+// `walls` are the panels of the page; `was` is the place each one had, kept while it is still free.
+export function arrange(items, walls, [width, height], was = new Map(), first = null) {
+  const planes = items.map((i) => [i.x - 9, i.y - 9, i.x + 9, i.y + 9]), taken = [], out = new Map(), edge = 6;
+  const inside = (b) => b[0] >= edge && b[1] >= edge && b[2] <= width - edge && b[3] <= height - edge && !walls.some((w) => hits(b, w, 4));
+  const free = (b, own) => inside(b) && !taken.some((t) => hits(b, t, 3)) && !planes.some((p, i) => i !== own && hits(b, p));
+  const order = items.map((_, i) => i).sort((a, b) => (items[b].id === first) - (items[a].id === first));
+  for (const i of order) {
+    const { id, x, y, sizes } = items[i];
+    if (x < 0 || y < 0 || x > width || y > height || walls.some((w) => x > w[0] && x < w[2] && y > w[1] && y < w[3])) continue;
+    const old = was.get(id), tries = [];
+    for (let size = 0; size < sizes.length; size++) {
+      if (old && old.size === size) tries.push([size, old.place]);
+      for (let place = 0; place < PLACES.length; place++) tries.push([size, place]);
+    }
+    let found = tries.find(([size, place]) => free(box(x, y, ...sizes[size], PLACES[place]), i));
+    if (!found && id === first) found = tries.find(([size, place]) => inside(box(x, y, ...sizes[size], PLACES[place])));
+    if (!found) continue;
+    const at = box(x, y, ...sizes[found[0]], PLACES[found[1]]);
+    taken.push(at); out.set(id, { size: found[0], place: found[1], at });
+  }
+  return out;
+}
+
+export function tagsOn(map, walls) {
+  const canvas = document.createElement("canvas"), pen = canvas.getContext("2d");
+  canvas.className = "tags"; canvas.setAttribute("aria-hidden", "true");
+  map.getCanvasContainer().append(canvas);
+  let items = [], shown = new Map(), under = null, blocks = [];
+  const font = (weight, size) => `${weight} ${size}px ${FONT}`;
+  const wide = (text, f) => { pen.font = f; return pen.measureText(text).width; };
+  const measure = (t) => {
+    const head = wide(t.code, font(700, 14)) + (t.kind ? 8 + wide(t.kind, font(500, 12.5)) : 0), rows = [t.who, t.move].filter(Boolean);
+    return [[Math.ceil(Math.max(head, ...rows.map((r) => wide(r, font(500, 13)))) + PAD * 2 + 3), PAD * 2 + LINE * (1 + rows.length) - 3], [Math.ceil(wide(t.code, font(700, 13)) + 13), 21]];
+  };
+  const draw = () => {
+    const { clientWidth: w, clientHeight: h } = map.getContainer(), ratio = Math.min(devicePixelRatio, 2);
+    if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) { canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio); canvas.style.width = `${w}px`; canvas.style.height = `${h}px`; }
+    pen.setTransform(ratio, 0, 0, ratio, 0, 0); pen.clearRect(0, 0, w, h);
+    if (!items.length) { shown = new Map(); return; }
+    const placed = items.map((i) => { const p = map.project(i.at); return { ...i, x: p.x, y: p.y }; });
+    shown = arrange(placed, blocks, [w, h], shown, under);
+    pen.textBaseline = "alphabetic";
+    for (const i of placed) {
+      const s = shown.get(i.id); if (!s) continue;
+      const [l, t, r, b] = s.at, ex = Math.max(l, Math.min(i.x, r)), ey = Math.max(t, Math.min(i.y, b)), far = Math.hypot(ex - i.x, ey - i.y) || 1;
+      pen.strokeStyle = i.color; pen.lineWidth = 1.3; pen.globalAlpha = 0.85; pen.beginPath(); pen.moveTo(i.x + (ex - i.x) * Math.min(1, 11 / far), i.y + (ey - i.y) * Math.min(1, 11 / far)); pen.lineTo(ex, ey); pen.stroke(); pen.globalAlpha = 1;
+      pen.fillStyle = BOX; pen.beginPath(); pen.roundRect(l, t, r - l, b - t, 5); pen.fill();
+      if (i.id === under) { pen.strokeStyle = i.color; pen.stroke(); }
+      pen.fillStyle = i.color; pen.fillRect(l, t + 4, 2.5, b - t - 8);
+      pen.fillStyle = INK;
+      if (s.size) { pen.font = font(700, 13); pen.fillText(i.tag.code, l + 8, t + 15); continue; }
+      let y = t + PAD + 11; const x = l + PAD + 3;
+      pen.font = font(700, 14); pen.fillText(i.tag.code, x, y);
+      if (i.tag.kind) { const at = x + pen.measureText(i.tag.code).width + 8; pen.font = font(500, 12.5); pen.fillStyle = DIM; pen.fillText(i.tag.kind, at, y); }
+      pen.font = font(500, 13);
+      for (const [row, ink] of [[i.tag.who, DIM], [i.tag.move, INK]]) if (row) { y += LINE; pen.fillStyle = ink; pen.fillText(row, x, y); }
+    }
+  };
+  const again = () => { blocks = items.length ? walls() : []; draw(); };
+  map.on("render", draw); map.on("resize", again); map.on("moveend", again);
+  document.fonts?.ready.then(() => { for (const i of items) i.sizes = measure(i.tag); again(); });
+  return {
+    set(marks) { items = marks.map((m) => ({ id: m.id, at: m.at, color: m.color, tag: m.tag, sizes: measure(m.tag) })); if (!items.some((i) => i.id === under)) under = null; again(); },
+    again,
+    // The aircraft whose label is at this point of the map.
+    find({ x, y }) { for (const [id, s] of shown) if (x >= s.at[0] && x <= s.at[2] && y >= s.at[1] && y <= s.at[3]) return id; return null; },
+    point(id) { if (id === under) return; under = id; draw(); },
+  };
+}

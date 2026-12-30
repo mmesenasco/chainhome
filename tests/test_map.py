@@ -47,7 +47,7 @@ def test_page_loads_only_its_own_files(config, db):
 
 def test_the_guided_view_loads_only_its_own_files(config, db):
     files = ("explore.js", "explore.css", "themes.js", "relief.js", "symbols.js", "wind.js",
-             "chart.js", "radar.js", "vendor/archivo.woff2")
+             "chart.js", "radar.js", "tags.js", "vendor/archivo.woff2")
     [(response, page), *_] = ask(config, db, "/explore", *(f"/static/{f}" for f in files[:4]))
     policy = response.headers["Content-Security-Policy"]
     assert "font-src 'self';" in policy
