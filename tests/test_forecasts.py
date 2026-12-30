@@ -111,3 +111,16 @@ def test_a_late_radar_says_nothing_of_the_next_hour(config, db):
     play(config, db, [-160] * 8)
     assert forecasts.report(db, T0 + 2 * 3600)["now"] is None
     assert json.loads(db.get_state("forecasts.now"))["ts"] == T0 + 2100
+
+
+def test_what_falls_upwind_is_told(config):
+    field = np.zeros((200, 200))
+    field[95:106, 45:66] = 35  # rain 45 km to the west of home
+    move = nowcast.Motion(45.0, 0.0, 0.9)
+    home = (44.9, 8.87)
+    there = forecasts.upstream(field, (100, 100), move, 1.0, home)
+    assert there["falls"] == "rain" and there["lon"] < 8.4 and there["town"]
+    calm = nowcast.Motion(0.0, 45.0, 0.9)
+    assert forecasts.upstream(field, (100, 100), calm, 1.0, home)["falls"] == "dry"
+    fast = nowcast.Motion(105.0, 0.0, 0.9)
+    assert forecasts.upstream(field, (100, 100), fast, 1.0, home)["falls"] == "unknown"

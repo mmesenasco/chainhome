@@ -12,6 +12,7 @@ import json
 import math
 import time
 from datetime import datetime, timedelta
+from functools import cache
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -30,6 +31,7 @@ STEP = 5 * MINUTE  # between two pictures
 AROUND = 130  # km of picture on each side of home
 OVER = 2.5  # km around home that must see the rain
 # Kind: echo in dBZ, part of the circle that makes it real, part upstream that makes a forecast.
+DRIZZLE = 15.0  # dBZ: clouds that let little or nothing fall
 RAIN: dict[str, tuple[float, float, float]] = {
     "rain_hour": (nowcast.RAIN, 0.12, 0.25), "storm_hour": (nowcast.STORM, 0.05, 0.15)}
 # How often it rained within the hour for each part of the area upstream that was wet, on 14,500
@@ -96,6 +98,30 @@ def series(db: Database, source: str, name: str, since: int, until: int | None =
         "ORDER BY ts", (source, name, since, until or 2**40))]
 
 
+def upstream(field: np.ndarray, at: tuple[float, float], move: nowcast.Motion, pixel: float,
+             home: tuple[float, float]) -> dict[str, Any]:
+    """The place whose clouds will be over home in an hour, and what falls there now."""
+    lat = home[0] - move.south / 111.2
+    lon = home[1] - move.east / (111.32 * math.cos(math.radians(home[0])))
+    row, col = at[0] - move.south / pixel, at[1] - move.east / pixel
+    parts = [nowcast.share(field, row, col, 3, pixel, floor)
+             for floor in (nowcast.STORM, nowcast.RAIN, DRIZZLE)]
+    falls = "unknown" if parts[0] is None else next(
+        (name for name, part, enough in zip(("storm", "rain", "drizzle"), parts, (.1, .25, .3),
+                                            strict=True) if part >= enough), "dry")
+    town = min(towns(), key=lambda t: distance_km(lat, lon, t[1], t[2]))
+    known = distance_km(lat, lon, town[1], town[2]) <= 12
+    return {"lat": round(lat, 3), "lon": round(lon, 3), "falls": falls,
+            "town": town[0] if known else None}
+
+
+@cache
+def towns() -> list[list[Any]]:
+    """Italian towns that most people here have heard of."""
+    kept = json.loads((Path(__file__).parent / "towns.json").read_text("utf-8"))
+    return [t for t in kept if t[3] >= 500]
+
+
 def within_the_hour(db: Database, config: Config, pictures: list[tuple[int, list[str], Path]]
                     ) -> str:
     """Rain and storms over home, from the last pictures of the radar."""
@@ -128,7 +154,8 @@ def within_the_hour(db: Database, config: Config, pictures: list[tuple[int, list
     now: dict[str, Any] = {"ts": ts, "kinds": {}}
     if move and move.speed >= 3:
         now |= {"kmh": round(move.speed),
-                "from": round(math.degrees(math.atan2(-move.east, move.south)) % 360)}
+                "from": round(math.degrees(math.atan2(-move.east, move.south)) % 360),
+                "there": upstream(field, (row, col), move, pixel, home)}
     for kind, (floor, real, enough) in RAIN.items():
         over = series(db, SOURCE, f"over/{kind}", ts - 65 * MINUTE)
         judge(book, kind, real, ts, over)

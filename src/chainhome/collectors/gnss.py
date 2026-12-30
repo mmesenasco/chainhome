@@ -43,20 +43,21 @@ def circles(area: tuple[float, float, float, float] = AREA) -> list[tuple[float,
     return out
 
 
-def disturbed(rated: int, degraded: int) -> int:
+def disturbed(rated: int, degraded: int, least: int = 5) -> int:
     """0 fine, 1 some trouble, 2 much. One aircraft is taken away: it may just be faulty.
 
     The same idea as gpsjam.org, with a higher first step: over quiet countries two or three
-    aircraft in a hundred always report a poor position.
+    aircraft in a hundred always report a poor position. `least` is for a day of readings.
     """
     share = (degraded - 1) / rated if rated else 0
-    return 0 if degraded < 5 or share < 0.05 else 2 if share >= 0.12 else 1
+    return 0 if degraded < least or share < 0.05 else 2 if share >= 0.12 else 1
 
 
 class Gnss(Collector):
     name = "gnss_europe"
     interval = 60
     max_data_age = 1800
+    FIRST = 10  # seconds between circles until Europe has been seen once: 33 requests
     cell_days = 8
     attribution = "adsb.fi (https://adsb.fi), personal and non-commercial use"
 
@@ -64,15 +65,25 @@ class Gnss(Collector):
         super().__init__(*args, **kwargs)
         self.round = circles()
         self.started = int(time.time())
+        self.set_pace()
         self.hour = 0
         self.seen: dict[str, dict[str, bool | None]] = {}  # cell, then aircraft: this hour only
+
+    def set_pace(self) -> None:
+        """Nothing to show before the first round, or after half a day off: then it hurries."""
+        done = int(self.db.get_state("gnss.round") or 0)
+        self.interval = type(self).interval if time.time() - done < 43200 else self.FIRST
 
     async def collect(self) -> Batch:
         turn = int(self.db.get_state("gnss.turn") or 0) % len(self.round)
         self.db.set_state("gnss.turn", str(turn + 1))  # also when it fails: the next one may not
         lat, lon = self.round[turn]
         _, body, _ = await self.get(f"{API}/lat/{lat}/lon/{lon}/dist/250")
-        return self.build(body, int(time.time()), turn)
+        batch = self.build(body, int(time.time()), turn)
+        if turn == len(self.round) - 1:
+            self.db.set_state("gnss.round", str(int(time.time())))
+        self.set_pace()
+        return batch
 
     def build(self, body: bytes, now: int, turn: int = 0) -> Batch:
         doc = json.loads(body)

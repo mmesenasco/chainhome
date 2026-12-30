@@ -99,11 +99,19 @@ def first_delay(
     return max(due, min(asked, 86400), 0)
 
 
+def unreached(exc: BaseException) -> bool:
+    """The connection was never made: a hiccup of a line, most of the times."""
+    names = ("ConnectionTimeoutError", "ClientConnectorError", "ClientConnectorDNSError")
+    return type(exc).__name__ in names or any(n in str(exc) for n in names)
+
+
 async def run_forever(collector: Collector, *, updated: bool = False) -> None:
     failures = 0
     # Spread the first requests so a restart does not hit every source at once.
     delay = first_delay(collector, updated=updated)
-    await asyncio.sleep(delay + random.uniform(0, 5))  # noqa: S311
+    # After an update they all are due: seventy connections in a few seconds are too many for a
+    # home line, and some would fail for no fault of the source.
+    await asyncio.sleep(delay + random.uniform(0, 60 if updated else 5))  # noqa: S311
     while True:
         started = time.monotonic()
         try:
@@ -132,6 +140,8 @@ async def run_forever(collector: Collector, *, updated: bool = False) -> None:
             delay = min(collector.interval * 2 ** min(failures - 1, 6), MAX_BACKOFF)
             # Never faster than usual, but a daily source is not left for a whole day.
             delay = max(delay, min(collector.interval, MAX_BACKOFF))
+            if failures == 1 and unreached(exc):
+                delay = min(delay, 120)  # no request has reached the source: once, it is soon
             log.warning("%s: failed (%d in a row), %s", collector.name, failures, error)
         elapsed = time.monotonic() - started
         await asyncio.sleep(max(delay - elapsed, 1) * random.uniform(1.0, 1.05))  # noqa: S311
