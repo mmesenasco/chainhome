@@ -141,3 +141,16 @@ def test_every_source_can_be_described(config, db):
                  "attribution": c.attribution}
         text = health.request(c, state, None, [state], config, "en", code=True)
         assert f"class {cls.__name__}" in text and len(text) < 40_000, c.name
+
+
+def test_the_last_reading_is_told_in_plain_words():
+    def told(error="", note="", state="blind", lang="it"):
+        return health.plainly({"error": error, "note": note, "state": state}, lang)
+
+    assert told("rate limited, waiting 43105 s") == "Troppe richieste: riprova tra 12 ore."
+    assert told("RuntimeError: ENTSO-E refuses the token: check X").startswith("La chiave")
+    assert told("ClientResponseError 504, message='Gateway Timeout'", state="ok") == (
+        "Ci mette troppo a rispondere. I dati di prima valgono ancora.")
+    assert told("ValueError: no rows", lang="en") == "The answer is not the expected one."
+    assert told(note="3 of 4, PARTIAL: x", state="ok") == "Risponde solo in parte."
+    assert told(note="32 thermometers", state="ok") == "Nessun problema."

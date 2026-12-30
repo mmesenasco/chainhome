@@ -43,3 +43,8 @@ footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 14px max(28px, 
 .note { padding: 12px 16px; border-left: 3px solid #ffc55c; background: #1a2539; border-radius: 0 12px 12px 0; }
 .told { margin: 0; padding: 0; list-style: none; } .told li { display: grid; grid-template-columns: 150px 1fr max-content; gap: 4px 18px; padding: 10px 0; border-top: 1px solid var(--line); } .told time, .told small { color: var(--dim); font-size: 14.5px; } .told span { display: block; color: var(--dim); font-size: 15.5px; }
 @media (max-width: 760px) { .told li { grid-template-columns: 1fr max-content; } .told div { grid-column: 1 / -1; order: 3; } }
+.maplibregl-ctrl-group { background: #17243a; }
+.maplibregl-ctrl-group button + button { border-top-color: #2f415f; }
+.maplibregl-ctrl-group .maplibregl-ctrl-icon, .maplibregl-ctrl-attrib-button { filter: invert(1); }
+.maplibregl-ctrl-attrib, .maplibregl-ctrl-attrib.maplibregl-compact { background: rgb(13 22 38 / .85); color: #b4c4da; }
+.maplibregl-ctrl-attrib a { color: #b4c4da; }

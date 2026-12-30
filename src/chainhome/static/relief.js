@@ -26,12 +26,12 @@ const line = (id, classes, minzoom, width) => ({
 });
 const place = (id, classes, minzoom, size, font) => ({
   id, type: "symbol", source: "osm", "source-layer": "place", minzoom, maxzoom: 14, filter: ["in", ["get", "class"], ["literal", classes]],
-  layout: { "text-field": NAME, "text-font": [font], "text-size": size, "text-padding": 10, "symbol-sort-key": ["coalesce", ["get", "rank"], 99] }, paint: { "text-color": NONE, "text-halo-width": 1.6 },
+  layout: { "text-field": NAME, "text-font": [font], "text-size": size, "text-padding": 10, "text-variable-anchor": ["center", "top", "bottom", "left", "right"], "text-radial-offset": 0.9, "symbol-sort-key": ["coalesce", ["get", "rank"], 99] }, paint: { "text-color": NONE, "text-halo-width": 1.6 },
 });
 const dem = () => ({ type: "raster-dem", encoding: "terrarium", tileSize: 256, maxzoom: 12, tiles: [HEIGHTS] });
 
 // Aircraft and ships point where they go, and turn with the map; a road sign always stands upright.
-const symbols = (id, moving) => ({ id, type: "symbol", source: "marks", filter: ["==", ["get", "moving"], moving], layout: { "icon-image": ["get", "icon"], "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-rotate": ["get", "turn"], "icon-rotation-alignment": moving ? "map" : "viewport", "icon-pitch-alignment": "viewport", "symbol-sort-key": ["-", ["get", "order"]],
+const symbols = (id, moving) => ({ id, type: "symbol", source: "marks", filter: ["==", ["get", "moving"], moving], layout: { "icon-image": ["get", "icon"], "icon-allow-overlap": true, "icon-ignore-placement": moving, "icon-rotate": ["get", "turn"], "icon-rotation-alignment": moving ? "map" : "viewport", "icon-pitch-alignment": "viewport", "symbol-sort-key": ["-", ["get", "order"]],
   "icon-size": ["interpolate", ["linear"], ["zoom"], 4, ["*", 0.5, ["get", "size"]], 9, ["*", 0.75, ["get", "size"]], 13, ["get", "size"]] } });
 export const style = (tiles) => ({
   version: 8, glyphs: `${tiles}/fonts/{fontstack}/{range}.pbf`,
@@ -62,10 +62,15 @@ export const style = (tiles) => ({
     { id: "chosen", type: "circle", source: "chosen", paint: { "circle-radius": 22, "circle-color": "#FFFFFF", "circle-opacity": 0.16, "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 2.5 } },
     { id: "ring-names", type: "symbol", source: "rings", filter: ["has", "label"], layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 13, "text-offset": [0, -0.7], "text-allow-overlap": true }, paint: { "text-color": "#A9EBCB", "text-halo-color": "#0B1220", "text-halo-width": 1.6 } },
     symbols("marks", false), symbols("moving", true),
-    { id: "labels", type: "symbol", source: "marks", filter: ["!=", ["get", "label"], ""], layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 14, "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 1.1, "text-justify": "auto", "text-max-width": 12, "symbol-sort-key": ["get", "order"] },
+    { id: "labels", type: "symbol", source: "marks", filter: ["all", ["!=", ["get", "label"], ""], ["==", ["get", "id"], "home"]], layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 14, "text-anchor": "left", "text-offset": [1.1, 0], "text-max-width": 12, "text-allow-overlap": true },
       paint: { "text-color": "#FFFFFF", "text-halo-color": "#0B1220", "text-halo-width": 2 } },
   ],
 });
+const OWN = new Map();
+// The towns that a mark already names are not written twice.
+export function leaveOut(map, names) {
+  for (const id of ["towns", "cities"]) { const own = OWN.get(id) || OWN.set(id, map.getFilter(id)).get(id); map.setFilter(id, names.length ? ["all", own, ["!", ["in", NAME, ["literal", names]]]] : own); }
+}
 
 const only = (themes, id) => (themes.includes(id) ? "visible" : "none");
 export function look(map, day, theme) {

@@ -229,6 +229,6 @@ body.closed #panel { display: none; }
 .side-box { position: absolute; z-index: 2; top: 58px; right: 54px; width: 340px; max-height: calc(100% - 150px); overflow-y: auto; scrollbar-width: thin; padding: 10px 14px 4px; border: 1px solid var(--line); border-radius: 12px; background: rgb(13 22 38 / .94); }
 .side-box .top { display: flex; align-items: center; } .side-box h2 { flex: 1; margin: 0; font-size: 15px; } .side-box .odd { color: var(--s1); margin: 4px 0; }
 body:has(.maplibregl-popup) .side-box { visibility: hidden; } /* a card that was opened comes first */
-@media (max-width: 900px) { .side-box { top: auto; bottom: 84px; right: 12px; left: 12px; width: auto; max-height: 38%; } }
+@media (max-width: 900px) { .side-box { top: auto; bottom: 132px; right: 12px; left: 12px; width: auto; max-height: 38%; } }
 .side-box .sit { width: 100%; padding: 7px 4px; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; display: flex; gap: 10px; cursor: pointer; } .side-box .sit:hover { background: rgb(255 255 255 / .05); }
 .sit i { flex: none; width: 10px; height: 10px; margin-top: 5px; border-radius: 9px; } .sit b { display: block; font-size: 14px; } .sit small { opacity: .75; font-size: 12.5px; }
