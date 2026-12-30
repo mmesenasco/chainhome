@@ -7,6 +7,7 @@ import json
 import logging
 import re
 import time
+from functools import cache
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode, urlsplit
@@ -313,7 +314,7 @@ NOW = ("fires", "sirens", "easa_airspace", "road_flow", "cameras", "webcams", "t
        "local_news", "home_line", "atlas", "networks", "exchanges", "services", "blocked",
        "cf_radar", "sigmet", "navarea", "travel_advice", "telecom",
        "overhead", "power_cuts", "rain_forecast", "meteoalarm", "emergencies",
-       "my_webcams", "week", "home_station", "thermometers", "wind",
+       "my_webcams", "week", "home_station", "thermometers", "arpa_stations", "wind",
        "entsoe", "power_prices", "plants", "fuel", "air_measured",
        "wind_measured", "air_piedmont", "pollen", "charging")
 
@@ -375,6 +376,20 @@ async def api_situations(request: web.Request) -> web.Response:
 async def api_forecasts(request: web.Request) -> web.Response:
     """What is expected, and how often the forecasts were right."""
     return web.json_response(forecasts.report(request.app[DB]))
+
+
+async def api_rails(request: web.Request) -> web.Response:
+    """The railway lines on which the trains are drawn: they come with the program."""
+    return web.Response(text=railways(), content_type="application/json",
+                        headers={"Cache-Control": "max-age=86400"})
+
+
+@cache
+def railways() -> str:
+    raw = json.loads((Path(__file__).parent / "rails.json").read_text("utf-8"))
+    return json.dumps({"type": "Feature", "properties": {}, "geometry": {
+        "type": "MultiLineString", "coordinates": [
+            [[lon, lat] for lat, lon in zip(x[::2], x[1::2], strict=True)] for x in raw]}})
 
 
 async def api_smoke(request: web.Request) -> web.Response:
@@ -905,7 +920,8 @@ def build_app(
         web.get(r"/api/clouds/{ts:\d+}.png", api_clouds_frame),
         web.get(r"/api/cables/{id:[a-z0-9-]+}", api_cable),
         web.get("/api/cities", api_cities), web.get("/api/air", api_air),
-        web.get("/api/wind", api_wind), web.get("/api/smoke", api_smoke),
+        web.get("/api/wind", api_wind), web.get("/api/rails", api_rails),
+        web.get("/api/smoke", api_smoke),
         web.get(r"/api/wind/{ts:\d+}.bin", api_wind_hour),
         web.get("/api/{key:flood|slides}", api_zones),
         web.get("/api/{key:flood|slides}.png", api_zones_picture),

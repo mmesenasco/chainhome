@@ -4,6 +4,7 @@ from .adsb import AdsbArea, AdsbMilitary, Overhead
 from .alerts import Emergencies, MeteoAlarm
 from .archive import ArpaArchive
 from .arpa_radar import ArpaRadar
+from .arpa_stations import ArpaStations
 from .cameras import Cameras, MyWebcams, Webcams
 from .charging import Charging
 from .cloudflare import CloudflareRadar
@@ -57,7 +58,8 @@ ALL = [
     AircraftList, ShipLists,
     ArpaRadar, AdsbMilitary, AdsbArea, Overhead,
     Gdelt, Ioda, Grid, NoaaScales, Ingv, DpcBulletin, Omirl,
-    ArpaRivers, EmiliaRivers, LombardyRivers, Weather, Week, HomeStation, Thermometers, Air,
+    ArpaRivers, EmiliaRivers, LombardyRivers, Weather, Week, HomeStation, Thermometers,
+    ArpaStations, Air,
     Roads, RoadFlow, TomTom, Rail, Trains, Strikes, Cameras, Webcams, MyWebcams, LocalNews,
     HomeLine, Atlas, Networks, Exchanges, Services, Blocked, Cyber,
     CloudflareRadar, Telecom,

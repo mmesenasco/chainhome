@@ -44,7 +44,7 @@ export function tagsOn(map, walls) {
   const wide = (text, f) => { pen.font = f; return pen.measureText(text).width; };
   const measure = (t) => {
     const head = wide(t.code, font(700, 14)) + (t.kind ? 8 + wide(t.kind, font(500, 12.5)) : 0), rows = [t.who, t.move].filter(Boolean);
-    return [[Math.ceil(Math.max(head, ...rows.map((r) => wide(r, font(500, 13)))) + PAD * 2 + 3), PAD * 2 + LINE * (1 + rows.length) - 3], [Math.ceil(wide(t.code, font(700, 13)) + 13), 21]];
+    return [[Math.ceil(Math.max(head, ...rows.map((r) => wide(r, font(500, 13)))) + PAD * 2 + 3), PAD * 2 + LINE * (1 + rows.length) - 3], [Math.ceil(wide(t.short || t.code, font(700, 13)) + 13), 21]];
   };
   const draw = () => {
     const { clientWidth: w, clientHeight: h } = map.getContainer(), ratio = Math.min(devicePixelRatio, 2);
@@ -62,7 +62,7 @@ export function tagsOn(map, walls) {
       if (i.id === under) { pen.strokeStyle = i.color; pen.stroke(); }
       pen.fillStyle = i.color; pen.fillRect(l, t + 4, 2.5, b - t - 8);
       pen.fillStyle = INK;
-      if (s.size) { pen.font = font(700, 13); pen.fillText(i.tag.code, l + 8, t + 15); continue; }
+      if (s.size) { pen.font = font(700, 13); pen.fillText(i.tag.short || i.tag.code, l + 8, t + 15); continue; }
       let y = t + PAD + 11; const x = l + PAD + 3;
       pen.font = font(700, 14); pen.fillText(i.tag.code, x, y);
       if (i.tag.kind) { const at = x + pen.measureText(i.tag.code).width + 8; pen.font = font(500, 12.5); pen.fillStyle = DIM; pen.fillText(i.tag.kind, at, y); }

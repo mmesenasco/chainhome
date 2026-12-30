@@ -1,8 +1,8 @@
 """The weather of home beyond rain and wind: the week ahead, and what thermometers read nearby.
 
 The week comes from Open-Meteo for one point: one request an hour. Thermometers, humidity,
-pressure and lying snow come from OMIRL, which covers Liguria and the ridge; Arpa Piemonte does
-not publish today's temperatures to everybody, and Arpa Lombardia is a day late.
+pressure and lying snow come from OMIRL, which covers Liguria and the ridge; Piedmont is in
+arpa_stations; Arpa Lombardia is a day late.
 """
 
 from __future__ import annotations

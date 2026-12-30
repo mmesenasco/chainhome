@@ -2,6 +2,7 @@
 
 import asyncio
 from dataclasses import replace
+from datetime import UTC, datetime
 
 import pytest
 
@@ -139,3 +140,22 @@ def test_the_token_never_shows_in_an_error(config, db, status):
 
 def test_without_a_token_it_is_off(config, db):
     assert not Entsoe(config, db, None).enabled()
+
+
+def test_the_price_of_italy_is_borrowed_when_it_does_not_come(config, db, monkeypatch):
+    now = int(datetime(2026, 12, 30, 12, 0, tzinfo=UTC).timestamp())
+    monkeypatch.setattr("chainhome.collectors.entsoe.time.time", lambda: now)
+    monkeypatch.setattr("chainhome.collectors.entsoe.PRICE_ZONES", {"IT": "north", "FR": "fr"})
+    prices = PowerPrices(replace(config, entsoe_token="x"), db, None)  # noqa: S106
+
+    async def ask(since, until, **what):
+        raise ValueError("ENTSO-E: refused")
+    monkeypatch.setattr(prices, "ask", ask)
+    with pytest.raises(ValueError, match="no price for today"):
+        asyncio.run(prices.collect())
+    db.store("entsoe", Batch(samples=[Sample("price/north", now - h * 3600, 100 + h)
+                                      for h in range(12)]), private=False, now=now)
+    batch = asyncio.run(prices.collect())
+    [italy] = batch.snapshot
+    assert italy.entity == "IT" and italy.data["now"] == 100
+    assert "missing" in batch.note and "FR (ENTSO-E: refused)" in batch.note
