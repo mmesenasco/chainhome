@@ -198,3 +198,4 @@ body > .wind-box { position: fixed; right: 24px; bottom: 34px; background: var(-
   .tabs { top: 14px; } #sheet { top: 80px; max-height: calc(100vh - 106px); } #card { top: 80px; max-height: calc(100vh - 130px); } .radar aside { top: 14px; padding: 8px 20px 12px; } #readout li { min-height: 34px; padding: 3px 0; }
   .cover { gap: 12px; padding: 14px 40px 26px; } .intro { margin-top: 0; gap: 6px; } .intro h1 { font-size: 34px; } .intro p { font-size: 18px; } .house { padding: 9px 18px; } .theme { min-height: 78px; } .words { padding: 9px 13px; gap: 3px; } .words .news { -webkit-line-clamp: 2; }
 }
+.tags { position: absolute; inset: 0; pointer-events: none; }
