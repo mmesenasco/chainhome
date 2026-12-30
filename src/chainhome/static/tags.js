@@ -1,6 +1,6 @@
-// Labels beside the aircraft, as on the screen of a controller: a small box tied to its aircraft by
+// Labels beside the marks, as on the screen of a controller: a small box tied to its mark by
 // a line, that looks for a free place around it. Where there is no room only the code stays, then
-// nothing; an aircraft under the pointer always shows all of it.
+// nothing; the mark under the pointer always shows all of it.
 const INK = "#F3F7FC", DIM = "#C3D0E2", BOX = "rgb(11 20 36 / .88)", FONT = "Archivo, system-ui, sans-serif";
 const PAD = 7, LINE = 17, NEAR = 20, FAR = 46;
 // Up and to the right first, as controllers have it; then around, near and further away.
@@ -12,24 +12,29 @@ const box = (x, y, w, h, [dx, dy, far]) => {
   return [left, top, left + w, top + h];
 };
 // Where each label goes. `items` come in order of importance, with x, y and sizes [[w, h] whole, [w, h] short];
-// `walls` are the panels of the page; `was` is the place each one had, kept while it is still free.
+// `small` ones only ever get the short size, `mute` ones nothing, unless they are the `first`;
+// `walls` are the panels of the page (a `soft` one can have marks under it, not labels); `was` is the place each one had, kept while it is still free.
 export function arrange(items, walls, [width, height], was = new Map(), first = null) {
   const planes = items.map((i) => [i.x - 9, i.y - 9, i.x + 9, i.y + 9]), taken = [], out = new Map(), edge = 6;
   const inside = (b) => b[0] >= edge && b[1] >= edge && b[2] <= width - edge && b[3] <= height - edge && !walls.some((w) => hits(b, w, 4));
-  const free = (b, own) => inside(b) && !taken.some((t) => hits(b, t, 3)) && !planes.some((p, i) => i !== own && hits(b, p));
+  // A mark without a label may be covered, but only when there is no other place.
+  const free = (b, own, strict) => inside(b) && !taken.some((t) => hits(b, t, 3)) && !planes.some((p, i) => i !== own && (strict || !items[i].mute) && hits(b, p));
+  const quiet = items.some((i) => i.mute);
   const order = items.map((_, i) => i).sort((a, b) => (items[b].id === first) - (items[a].id === first));
   for (const i of order) {
-    const { id, x, y, sizes } = items[i];
-    if (x < 0 || y < 0 || x > width || y > height || walls.some((w) => x > w[0] && x < w[2] && y > w[1] && y < w[3])) continue;
+    const { id, x, y, sizes, small, mute } = items[i];
+    if (mute && id !== first) continue;
+    if (x < 0 || y < 0 || x > width || y > height || walls.some((w) => !w.soft && x > w[0] && x < w[2] && y > w[1] && y < w[3])) continue;
     const old = was.get(id), tries = [];
-    for (let size = 0; size < sizes.length; size++) {
+    for (let size = small && id !== first ? 1 : 0; size < sizes.length; size++) {
       if (old && old.size === size) tries.push([size, old.place]);
       for (let place = 0; place < PLACES.length; place++) tries.push([size, place]);
     }
-    let found = tries.find(([size, place]) => free(box(x, y, ...sizes[size], PLACES[place]), i));
-    if (!found && id === first) found = tries.find(([size, place]) => inside(box(x, y, ...sizes[size], PLACES[place])));
+    const spotOf = ([size, place]) => box(x, y, ...sizes[size], PLACES[place]);
+    let found = tries.find((t) => free(spotOf(t), i, true)) || (quiet && tries.find((t) => free(spotOf(t), i, false)));
+    if (!found && id === first) found = tries.find((t) => inside(spotOf(t)));
     if (!found) continue;
-    const at = box(x, y, ...sizes[found[0]], PLACES[found[1]]);
+    const at = spotOf(found);
     taken.push(at); out.set(id, { size: found[0], place: found[1], at });
   }
   return out;
@@ -51,7 +56,7 @@ export function tagsOn(map, walls) {
     if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) { canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio); canvas.style.width = `${w}px`; canvas.style.height = `${h}px`; }
     pen.setTransform(ratio, 0, 0, ratio, 0, 0); pen.clearRect(0, 0, w, h);
     if (!items.length) { shown = new Map(); return; }
-    const placed = items.map((i) => { const p = map.project(i.at); return { ...i, x: p.x, y: p.y }; });
+    const placed = items.map((i) => { const p = map.project(i.at); return { ...i, ...(i.id === under && i.full ? { tag: i.full, sizes: i.fullSizes ||= measure(i.full) } : null), x: p.x, y: p.y }; });
     shown = arrange(placed, blocks, [w, h], shown, under);
     pen.textBaseline = "alphabetic";
     for (const i of placed) {
@@ -72,11 +77,11 @@ export function tagsOn(map, walls) {
   };
   const again = () => { blocks = items.length ? walls() : []; draw(); };
   map.on("render", draw); map.on("resize", again); map.on("moveend", again);
-  document.fonts?.ready.then(() => { for (const i of items) i.sizes = measure(i.tag); again(); });
+  document.fonts?.ready.then(() => { for (const i of items) { i.sizes = i.tag && measure(i.tag); i.fullSizes = null; } again(); });
   return {
-    set(marks) { items = marks.map((m) => ({ id: m.id, at: m.at, color: m.color, tag: m.tag, sizes: measure(m.tag) })); if (!items.some((i) => i.id === under)) under = null; again(); },
+    set(marks) { items = marks.map((m) => ({ id: m.id, at: m.at, color: m.color, tag: m.tag, full: m.full, small: m.tag?.small, mute: !m.tag, sizes: m.tag ? measure(m.tag) : [] })); if (!items.some((i) => i.id === under)) under = null; again(); },
     again,
-    // The aircraft whose label is at this point of the map.
+    // The mark whose label is at this point of the map.
     find({ x, y }) { for (const [id, s] of shown) if (x >= s.at[0] && x <= s.at[2] && y >= s.at[1] && y <= s.at[3]) return id; return null; },
     point(id) { if (id === under) return; under = id; draw(); },
   };

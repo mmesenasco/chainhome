@@ -62,7 +62,10 @@ def test_labels_keep_apart(tmp_path):
         y: 300 + i % 5, sizes }));
       const lost = crowd.find((c) => !arrange(crowd, [], [1000, 600]).has(c.id)).id;
       const chosen = arrange(crowd, [], [1000, 600], new Map(), lost).get(lost);
-      console.log(JSON.stringify({ boxes: [...first.values()].map((s) => s.at),
+      const rest = arrange([{ id: "s", x: 500, y: 300, sizes, small: true },
+        { id: "m", x: 700, y: 300, sizes: [], mute: true }], [], [1000, 600]);
+      console.log(JSON.stringify({ small: rest.get("s").size, mute: rest.has("m"),
+        boxes: [...first.values()].map((s) => s.at),
         hidden: items.filter((i) => i.x < 300).map((i) => first.has(i.id)),
         kept: [...first].filter(([id, s]) => again.get(id)?.place === s.place).length,
         count: first.size, chosen }));
@@ -79,3 +82,4 @@ def test_labels_keep_apart(tmp_path):
     assert len(boxes) > 15 and not any(out["hidden"])
     assert out["kept"] > 0.8 * out["count"]  # they do not dance when the map moves
     assert out["chosen"]["size"] == 0
+    assert out["small"] == 1 and not out["mute"]

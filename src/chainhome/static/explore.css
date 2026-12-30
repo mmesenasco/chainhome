@@ -64,6 +64,7 @@ svg { flex: none; fill: none; stroke: currentcolor; stroke-width: 2; stroke-line
 .head h1 { font-size: 30px; line-height: 1.1; }
 .head p { color: var(--dim); }
 .stages { flex: 1; min-height: 0; padding-bottom: 14px; overflow-y: auto; scrollbar-width: thin; mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }
+.stages.down { mask-image: linear-gradient(transparent, #000 10px, #000 calc(100% - 22px), transparent); }
 .stages section { border-top: 1px solid var(--line); }
 .step { width: 100%; min-height: 58px; padding: 6px 2px; border: 0; background: none; text-align: left; display: flex; align-items: center; gap: 14px; }
 .step i { flex: none; width: 34px; height: 34px; border: 2px solid var(--tint); border-radius: 99px; color: var(--tint); font-style: normal; font-weight: 700; display: grid; place-items: center; }

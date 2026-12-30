@@ -1,7 +1,7 @@
 // The thematic paths: a cover, six themes, four steps each. Everything is chosen here so that
 // the reader only has to go forward. The page for experts stays at "/".
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
-import { choice, dayNow, style, look } from "./relief.js";
+import { choice, dayNow, style, look, leaveOut } from "./relief.js";
 import { dayAt } from "./past.js";
 import { FARTHEST, FIRST, NEAREST, RADAR, bandAt, compose, reachAt, reachWords, rings, within } from "./radar.js";
 import { tagsOn } from "./tags.js";
@@ -122,6 +122,13 @@ const BLANK = { url: "/static/blank.png", coordinates: [[-0.01, 0.01], [0.01, 0.
 // Drawn again at every zoom: their length on the map changes with it.
 const setTrains = (map) => map.getSource("trains").setData(fc((map.running || []).flatMap(({ train, ways }) => trainFeatures(train, ways, now(), map.getZoom()))));
 const HOME = () => ({ id: "home", at: home, shape: "house", tone: "ok", size: 1.05, label: spot?.name || L("Casa", "Home"), title: spot?.name || L("Casa", "Home"), detail: "" });
+// What a mark says under the pointer: its own label if that has more than a name, or its title and detail.
+const clip = (text, n) => (text.length > n ? `${text.slice(0, n).replace(/[\s,.;:]+\S*$/, "")}…` : text);
+function whole(m) {
+  if (m.tag && !m.tag.small && (m.tag.who || m.tag.move)) return m.tag;
+  const text = m.detail || "", at = text.length > 46 ? Math.max(text.lastIndexOf(" ", 46), 20) : text.length;
+  return { code: clip(m.title, 44), who: text.slice(0, at), move: clip(text.slice(at).trim(), 46) };
+}
 function setMarks(map, doc, theme) {
   if (view.theme && !doc.marks.some((m) => m.shape === "house")) doc.marks.push(HOME());
   const features = doc.marks.map((m) => point(m, theme));
@@ -129,7 +136,9 @@ function setMarks(map, doc, theme) {
   map.getSource("marks").setData(fc(features));
   // The most telling first: they choose their place before the others.
   const telling = new Set((doc.items || []).map((i) => i.id)), rank = (m) => (telling.has(m.id) ? 0 : m.tone === "quiet" ? 2 : 1);
-  map.tags?.set(doc.marks.filter((m) => m.tag).sort((a, b) => rank(a) - rank(b)).map((m) => ({ ...m, color: colour(m.tone, theme) })));
+  map.tags?.set(doc.marks.filter((m) => m.title && m.shape !== "house").sort((a, b) => rank(a) - rank(b)).map((m) => ({ id: m.id, at: m.at, color: colour(m.tone, theme), tag: m.tag || (m.label ? { code: m.label } : null), full: whole(m) })));
+  const names = doc.marks.map((m) => m.tag?.small ? "" : m.tag?.code || m.label).filter(Boolean).sort();
+  if (map.tags && names.join() !== map.named) { map.named = names.join(); leaveOut(map, names); }
   map.running = doc.marks.filter((m) => m.run).map((m) => m.run);
   setTrains(map);
 }
@@ -312,6 +321,7 @@ function path() {
 }
 function stages() {
   const { theme, stage, docs } = view, box = $("stages");
+  box.onscroll = () => box.classList.toggle("down", box.scrollTop > 4);
   if (!box) return;
   const news = headline(docs), focus = [...box.querySelectorAll("button")].indexOf(document.activeElement);
   if (docs.length) { $("headline").textContent = news.head || news.text; $("headline").dataset.tone = news.rank > 0 ? news.tone || "" : ""; }
@@ -381,7 +391,8 @@ async function showStage(move) {
   stages();
   if (move) { // the open step is brought into sight, as little as needed: on a phone the list hides it
     const box = $("stages"), all = box.getBoundingClientRect(), one = box.children[stage].getBoundingClientRect();
-    if (one.bottom > all.bottom) box.scrollTop += Math.min(one.bottom - all.bottom, one.top - all.top);
+    if (one.top < all.top) box.scrollTop -= all.top - one.top;
+    else if (one.bottom > all.bottom) box.scrollTop += Math.min(one.bottom - all.bottom, one.top - all.top);
   }
   paint(map, view.docs[stage], theme);
   blow(view.docs[stage]);
@@ -652,7 +663,7 @@ const openMap = () => (opening ||= (async () => {
   map.getCanvas().setAttribute("aria-label", L("Mappa", "Map"));
   await ready(map);
   // The panels that a label must not go under, and the name of the house.
-  map.tags = tagsOn(map, () => { const p = map.project(home); return [[p.x - 14, p.y - 14, p.x + 58, p.y + 14], ...[...document.querySelectorAll("#page > *, #sheet, #card, #player, #controls")].filter((n) => !n.hidden && n.offsetWidth).map((n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })]; });
+  map.tags = tagsOn(map, () => { const p = map.project(home); return [Object.assign([p.x - 14, p.y - 14, p.x + 58, p.y + 14], { soft: true }), ...[...document.querySelectorAll("#page > :not(.sweep), #sheet, #card, #player, #controls")].filter((n) => !n.hidden && n.offsetWidth).map((n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })]; });
   map.on("click", (e) => {
     if (!view.theme) return;
     const told = map.tags.find(e.point), tagged = told && view.docs[view.stage]?.marks.find((m) => m.id === told);
@@ -665,7 +676,7 @@ const openMap = () => (opening ||= (async () => {
   let waiting = 0;
   map.on("zoom", () => { if (map.running?.length) waiting ||= requestAnimationFrame(() => { waiting = 0; setTrains(map); }); });
   map.on("mousemove", (e) => {
-    const told = map.tags.find(e.point), near = told || map.queryRenderedFeatures([[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]], { layers: ["moving"] })[0]?.properties.id || null;
+    const told = map.tags.find(e.point), near = told || map.queryRenderedFeatures([[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]], { layers: ["marks", "moving"] }).map((f) => f.properties.id).find((id) => id !== "home") || null;
     map.tags.point(near); if (told) map.getCanvas().style.cursor = "pointer"; else if (!near) map.getCanvas().style.cursor = "";
   });
   map.on("mousemove", ["marks", "moving"], () => { map.getCanvas().style.cursor = view.theme ? "pointer" : ""; });

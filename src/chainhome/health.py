@@ -237,6 +237,45 @@ def _utc(ts: int | None) -> str:
     return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d %H:%M:%S UTC") if ts else "never"
 
 
+# What went wrong, in a sentence for who reads the page; the words of the program stay under it.
+CAUSES: tuple[tuple[str, str, str], ...] = (
+    (r"rate limited|\b429\b|quota|too many", "Too many requests: it tries again{wait}.",
+     "Troppe richieste: riprova{wait}."),
+    (r"token|\bkey\b|\b40[13]\b|unauthori[sz]ed|forbidden", "The key or the access is refused.",
+     "La chiave o l’accesso sono rifiutati."),
+    (r"timeout|timed out|\b504\b", "It takes too long to answer.",
+     "Ci mette troppo a rispondere."),
+    (r"\b50\d\b", "The site of the source is broken.", "Il sito della fonte è guasto."),
+    (r"\b404\b", "The page of the data is not there any more.",
+     "La pagina dei dati non c’è più."),
+    (r"connect|reset by peer|dns|resolve|ssl", "It cannot be reached.", "Non è raggiungibile."),
+)
+
+
+def plainly(state: dict[str, Any], lang: str) -> str:
+    """How the last reading went."""
+    it, error, note = lang == "it", state["error"] or "", state["note"] or ""
+    if error:
+        said = "La risposta non è quella attesa." if it else "The answer is not the expected one."
+        for pattern, english, italian in CAUSES:
+            if re.search(pattern, error, re.I):
+                left = re.search(r"waiting (\d+)", error)
+                wait = (f" tra {_span(int(left[1]), WORDS[lang])}" if it
+                        else f" in {_span(int(left[1]), WORDS[lang])}") if left else ""
+                said = (italian if it else english).format(wait=wait)
+                break
+        if state["state"] == "ok":
+            said += " I dati di prima valgono ancora." if it else " The data it had are still good."
+        return said
+    if state["state"] == "stale":
+        return "Risponde, ma con dati vecchi." if it else "It answers, but with old data."
+    if "PARTIAL" in note:
+        return "Risponde solo in parte." if it else "Only a part of it answers."
+    if state["state"] == "starting":
+        return "Aspetta la prima lettura." if it else "Waits for the first reading."
+    return "Nessun problema." if it else "No problem."
+
+
 # ---- the request for help ----
 def file_of(collector: Any) -> Path:
     return Path(inspect.getfile(type(collector)))
@@ -525,14 +564,15 @@ def page(
             f"<td class='{s['state']}'>{w[s['state']]}</td>"
             f"<td class='t'>{_time(s['last_ok'], w)}</td>"
             f"<td class='t'>{_time(s['data_ts'], w)}</td>"
-            f"<td>{esc(redact(s['error'] or s['note'] or '', config))}"
+            f"<td>{plainly(s, lang)}"
+            f"<small lang='en'>{esc(redact(s['error'] or s['note'] or '', config))}</small>"
             f"<details id='{esc(s['source'])}'><summary>{w['details']}</summary>"
             f"{details(c, s, fault, config, w)}</details></td></tr>"
         )
     told = (
         "".join(
             f"<tr><td class='t'>{_time(r['ts'], w)}</td><td>{r['severity']}</td>"
-            f"<td>{esc(r['source'])}</td><td>{esc(r['title'])}</td></tr>"
+            f"<td>{esc(names.told(r['source'], lang))}</td><td>{esc(r['title'])}</td></tr>"
             for r in events
         )
         or f"<tr><td colspan='4'>{w['none']}</td></tr>"
