@@ -175,6 +175,7 @@ def test_the_guided_view_in_words(tmp_path):
         jam("same", "jam", 1, { roads: ["A7"], minutes: 12 }), jam("lane-far", "closed", 30),
         jam("lane-near", "closed", 5), jam("sp", "closed", 25, { roads: ["SP4"] }),
         jam("old", "closed", 6, { roads: ["SS10"], since: t - 9 * 86400 }),
+        jam("a7", "other", 30, { from: "Dorno (Milano-Genova/A7)" }),
         jam("far", "accident", 50, { roads: ["A21"] }), jam("small", "jam", 3, { minutes: 1 }),
       ] } }, home);
       const square = (level, degraded, rated, x) => ({ geometry: { type: "Polygon", coordinates:
@@ -194,8 +195,9 @@ def test_the_guided_view_in_words(tmp_path):
         strikes: strikeDays(strikes).map((g) => [g.length, g[0].sector, strikeHours(g[0])]),
         who: ["Personale ENAV ACC padova", "Personale AMT di genova"].map(strikeWho),
         sky, flights, now: ids({ events }),
-        big: drive.marks.filter((m) => m.tag).map((m) => m.id), brief: drive.brief,
+        big: drive.marks.filter((m) => m.tag && !m.tag.small).map((m) => m.id), brief: drive.brief,
         small: drive.marks.filter((m) => m.tone === "quiet").map((m) => m.id),
+        way: drive.marks.filter((m) => m.tone === "theme").map((m) => m.id),
         ways: drive.charts[0].text, gps: gps.items.map((i) => [i.title, i.detail]),
         then: then.events.features.map((f) => f.properties.uid),
         ship: then.ships.features[0].geometry.coordinates,
@@ -213,7 +215,8 @@ def test_the_guided_view_in_words(tmp_path):
     assert out["now"] == ["road-new"]  # nobody says when an accident without an end is over
     # One accident told twice is one, and what does not matter is only a small dot.
     assert set(out["big"]) == {"road-new", "jam-lane-near", "jam-far"}
-    assert set(out["small"]) == {"jam-lane-far", "jam-sp", "jam-old", "jam-small"}
+    assert set(out["small"]) == {"jam-old", "jam-small"}  # the far ones are not drawn at all
+    assert out["way"] == ["jam-a7"]  # whatever happens on a motorway is
     assert out["brief"] == "3 da sapere" and "A7" in out["ways"] and "+12′" in out["ways"]
     assert out["gps"] == [["Mar Baltico",
                            "Posizione imprecisa per 20 aerei su 100, in 2 zone"]]

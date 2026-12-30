@@ -141,8 +141,8 @@ WORDS = {
         "map": "Expert view",
         "guided": "Home page",
         "settings": "Settings",
-        "about": "“Struggling”: the last reading failed or was not complete, but its data are "
-        "still good. “Blind”: it has not answered for too long, and nothing is known from it.",
+        "about": "“Struggling”: several readings in a row failed, or a part is missing, but its "
+        "data are still good. “Blind”: silent for too long: nothing is known from it.",
         "head": ("Source", "State", "Last answer", "Newest data", "Last run"),
         "ok": "ok",
         "shaky": "struggling",
@@ -184,7 +184,7 @@ WORDS = {
         "map": "Modalità esperto",
         "settings": "Impostazioni",
         "guided": "Pagina principale",
-        "about": "“In difficoltà”: l’ultima lettura non è riuscita o è incompleta, ma i dati sono "
+        "about": "“In difficoltà”: più letture di fila non riuscite, o incomplete, ma i dati sono "
         "ancora validi. “Cieca”: non risponde da troppo tempo, e di lei non si sa più nulla.",
         "head": ("Fonte", "Stato", "Ultima risposta", "Dati più recenti", "Ultima lettura"),
         "ok": "ok",
@@ -271,7 +271,12 @@ def plainly(state: dict[str, Any], lang: str) -> str:
                 said = (italian if it else english).format(wait=wait)
                 break
         if state["state"] == "ok":
-            said += " I dati di prima valgono ancora." if it else " The data it had are still good."
+            if state.get("failures", 2) == 1:
+                said += (" È successo una volta sola: riprova da sola tra poco." if it
+                         else " It happened only once: it tries again by itself soon.")
+            else:
+                said += (" I dati di prima valgono ancora." if it
+                         else " The data it had are still good.")
         return said
     if state["state"] == "stale":
         return "Risponde, ma con dati vecchi." if it else "It answers, but with old data."
@@ -477,8 +482,12 @@ def _time(ts: int | None, w: dict[str, Any]) -> str:
 
 
 def shown(state: dict[str, Any]) -> str:
-    """The state for who reads: good data with a failure on top are not simply "ok"."""
-    troubled = state["error"] or "PARTIAL" in (state["note"] or "")
+    """The state for who reads: failures in a row, or a missing part, are not simply "ok".
+
+    A single failure is: it happens every day to some source, and the next reading mends it.
+    """
+    troubled = (state["error"] and state.get("failures", 2) > 1) or (
+        not state["error"] and "PARTIAL" in (state["note"] or ""))
     return "shaky" if state["state"] == "ok" and troubled else state["state"]
 
 

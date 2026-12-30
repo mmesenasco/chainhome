@@ -189,14 +189,19 @@ async def api_cells(request: web.Request) -> web.Response:
     From the round of Europe; before its first answers, from the aircraft around home.
     """
     since = _int(request, "since", int(time.time()) - 86400, 0, 1 << 40)
-    rows, size = [], gnss.SIZE
+    db = request.app[DB]
+    rows, size, first = [], gnss.SIZE, 0
     for source, side in (("gnss_europe", gnss.SIZE), ("adsb_area", 0.5)):
         size = side
-        rows = request.app[DB].rows(
-            "SELECT cell, SUM(rated) AS rated, SUM(degraded) AS degraded FROM cells "
-            "WHERE source=? AND ts >= ? GROUP BY cell HAVING SUM(rated) > 0", (source, since))
+        rows = db.rows(
+            "SELECT cell, SUM(rated) AS rated, SUM(degraded) AS degraded, MIN(ts) AS first "
+            "FROM cells WHERE source=? AND ts >= ? GROUP BY cell HAVING SUM(rated) > 0",
+            (source, since))
         if rows:
             break
+    first = min((r["first"] for r in rows), default=0)
+    # In the first hours few aircraft have been counted: fewer are asked for.
+    least = 3 if size == gnss.SIZE and time.time() - first < 6 * 3600 else 5
     features = []
     for r in rows:
         south, west = map(float, r["cell"].split(","))
@@ -205,9 +210,11 @@ async def api_cells(request: web.Request) -> web.Response:
         features.append({
             "type": "Feature", "geometry": {"type": "Polygon", "coordinates": [ring]},
             "properties": {"rated": r["rated"], "degraded": r["degraded"],
-                           "level": gnss.disturbed(r["rated"], r["degraded"])},
+                           "level": gnss.disturbed(r["rated"], r["degraded"], least)},
         })
-    return web.json_response({"type": "FeatureCollection", "features": features})
+    return web.json_response({
+        "type": "FeatureCollection", "features": features, "since": first,
+        "whole": size == gnss.SIZE and bool(db.get_state("gnss.round"))})
 
 
 NOMINATIM = "https://nominatim.openstreetmap.org/"

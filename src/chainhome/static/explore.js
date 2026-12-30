@@ -248,7 +248,7 @@ async function fillCover() {
   await checkup();
   const engine = !spot && await load("situations");
   if (over()) return;
-  const bad = [...sources.values()].filter((s) => s.state === "blind" || s.state === "stale" || (s.state === "ok" && (s.error || s.note?.includes("PARTIAL")))).length, button = $("sources");
+  const bad = [...sources.values()].filter((s) => s.state === "blind" || s.state === "stale" || (s.state === "ok" && (s.error ? s.failures > 1 : s.note?.includes("PARTIAL")))).length, button = $("sources");
   if (button) { button.replaceChildren(L("Fonti", "Sources"), ...(bad ? [el("i", { textContent: bad, title: L("con un problema", "with a problem") })] : [])); }
   const told = engine && fillHouse(engine), [week, own] = spot ? [] : (await Promise.all([load("week"), load("station")])).map((d) => d?.features[0]?.properties);
   if (over()) return;
