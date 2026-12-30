@@ -20,7 +20,7 @@ def test_replay_joins_sources_and_keeps_privacy(config, db):
         Track("a", now - 3000, 45, 9, {"track": 90, "role": "tanker"}),
         Track("a", now - 100000, 45, 9, {})]), private=False)
     db.store("adsb_area", Batch(tracks=[Track("a", now - 2000, 45, 9.5, {"role": "tanker"})],
-                                cells=[Cell("45,9", now - 60, 9, 9, 2),
+                                cells=[Cell("45,9", now - 60, 9, 9, 3),
                                        Cell("46,9", now - 60, 9, 9, 1)]), private=False)
     db.store("openwaters_ais", Batch(tracks=[
         Track("b", now - 1000, 44, 9, {"cog": 10, "why": "listed"})]), private=False)
@@ -91,7 +91,8 @@ def test_the_radar_is_a_page_of_its_own_made_of_real_steps():
     """Only the distance chooses: from Europe to the house, each scale names steps that exist."""
     themes = (STATIC / "themes.js").read_text("utf-8")
     radar = (STATIC / "radar.js").read_text("utf-8")
-    steps = {name: re.search(rf"^const {name} = (?:\w+\(|{{\n  id: )\"([\w-]+)\"", themes, re.M)[1]
+    steps = {name: re.search(rf"^const {name} = (?:(?:\w+\()+|{{\n  id: )\"([\w-]+)\"",
+                             themes, re.M)[1]
              for group in re.findall(r"stages: \[([^]]*)\]", themes) for name in group.split(", ")}
     known = {f"{theme}/{steps[name]}" for theme, group in re.findall(
         r'\{ id: "(\w+)", short: .*?stages: \[([^]]*)\]', themes) for name in group.split(", ")}
