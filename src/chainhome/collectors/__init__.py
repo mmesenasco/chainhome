@@ -17,6 +17,7 @@ from .fires import Fires
 from .forecast import RainForecast, Wind
 from .fuel import Fuel
 from .gdelt import Gdelt
+from .gnss import Gnss
 from .grid import Grid
 from .infrastructure import Infrastructure
 from .ingv import Ingv
@@ -56,7 +57,7 @@ from .weather import Air, Weather
 
 ALL = [
     AircraftList, ShipLists,
-    ArpaRadar, AdsbMilitary, AdsbArea, Overhead,
+    ArpaRadar, AdsbMilitary, AdsbArea, Overhead, Gnss,
     Gdelt, Ioda, Grid, NoaaScales, Ingv, DpcBulletin, Omirl,
     ArpaRivers, EmiliaRivers, LombardyRivers, Weather, Week, HomeStation, Thermometers,
     ArpaStations, Air,

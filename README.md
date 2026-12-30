@@ -19,6 +19,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `arpa_radar` | Raw volumes of the Monte Settepani and Bric della Croce weather radars | 10 min | Arpa keeps one hour online; **about 2.5 GB a day** |
 | `adsb_military` | Military aircraft over Europe, by role | 12 min; 6 with a FlyItalyADSB key | adsb.lol, ODbL, and FlyItalyADSB, CC BY-SA 4.0; includes police, fire brigade and government flights |
 | `adsb_area` | Within 250 NM of home: GNSS quality and traffic per 0.5° cell; military, state and rescue aircraft; aircraft that circle within 100 km | 5.5 min; 2 with a FlyItalyADSB key | A civil flight is stored only if it circles away from airfields, or is a helicopter of a model used as air ambulance within 100 km |
+| `gnss_europe` | How well aircraft over Europe know their position, per 1° cell and hour | 1 min, one circle of 250 NM at a time; Europe in about half an hour | [adsb.fi](https://adsb.fi), personal and non-commercial use; only the counts are kept |
 | `overhead` | Airliners within 60 km now, with the route they usually fly; nothing is kept, private aircraft are left out | 1 min | Off until you set a FlyItalyADSB key; CC BY-SA 4.0 |
 | `gdelt` | News volume and conflict per country, violent events | 15 min | Media attention, not facts; single events are often misfiled |
 | `ioda` | Internet outages per country | 15 min | Two methods agreeing is a confirmation |
@@ -105,6 +106,7 @@ Nothing is sent by Chainhome.
 | Provider | Published limit | Chainhome uses |
 |---|---|---|
 | adsb.lol | 500 a day per address, all programs together | 382 a day |
+| adsb.fi | 1 a second | 1 a minute |
 | TomTom | 2,500 incident readings, 20,000 routes and 200,000 map tiles a month (free plan) | Stops at 2,400, 19,000 and 190,000; at most 80 readings, 1,200 routes and 12,000 tiles a day |
 | FlyItalyADSB | 30 a minute and 300,000 a month per key | 75,000 a month at most |
 | Open Waters | 20 area queries a minute per address | 7 every 15 min, plus 1 when you open a ship |

@@ -49,6 +49,7 @@ NAMES: dict[str, tuple[str, str, str]] = {
     "adsb_area": ("sky", "Aerei qui sopra", "Aircraft overhead"),
     "adsb_military": ("sky", "Aerei militari in Europa", "Military aircraft in Europe"),
     "overhead": ("sky", "Voli di linea qui sopra", "Airliners overhead"),
+    "gnss_europe": ("sky", "GPS degli aerei in Europa", "GPS of aircraft over Europe"),
     "sigmet": ("sky", "Avvisi meteo per i piloti", "Weather warnings for pilots"),
     "easa_airspace": ("sky", "Spazi aerei a rischio", "Skies to avoid"),
     "aircraft_list": ("sky", "Elenco degli aerei particolari", "List of notable aircraft"),

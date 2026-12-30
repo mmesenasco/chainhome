@@ -14,7 +14,7 @@ const PARTS = {
 };
 const NAMES = { europe: L("Europa", "Europe"), north: L("Nord Italia e dintorni", "The wider region"), zone: L("La nostra zona", "Our area"), around: L("Qui intorno", "Around here"), home: L("Vicino a casa", "Close to home") };
 const BELOW = { europe: 5.6, north: 7.5, zone: 9.3, around: 11.4, home: 99 };
-const find = (path) => { const [theme, step] = path.split("/"), t = THEMES.find((x) => x.id === theme); return { theme: t, stage: t.stages.find((s) => s.id === step) }; };
+const find = (path) => { const [theme, step] = path.split("/"), t = THEMES.find((x) => x.id === theme); return { theme: t, stage: ((s) => s.core || s)(t.stages.find((s) => s.id === step)) }; };
 
 // Steps told by how many of their marks are in sight, not by what they say of a wider area.
 const COUNTED = new Set(["ours", "roads", "trains", "overhead", "cameras", "watercams", "cuts", "fires", "quakes", "military", "plugs", "fuels", "disasters"]);
@@ -46,7 +46,7 @@ export function compose(band, data, build, home) {
     if (!got.brief && !got.down) continue;
     const worst = got.news?.rank > 0 && RANK.includes(got.news.tone) ? got.news.tone : "";
     doc.readout.push({ name: stage.id === "ours" ? L("Situazioni", "Situations") : stage.name, text: got.brief, tone: got.down ? "quiet" : worst, color: theme.color,
-      far: !got.down && (COUNTED.has(stage.id) || stage.id === "rivers") ? (stage.id === "rivers" ? got.marks : marks).filter((m) => stage.id === "ours" || !["quiet", "ok"].includes(m.tone) || !["roads", "trains"].includes(stage.id)).map((m) => ({ d: km(home, m.at), tone: m.tone })) : null, river: stage.id === "rivers", to: `#/${theme.id}/${theme.stages.indexOf(stage) + 1}` });
+      far: !got.down && (COUNTED.has(stage.id) || stage.id === "rivers") ? (stage.id === "rivers" ? got.marks : marks).filter((m) => stage.id === "ours" || !["quiet", "ok"].includes(m.tone) || !["roads", "trains"].includes(stage.id)).map((m) => ({ d: km(home, m.at), tone: m.tone })) : null, river: stage.id === "rivers", to: `#/${theme.id}/${theme.stages.findIndex((s) => s.id === stage.id) + 1}` });
   }
   return doc;
 }

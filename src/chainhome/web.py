@@ -34,7 +34,7 @@ from . import (
     smoke,
 )
 from .collector import Collector, source_state
-from .collectors import arpa_radar, cameras, forecast, satellite, tomtom, weather
+from .collectors import arpa_radar, cameras, forecast, gnss, satellite, tomtom, weather
 from .collectors.situations import deliver
 from .config import Config
 from .db import Database
@@ -184,21 +184,28 @@ async def api_trails(request: web.Request) -> web.Response:
 
 
 async def api_cells(request: web.Request) -> web.Response:
-    """GNSS quality: how many of the aircraft that crossed each 0.5 degree cell had trouble."""
+    """GNSS quality: how many of the aircraft that crossed each cell had trouble.
+
+    From the round of Europe; before its first answers, from the aircraft around home.
+    """
     since = _int(request, "since", int(time.time()) - 86400, 0, 1 << 40)
-    rows = request.app[DB].rows(
-        "SELECT cell, SUM(rated) AS rated, SUM(degraded) AS degraded FROM cells "
-        "WHERE source='adsb_area' AND ts >= ? "
-        "GROUP BY cell HAVING SUM(rated) > 0", (since,),
-    )
+    rows, size = [], gnss.SIZE
+    for source, side in (("gnss_europe", gnss.SIZE), ("adsb_area", 0.5)):
+        size = side
+        rows = request.app[DB].rows(
+            "SELECT cell, SUM(rated) AS rated, SUM(degraded) AS degraded FROM cells "
+            "WHERE source=? AND ts >= ? GROUP BY cell HAVING SUM(rated) > 0", (source, since))
+        if rows:
+            break
     features = []
     for r in rows:
         south, west = map(float, r["cell"].split(","))
-        north, east = south + 0.5, west + 0.5
+        north, east = south + size, west + size
         ring = [[west, south], [east, south], [east, north], [west, north], [west, south]]
         features.append({
             "type": "Feature", "geometry": {"type": "Polygon", "coordinates": [ring]},
-            "properties": {"rated": r["rated"], "degraded": r["degraded"]},
+            "properties": {"rated": r["rated"], "degraded": r["degraded"],
+                           "level": gnss.disturbed(r["rated"], r["degraded"])},
         })
     return web.json_response({"type": "FeatureCollection", "features": features})
 

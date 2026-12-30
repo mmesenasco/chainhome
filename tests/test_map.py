@@ -70,7 +70,7 @@ def test_every_stage_names_real_sources_and_is_used():
             assert re.search(rf"\b{need}: \(\) =>", urls), need
     names = re.findall(r"^const (\w+) = \{\n  id:", text, re.M)
     listed = re.findall(r"stages: \[([^]]*)\]", text)
-    names += re.findall(r"^const (\w+) = (?:papers|stageOf)\(", text, re.M)
+    names += re.findall(r"^const (\w+) = (?:papers|wider\(stageOf|stageOf)\(", text, re.M)
     assert sorted(names) == sorted(n for group in listed for n in group.split(", "))
 
 
@@ -111,7 +111,7 @@ def test_cells_add_up_over_the_window(config, db):
     ]), private=False)
     [(_, doc)] = ask(config, db, f"/api/cells?since={now - 3600}")
     [cell] = doc["features"]  # a cell with no judgement is not shown as good
-    assert cell["properties"] == {"rated": 10, "degraded": 3}
+    assert cell["properties"] == {"rated": 10, "degraded": 3, "level": 0}
     assert cell["geometry"]["coordinates"][0][2] == [0.0, 45.0]
 
 
@@ -140,6 +140,11 @@ def test_the_guided_view_in_words(tmp_path):
     (tmp_path / "check.mjs").write_text("""
       Object.defineProperty(globalThis, "navigator",
         { value: { language: "it-IT" } });
+      const made = (tag) => ({ tag, inside: [], style: {},
+        append(...x) { this.inside.push(...x); },
+        get text() {
+          return [this.textContent, ...this.inside.map((x) => x.text ?? x)].join(" "); } });
+      globalThis.document = { createElement: made, createElementNS: (_, tag) => made(tag) };
       const { THEMES } = await import("./themes.mjs"), { dayAt } = await import("./past.mjs");
       const { plainCamera, plainRoad, strikeDays, strikeHours, strikeWho }
         = await import("./plain.mjs");
@@ -163,6 +168,20 @@ def test_the_guided_view_in_words(tmp_path):
         liner("b", { flight: "VLG8TK" }), liner("c", { flight: "SCR137" })] },
         military: { features: [liner("d", { flight: "CTM2026", role: "transport",
           source: "adsb_military" })] } }, home).items.map((i) => [i.title, i.detail]);
+      const jam = (entity, what, km, more) => ({ geometry: { type: "Point",
+        coordinates: [8.87 + km / 79, 44.9] }, properties: { entity, what, closest: km, minutes: 0,
+          length: 0, from: "", to: "", text: "", roads: [], since: t - 60, ...more } });
+      const drive = stage.build({ events: { features: [road("new", t - 60)] }, jams: { features: [
+        jam("same", "jam", 1, { roads: ["A7"], minutes: 12 }), jam("lane-far", "closed", 30),
+        jam("lane-near", "closed", 5), jam("sp", "closed", 25, { roads: ["SP4"] }),
+        jam("old", "closed", 6, { roads: ["SS10"], since: t - 9 * 86400 }),
+        jam("far", "accident", 50, { roads: ["A21"] }), jam("small", "jam", 3, { minutes: 1 }),
+      ] } }, home);
+      const square = (level, degraded, rated, x) => ({ geometry: { type: "Polygon", coordinates:
+        [[[x, 55], [x + 1, 55], [x + 1, 56], [x, 56], [x, 55]]] },
+        properties: { level, degraded, rated } });
+      const gps = THEMES[4].stages[2].build({ cells: { features: [square(2, 30, 90, 18),
+        square(1, 6, 90, 19), square(0, 2, 90, 20)] } });
       const strike = (start, end, more) => ({ start: Date.parse(start) / 1000,
         end: Date.parse(end) / 1000, exact: true, how: "", sector: "Air", ...more });
       const strikes = [strike("2027-01-16T13:00+01:00", "2027-01-16T17:00+01:00"),
@@ -175,6 +194,9 @@ def test_the_guided_view_in_words(tmp_path):
         strikes: strikeDays(strikes).map((g) => [g.length, g[0].sector, strikeHours(g[0])]),
         who: ["Personale ENAV ACC padova", "Personale AMT di genova"].map(strikeWho),
         sky, flights, now: ids({ events }),
+        big: drive.marks.filter((m) => m.tag).map((m) => m.id), brief: drive.brief,
+        small: drive.marks.filter((m) => m.tone === "quiet").map((m) => m.id),
+        ways: drive.charts[0].text, gps: gps.items.map((i) => [i.title, i.detail]),
         then: then.events.features.map((f) => f.properties.uid),
         ship: then.ships.features[0].geometry.coordinates,
         road: plainRoad("code causa incidente dalle 18:54 del 28 dicembre 2026 tra Svincolo Busalla"
@@ -189,6 +211,12 @@ def test_the_guided_view_in_words(tmp_path):
     assert done.returncode == 0, done.stderr
     out = json.loads(done.stdout)
     assert out["now"] == ["road-new"]  # nobody says when an accident without an end is over
+    # One accident told twice is one, and what does not matter is only a small dot.
+    assert set(out["big"]) == {"road-new", "jam-lane-near", "jam-far"}
+    assert set(out["small"]) == {"jam-lane-far", "jam-sp", "jam-old", "jam-small"}
+    assert out["brief"] == "3 da sapere" and "A7" in out["ways"] and "+12′" in out["ways"]
+    assert out["gps"] == [["Mar Baltico",
+                           "Posizione imprecisa per 20 aerei su 100, in 2 zone"]]
     assert out["sky"]["title"] == "3°, nebbia"
     assert out["sky"]["detail"].startswith("Tortona, vento 7 km/h, valore stimato")
     # who flies comes first, whatever is known of the flight

@@ -141,9 +141,11 @@ WORDS = {
         "map": "Expert view",
         "guided": "Home page",
         "settings": "Settings",
-        "about": "“Blind” means that the source does not answer: no news from it is not good news.",
+        "about": "“Struggling”: the last reading failed or was not complete, but its data are "
+        "still good. “Blind”: it has not answered for too long, and nothing is known from it.",
         "head": ("Source", "State", "Last answer", "Newest data", "Last run"),
         "ok": "ok",
+        "shaky": "struggling",
         "stale": "stale",
         "blind": "blind",
         "starting": "starting",
@@ -171,7 +173,8 @@ WORDS = {
         "note": "Last good run",
         "how": "Where it failed",
         "errors": "Errors seen",
-        "problems": "need a look",
+        "one": "One source out of {all} has a problem: it is at the top of the list.",
+        "many": "{bad} sources out of {all} have a problem: they are at the top of the list.",
         "fine": "All the sources answer.",
         "why_stale": "It answers, but its newest data are older than expected.",
         "why_partial": "It works, but a part is missing.",
@@ -181,9 +184,11 @@ WORDS = {
         "map": "Modalità esperto",
         "settings": "Impostazioni",
         "guided": "Pagina principale",
-        "about": "“Cieca” vuol dire che la fonte non risponde: se tace, non è una buona notizia.",
+        "about": "“In difficoltà”: l’ultima lettura non è riuscita o è incompleta, ma i dati sono "
+        "ancora validi. “Cieca”: non risponde da troppo tempo, e di lei non si sa più nulla.",
         "head": ("Fonte", "Stato", "Ultima risposta", "Dati più recenti", "Ultima lettura"),
         "ok": "ok",
+        "shaky": "in difficoltà",
         "stale": "dati vecchi",
         "blind": "cieca",
         "starting": "in avvio",
@@ -211,8 +216,9 @@ WORDS = {
         "note": "Ultima lettura riuscita",
         "how": "Dove si è fermata",
         "errors": "Errori visti",
-        "problems": "da guardare",
-        "fine": "Tutte le fonti rispondono.",
+        "one": "Una fonte su {all} ha un problema: è in cima all’elenco.",
+        "many": "{bad} fonti su {all} hanno un problema: sono in cima all’elenco.",
+        "fine": "Tutte le fonti funzionano.",
         "why_stale": "Risponde, ma i dati più recenti sono più vecchi del previsto.",
         "why_partial": "Funziona, ma ne manca una parte.",
     },
@@ -245,7 +251,7 @@ CAUSES: tuple[tuple[str, str, str], ...] = (
      "La chiave o l’accesso sono rifiutati."),
     (r"timeout|timed out|\b504\b", "It takes too long to answer.",
      "Ci mette troppo a rispondere."),
-    (r"\b50\d\b", "The site of the source is broken.", "Il sito della fonte è guasto."),
+    (r"\b5\d\d\b", "The site of the source is broken.", "Il sito della fonte è guasto."),
     (r"\b404\b", "The page of the data is not there any more.",
      "La pagina dei dati non c’è più."),
     (r"connect|reset by peer|dns|resolve|ssl", "It cannot be reached.", "Non è raggiungibile."),
@@ -441,8 +447,8 @@ border-top:1px solid #2f415f;vertical-align:top}tr:first-child>*{border-top:0}
 th,small,dt{color:#b4c4da}th{font-weight:600;font-size:14.5px}td.t{white-space:nowrap;color:#b4c4da}
 .src td:first-child{font-weight:600}
 .src td small{display:block;font-weight:400;font-size:13.5px}
-.ok,.stale,.blind,.starting{white-space:nowrap;font-weight:600}
-.ok{color:#6fdca4}.stale{color:#ffc55c}.blind{color:#ff7a66}.starting{color:#b4c4da}
+.ok,.shaky,.stale,.blind,.starting{white-space:nowrap;font-weight:600}
+.ok{color:#6fdca4}.stale,.shaky{color:#ffc55c}.blind{color:#ff7a66}.starting{color:#b4c4da}
 td{overflow-wrap:anywhere}summary{cursor:pointer;min-height:32px;padding:4px 0;color:#8cc8ff}
 .more{padding:6px 0 10px}dl{display:grid;grid-template-columns:max-content 1fr;
 gap:4px 20px;margin:6px 0}
@@ -468,6 +474,12 @@ LOGO = ("<svg viewBox='0 0 24 24' width='28' height='28' aria-hidden='true'><pat
 def _time(ts: int | None, w: dict[str, Any]) -> str:
     """UTC until the script of the page writes it in the hour of the reader."""
     return f"<time data-ts='{ts}'>{_utc(ts)}</time>" if ts else w["never"]
+
+
+def shown(state: dict[str, Any]) -> str:
+    """The state for who reads: good data with a failure on top are not simply "ok"."""
+    troubled = state["error"] or "PARTIAL" in (state["note"] or "")
+    return "shaky" if state["state"] == "ok" and troubled else state["state"]
 
 
 def needs_help(state: dict[str, Any], fault: dict[str, Any] | None) -> bool:
@@ -547,21 +559,21 @@ def page(
     lang: str,
 ) -> str:
     w, esc, now = WORDS[lang], html.escape, time.time()
-    order = {"blind": 0, "stale": 1, "starting": 2, "ok": 3}
+    order = {"blind": 0, "stale": 1, "shaky": 2, "starting": 3, "ok": 4}
     rows, bad = [], 0
     for c, s in sorted(
         zip(collectors, states, strict=True),
         key=lambda x: (
-            order[x[1]["state"]],
+            order[shown(x[1])],
             not x[1]["error"],
-            "PARTIAL" not in (x[1]["note"] or ""),
+            names.told(x[1]["source"], lang),
         ),
     ):
         fault = recent(trouble(db, c.name), now)
-        bad += s["state"] in ("blind", "stale") or bool(s["error"])
+        bad += shown(s) in ("blind", "stale", "shaky")
         rows.append(
             f"<tr><td>{esc(names.told(s['source'], lang))}<small>{esc(s['source'])}</small></td>"
-            f"<td class='{s['state']}'>{w[s['state']]}</td>"
+            f"<td class='{shown(s)}'>{w[shown(s)]}</td>"
             f"<td class='t'>{_time(s['last_ok'], w)}</td>"
             f"<td class='t'>{_time(s['data_ts'], w)}</td>"
             f"<td>{plainly(s, lang)}"
@@ -578,7 +590,7 @@ def page(
         or f"<tr><td colspan='4'>{w['none']}</td></tr>"
     )
 
-    said = f"{bad} {w['problems']}." if bad else w["fine"]
+    said = w["one" if bad == 1 else "many" if bad else "fine"].format(bad=bad, all=len(states))
 
     def head(names: Iterable[str]) -> str:
         return "<tr>" + "".join(f"<th>{n}</th>" for n in names) + "</tr>"

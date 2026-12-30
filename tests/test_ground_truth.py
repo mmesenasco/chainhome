@@ -96,11 +96,15 @@ def test_rain_against_its_thresholds(config, db):
     assert over(doc["features"][3]["properties"]) == (0, None)
 
 
+TODAY = datetime.now(UTC)  # the wind of days ago is no longer served
+
+
 def grib(run, hour, values, low=0.0):
     """One small message in the form of the ItaliaMeteo files."""
     rows, cols = values.shape
-    valid = datetime(2026, 12, 29, run, tzinfo=UTC) + timedelta(hours=hour)
-    s1 = struct.pack(">IB7sH5B2x", 21, 1, bytes(7), 2026, 12, 29, run, 0, 0)
+    valid = datetime(TODAY.year, TODAY.month, TODAY.day, run, tzinfo=UTC) + timedelta(hours=hour)
+    s1 = struct.pack(">IB7sH5B2x", 21, 1, bytes(7), TODAY.year, TODAY.month,
+                     TODAY.day, run, 0, 0)
     s3 = bytearray(72)
     s3[:5] = struct.pack(">IB", 72, 3)
     s3[30:38] = struct.pack(">II", cols, rows)
@@ -133,7 +137,7 @@ def test_only_the_rows_around_home_are_downloaded(config, db):
     class Fake(RainForecast):
         async def get(self, url, headers=None, **_):
             if url.endswith("RUC/"):
-                return 200, b'<a href="/nwp/ICON_2I_RUC/2026122900/">', {}
+                return 200, f'<a href="/nwp/ICON_2I_RUC/{TODAY:%Y%m%d}00/">'.encode(), {}
             first, last = (int(x) for x in headers["Range"][6:].split("-"))
             asked.append(last - first + 1)
             return 206, blob[first:last + 1], {}
@@ -159,7 +163,7 @@ def test_wind_is_joined_and_told_for_home(config, db):
     class Fake(Wind):
         async def get(self, url, headers=None, **_):
             if url.endswith("RUC/"):
-                return 200, b'<a href="/nwp/ICON_2I_RUC/2026122900/">', {}
+                return 200, f'<a href="/nwp/ICON_2I_RUC/{TODAY:%Y%m%d}00/">'.encode(), {}
             first, last = (int(x) for x in headers["Range"][6:].split("-"))
             return 206, blobs[url.split("/")[-2]][first:last + 1], {}
 

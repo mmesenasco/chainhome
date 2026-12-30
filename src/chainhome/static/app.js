@@ -1153,9 +1153,9 @@ async function refresh() {
     const rivers = stations.features.filter((f) => f.properties.kind === "level_m");
     const gauges = stations.features.filter((f) => f.properties.kind === "rain_24h_mm").map((f) => ({ ...f, properties: { ...f.properties, level: f.properties.level || 0 } }));
     const wettest = gauges.reduce((m, f) => Math.max(m, f.properties.value), 0);
-    // One bad reading is noise: ask for at least two, and one aircraft in twenty.
+    
     const over = rivers.filter((f) => f.properties.over > 0).length;
-    const gnss = cells.features.filter(({ properties: p }) => p.degraded >= 2 && p.degraded / p.rated >= 0.05);
+    const gnss = cells.features.filter(({ properties: p }) => p.level > 0);
     state.events = events.features;
     for (const [id, data] of Object.entries({ aircraft, ships, traffic, cities: cities.features, mesh, rivers, gauges, gnss, fires: fires.features.filter((f) => t - f.properties.ts <= 86400 + 5400), airspace: airspace.features, flow: flow.features, cameras: cameras.features, webcams: webcams.features, trains: trains.features, extra: extraMarks(extra.flatMap((d) => d.features)), probes: netMarks(atlas.features, networks.features, exchanges.features), trails: [...trails.features, ...closeTrails.features] })) {
       const features = id === "extra" ? data.flatMap((f) => tagged(f.properties.layer, [f])) : tagged(id, data);
@@ -1465,12 +1465,12 @@ function drawPast() {
   }
   const cells = new Map();
   for (const [ts, cell, bad, rated] of doc.gnss) {
-    if (ts > at || at - ts > 2 * 3600) continue;
+    if (ts > at || at - ts > 3 * 3600) continue;
     const c = cells.get(cell) || [0, 0]; c[0] += bad; c[1] += rated; cells.set(cell, c);
   }
-  const gnss = [...cells].filter(([, [bad, rated]]) => bad >= 2 && bad / rated >= 0.05).map(([cell, [degraded, rated]]) => {
-    const [s, w] = cell.split(",").map(Number);
-    return { type: "Feature", properties: { degraded, rated }, geometry: { type: "Polygon", coordinates: [[[w, s], [w + 0.5, s], [w + 0.5, s + 0.5], [w, s + 0.5], [w, s]]] } };
+  const gnss = [...cells].filter(([, [bad, rated]]) => bad >= 3 && (bad - 1) / rated >= 0.05).map(([cell, [degraded, rated]]) => {
+    const [s, w] = cell.split(",").map(Number), side = doc.gnss_size || 0.5;
+    return { type: "Feature", properties: { degraded, rated }, geometry: { type: "Polygon", coordinates: [[[w, s], [w + side, s], [w + side, s + side], [w, s + side], [w, s]]] } };
   });
   const rivers = state.rivers.flatMap((f) => {
     const p = f.properties, was = doc.levels[`${p.source} ${p.series}`]?.findLast(([ts]) => ts <= at);

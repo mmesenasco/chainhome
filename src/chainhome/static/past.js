@@ -30,12 +30,12 @@ function movers(doc, at) {
 function cells(doc, at) {
   const sums = new Map();
   for (const [ts, cell, bad, rated] of doc.gnss) {
-    if (ts > at || at - ts > 2 * HOUR) continue;
+    if (ts > at || at - ts > 3 * HOUR) continue;
     const c = sums.get(cell) || [0, 0]; c[0] += bad; c[1] += rated; sums.set(cell, c);
   }
   return fc([...sums].map(([cell, [degraded, rated]]) => {
-    const [s, w] = cell.split(",").map(Number);
-    return { type: "Feature", properties: { degraded, rated }, geometry: { type: "Polygon", coordinates: [[[w, s], [w + 0.5, s], [w + 0.5, s + 0.5], [w, s + 0.5], [w, s]]] } };
+    const [s, w] = cell.split(",").map(Number), side = doc.gnss_size || 0.5, share = (degraded - 1) / rated;
+    return { type: "Feature", properties: { degraded, rated, level: degraded < 3 || share < 0.05 ? 0 : share >= 0.12 ? 2 : 1 }, geometry: { type: "Polygon", coordinates: [[[w, s], [w + side, s], [w + side, s + side], [w, s + side], [w, s]]] } };
   }));
 }
 function levels(doc, stations, at) {

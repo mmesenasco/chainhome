@@ -38,12 +38,17 @@ def build(db: Database, since: int, until: int, hidden: set[str], gauges: tuple[
         m["points"].sort(key=lambda p: p[0])
         del m["ts"]
 
-    gnss = db.rows(
-        "SELECT ts, cell, degraded, rated FROM cells WHERE source='adsb_area' "
-        "AND ts BETWEEN ? AND ? AND rated > 0 AND "
-        "cell IN (SELECT cell FROM cells WHERE source='adsb_area' AND ts BETWEEN ? AND ? "
-        "GROUP BY cell "
-        "HAVING SUM(degraded) >= 2) ORDER BY ts", (since, until, since, until))
+    # The round of Europe; for the days before it began, the aircraft around home.
+    gnss, wide = [], 1.0
+    for around, side in (("gnss_europe", 1.0), ("adsb_area", 0.5)):
+        gnss, wide = db.rows(
+            "SELECT ts, cell, degraded, rated FROM cells WHERE source=? "
+            "AND ts BETWEEN ? AND ? AND rated > 0 AND "
+            "cell IN (SELECT cell FROM cells WHERE source=? AND ts BETWEEN ? AND ? "
+            "GROUP BY cell HAVING SUM(degraded) >= 3) ORDER BY ts",
+            (around, since, until, around, since, until)), side
+        if gnss:
+            break
 
     # A summer day has hundreds of thousands of flashes: a longer period gets larger places.
     if until - since <= 21600:
@@ -74,6 +79,7 @@ def build(db: Database, since: int, until: int, hidden: set[str], gauges: tuple[
         "AND ts BETWEEN ? AND ? ORDER BY ts", (since, since, until)):
         alerts.setdefault(r["series"].split("/")[1], []).append([r["ts"], int(r["value"])])
     return {"since": since, "until": until, "movers": list(movers.values()),
+            "gnss_size": wide,
             "gnss": [[r["ts"], r["cell"], r["degraded"], r["rated"]] for r in gnss],
             "lightning": {"every": every, "flashes": [[*k, n] for k, n in sorted(flashes.items())]},
             "levels": levels, "alerts": alerts}
