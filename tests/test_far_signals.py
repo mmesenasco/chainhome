@@ -1,6 +1,9 @@
 """Heat sources, air alerts in Ukraine and airspace bulletins."""
 
+import asyncio
+import json
 from datetime import UTC, datetime
+from email.utils import formatdate
 
 import pytest
 from test_map import ask
@@ -8,7 +11,7 @@ from test_map import ask
 from chainhome.collectors.easa import Easa
 from chainhome.collectors.fires import Fires, group
 from chainhome.collectors.sirens import Sirens, read_first, read_second, regions
-from chainhome.db import Batch
+from chainhome.db import Batch, Sample
 from chainhome.here import look
 
 NOW = int(datetime(2026, 12, 28, 15, 0, tzinfo=UTC).timestamp())
@@ -134,3 +137,35 @@ def test_present_state(config, db):
     assert sirens["features"] == []
     with pytest.raises(AssertionError):
         ask(config, db, "/api/now/meshmonitor")
+
+
+def test_a_truce_is_not_a_fault(config, db, monkeypatch):
+    now, luhansk = NOW + 86400, "Луганська область"
+    first, second = quiet(), [{
+        "regionType": "State", "regionName": luhansk, "lastUpdate": "2026-11-01T22:11:31Z",
+        "activeAlerts": [{"type": "AIR", "lastUpdate": "2022-04-04T16:45:39Z"}]}]
+    first["states"][luhansk] |= on("2022-04-04T16:45:39+00:00")
+    written = [now - 30]
+    monkeypatch.setattr("chainhome.collectors.sirens.time.time", lambda: now)
+    source = Sirens(config, db, None)
+
+    async def get(url, **_):
+        if "siren.pp" in url:
+            return 200, json.dumps(second).encode(), {}
+        dated = {"Last-Modified": formatdate(written[0], usegmt=True)}
+        return 200, json.dumps(first).encode(), dated
+    source.get = get
+    batch = asyncio.run(source.collect())
+    assert batch.samples[0].value == 0 and "both services agree" in batch.note
+    written[0] = now - 7200  # the first does not write any more: nobody knows
+    with pytest.raises(ValueError, match="no change"):
+        asyncio.run(source.collect())
+    written[0] = now
+    first["states"]["Львівська область"] |= on()  # they tell different stories
+    with pytest.raises(ValueError, match="no change"):
+        asyncio.run(source.collect())
+    del first["states"]["Львівська область"]["enabled_at"]
+    first["states"]["Львівська область"]["enabled"] = False
+    db.store("sirens", Batch(samples=[Sample("alert/UA-46", now - 8 * 86400, 0)]), private=False)
+    with pytest.raises(ValueError, match="no change"):  # a week is too long to believe
+        asyncio.run(source.collect())

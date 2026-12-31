@@ -159,3 +159,31 @@ def test_the_price_of_italy_is_borrowed_when_it_does_not_come(config, db, monkey
     [italy] = batch.snapshot
     assert italy.entity == "IT" and italy.data["now"] == 100
     assert "missing" in batch.note and "FR (ENTSO-E: refused)" in batch.note
+
+
+def test_a_country_that_fails_is_asked_again_then_kept(config, db, monkeypatch):
+    now = int(datetime(2026, 12, 31, 8, 0, tzinfo=UTC).timestamp())
+    monkeypatch.setattr("chainhome.collectors.entsoe.time.time", lambda: now)
+    monkeypatch.setattr("chainhome.collectors.entsoe.PRICE_ZONES", {"NL": "nl", "IT": "it"})
+    monkeypatch.setattr("chainhome.collectors.entsoe.total",
+                        lambda _: {now - h * 3600: 90 for h in range(-14, 6)})
+    prices, asked, broken = PowerPrices(replace(config, entsoe_token="x"), db, None), [], [1]  # noqa: S106
+
+    async def ask(since, until, **what):
+        asked.append(what["in_Domain"])
+        if what["in_Domain"] == "nl" and asked.count("nl") <= broken[0]:
+            raise RuntimeError("ENTSO-E answers 599")
+        return b""
+
+    async def sleep(_):
+        return None
+    monkeypatch.setattr(prices, "ask", ask)
+    monkeypatch.setattr("chainhome.collectors.entsoe.asyncio.sleep", sleep)
+    batch = asyncio.run(prices.collect())
+    assert asked == ["nl", "it", "nl"] and "PARTIAL" not in batch.note
+    db.store("power_prices", batch, private=False, now=now)
+    asked.clear()
+    broken[0] = 9
+    batch = asyncio.run(prices.collect())
+    assert asked == ["nl", "it", "nl"] and "NL from an earlier reading" in batch.note
+    assert {t.entity for t in batch.snapshot} == {"NL", "IT"}
