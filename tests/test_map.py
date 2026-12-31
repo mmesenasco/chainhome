@@ -190,6 +190,13 @@ def test_the_guided_view_in_words(tmp_path):
         properties: { level, degraded, rated } });
       const gps = THEMES[4].stages[2].build({ cells: { features: [square(2, 30, 90, 18),
         square(1, 6, 90, 19), square(0, 2, 90, 20)] } });
+      const box = (code, w, s, e, n) => ({ properties: { code }, geometry: { type: "Polygon",
+        coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] } });
+      const countries = { features: [box("IT", 18.5, 55, 20, 56), box("PL", 17, 54, 18.5, 57)] };
+      const satnav = (...squares) => { const doc = THEMES[4].stages[2].build(
+        { cells: { features: squares }, countries }); return [doc.brief, doc.news?.text]; };
+      const jammed = [satnav(square(2, 30, 90, 17)), satnav(square(2, 30, 90, 17),
+        square(2, 9, 60, 18)), satnav(square(1, 6, 90, 19))];
       const strike = (start, end, more) => ({ start: Date.parse(start) / 1000,
         end: Date.parse(end) / 1000, exact: true, how: "", sector: "Air", ...more });
       const strikes = [strike("2027-01-16T13:00+01:00", "2027-01-16T17:00+01:00"),
@@ -207,7 +214,7 @@ def test_the_guided_view_in_words(tmp_path):
         way: drive.marks.filter((m) => m.tone === "theme").map((m) => m.id),
         title: drive.items.map((i) => i.title), line: [line.news.text, line.items[0].detail],
         ways: drive.charts[0].text, gps: gps.items.map((i) => [i.title, i.detail]),
-        then: then.events.features.map((f) => f.properties.uid),
+        jammed, then: then.events.features.map((f) => f.properties.uid),
         ship: then.ships.features[0].geometry.coordinates,
         road: plainRoad("code causa incidente dalle 18:54 del 28 dicembre 2026 tra Svincolo Busalla"
           + " e Allacciamento A10 in direzione Genova", new Date(2026, 11, 28)),
@@ -231,6 +238,10 @@ def test_the_guided_view_in_words(tmp_path):
     assert out["brief"] == "3 da sapere" and "A7" in out["ways"] and "+12′" in out["ways"]
     assert out["gps"] == [["Mar Baltico",
                            "Posizione imprecisa per 20 aerei su 100, in 2 zone"]]
+    # Abroad it is no news; over Italy, also in part, it is. One slight square is not enough.
+    assert out["jammed"] == [["non in Italia", None],
+                             ["Italia, Polonia", "GPS disturbato sull’Italia"],
+                             ["nessuna zona", None]]
     assert out["sky"]["title"] == "3°, nebbia"
     assert out["sky"]["detail"].startswith("Tortona, vento 7 km/h, valore stimato")
     # who flies comes first, whatever is known of the flight

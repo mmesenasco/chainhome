@@ -78,7 +78,7 @@ class Webcams(Collector):
     interval = 86400
     max_data_age = 3 * 86400
     attribution = "Webcams provided by windy.com"
-    CIRCLES = (60, 250)  # km: everything close to home, then the most popular farther away
+    CIRCLES = (60, 250, 500)  # km: all those close to home, then the most popular farther away
     PAGE, MOST = 50, 1000  # limits of the free key
 
     def enabled(self) -> bool:
