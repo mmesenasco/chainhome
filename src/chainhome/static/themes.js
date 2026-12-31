@@ -1,7 +1,7 @@
 import { lateTone, trainAt } from "./symbols.js";
 import { AMBER, BLUE, CLEAN, GREEN, GREY, RAMP, bars, cheapest, crossings, figures, hourBars, hourly, lineChart, sourceBars, statusStrip, table } from "./chart.js";
 import { SHAPE, speak } from "./situations.js";
-import { plainCamera, plainRoad, railLine, railPlace, railWay, roadWay, shortPlace, strikeDays, strikeHours, strikeWho } from "./plain.js";
+import { calm, plainCamera, plainRoad, railLine, railPlace, railWay, roadWay, shortPlace, strikeDays, strikeHours, strikeWho } from "./plain.js";
 
 // What the thematic paths show, and in which words. No map and no page here:
 // every stage turns data into a list, marks for the map and one line of news.
@@ -159,8 +159,8 @@ const stop = (name) => name.replace(/ Centrale$/, " C.le").replace(/ Porta Nuova
 const trip = (t) => (t.origin ? `${stop(t.from)} → ${stop(t.to)}` : L(`per ${stop(t.to)}`, `to ${stop(t.to)}`));
 const placeOf = (train, t) => { const i = train.stops.findIndex(([, ts]) => ts > t); return i > 0 && train.stops[i - 1][0] !== train.stops[i][0] ? L(`tra ${stop(train.stops[i - 1][0])} e ${stop(train.stops[i][0])}`, `between ${stop(train.stops[i - 1][0])} and ${stop(train.stops[i][0])}`) : ""; };
 // A notice of RFI: which line, whether trains stand still, where and why.
-const trouble = (p) => {
-  const line = railLine(p.title, p.stations), slow = /rallenta/i.test(p.title), where = railPlace(p.title), way = railWay(p.title), why = say.cause(p.cause);
+const trouble = (notice) => {
+  const p = { ...notice, title: calm(notice.title) }, line = railLine(p.title, p.stations), slow = /rallenta/i.test(p.title), where = railPlace(p.title), way = railWay(p.title), why = say.cause(p.cause);
   const state = p.stopped ? L("treni fermi", "trains stopped") : slow ? L("treni rallentati", "trains slowed down") : L("problemi", "trouble");
   return { tag: { code: line || p.stations?.[0] || L("Linea", "Line"), who: upper(state) }, title: line ? `${upper(/^nodo/.test(line) ? line : L(`linea ${line}`, `line ${line}`))}: ${state}` : upper(state),
     detail: upper([where, way ? L(`verso ${way}`, `towards ${way}`) : "", why].filter(Boolean).join(", ")) || p.title, note: L(`Avviso di RFI: ${p.title}`, `Notice of RFI: ${p.title}`) };

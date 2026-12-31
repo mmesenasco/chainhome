@@ -158,7 +158,7 @@ function paint(map, doc, theme, samePicture) {
 // The railways under the trains; the roads step back, or they would look like the lines.
 let railways = null;
 function rails(map, on) {
-  if (on) railways ||= fetch("/api/rails").then((r) => r.json()).then((f) => map.getSource("rails").setData(f)).catch(() => { railways = null; });
+  if (on) railways ||= fetch("/api/rails?20261227").then((r) => r.json()).then((f) => map.getSource("rails").setData(f)).catch(() => { railways = null; });
   for (const id of ["rails-edge", "rails", "rails-ties"]) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
   for (const id of ["motor", "main", "minor"]) map.setPaintProperty(id, "line-opacity", on ? 0.3 : 1);
 }

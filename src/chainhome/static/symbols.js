@@ -43,6 +43,7 @@ function lengths(way) {
 // Nobody gives its position: between two stations it is assumed to run at one speed.
 function place(train, ways, at) {
   const { hops } = train, h = hops.findIndex(([, , end]) => at < end);
+  if (!ways[(hops[h] || hops.at(-1))?.[0]]?.length) return null; // no rails known here
   if (h < 0) { // it stays a minute where it arrived
     const last = hops.at(-1);
     return last && at - last[2] < 60 ? { h: hops.length - 1, i: ways[last[0]].length - 1, head: ways[last[0]].at(-1) } : null;
