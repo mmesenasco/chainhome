@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "chainhome"
-version = "0.57.2"
+version = "0.57.3"
 description = "Self-hosted open-source early-warning radar for Europe, sharper the closer you get to home"
 readme = "README.md"
 requires-python = ">=3.12"

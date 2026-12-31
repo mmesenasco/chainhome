@@ -176,8 +176,15 @@ def test_the_guided_view_in_words(tmp_path):
         jam("lane-near", "closed", 5), jam("sp", "closed", 25, { roads: ["SP4"] }),
         jam("old", "closed", 6, { roads: ["SS10"], since: t - 9 * 86400 }),
         jam("a7", "other", 30, { from: "Dorno (Milano-Genova/A7)" }),
-        jam("far", "accident", 50, { roads: ["A21"] }), jam("small", "jam", 3, { minutes: 1 }),
+        jam("far", "accident", 50, { roads: ["A21"],
+          from: "Asti Est (Torino-Brescia/A21)", to: "Felizzano (Torino-Brescia/A21)" }),
+        jam("small", "jam", 3, { minutes: 1 }),
       ] } }, home);
+      const line = THEMES[2].stages.find((s) => s.id === "trains").build({ events: { features: [{
+        geometry: { type: "Point", coordinates: [9.0, 45.0] }, properties: { uid: "l", kind: "rail",
+          ts: t - 900, severity: 2, stopped: true, cause: "accident", stations: ["Voghera"],
+          title: "Linea Milano - Genova: dalle ore 17:30 circolazione sospesa tra Voghera e Tortona"
+            + " in direzione Genova dopo l’investimento di una persona" } }] } }, home);
       const square = (level, degraded, rated, x) => ({ geometry: { type: "Polygon", coordinates:
         [[[x, 55], [x + 1, 55], [x + 1, 56], [x, 56], [x, 55]]] },
         properties: { level, degraded, rated } });
@@ -198,6 +205,7 @@ def test_the_guided_view_in_words(tmp_path):
         big: drive.marks.filter((m) => m.tag && !m.tag.small).map((m) => m.id), brief: drive.brief,
         small: drive.marks.filter((m) => m.tone === "quiet").map((m) => m.id),
         way: drive.marks.filter((m) => m.tone === "theme").map((m) => m.id),
+        title: drive.items.map((i) => i.title), line: [line.news.text, line.items[0].detail],
         ways: drive.charts[0].text, gps: gps.items.map((i) => [i.title, i.detail]),
         then: then.events.features.map((f) => f.properties.uid),
         ship: then.ships.features[0].geometry.coordinates,
@@ -213,6 +221,9 @@ def test_the_guided_view_in_words(tmp_path):
     assert done.returncode == 0, done.stderr
     out = json.loads(done.stdout)
     assert out["now"] == ["road-new"]  # nobody says when an accident without an end is over
+    assert out["title"][1] == "Incidente, A21, verso Felizzano"
+    assert out["line"] == ["Linea Milano – Genova: treni fermi", "Tra Voghera e Tortona, "
+                           "verso Genova, per un investimento o un incidente"]
     # One accident told twice is one, and what does not matter is only a small dot.
     assert set(out["big"]) == {"road-new", "jam-lane-near", "jam-far"}
     assert set(out["small"]) == {"jam-old", "jam-small"}  # the far ones are not drawn at all

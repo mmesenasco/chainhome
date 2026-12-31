@@ -53,3 +53,16 @@ export function strikeDays(list) {
   return [...groups.values()].map((all) => all.sort((a, b) => (b.end - b.start) - (a.end - a.start)))
     .sort((a, b) => new Date(a[0].start * 1000).setHours(0, 0, 0, 0) - new Date(b[0].start * 1000).setHours(0, 0, 0, 0) || rank(a[0].sector) - rank(b[0].sector));
 }
+
+// "Linea Milano - Genova: dalle ore 13:20 circolazione sospesa..." is about "Milano – Genova".
+export function railLine(title, stations) {
+  const name = /^(Line[ae]|Nodo di)\s+(.*?)\s*(?::|\bcircolazione|\btraffico|\bdalle ore|\bin direzione|\bdirezione|\bper\b|$)/i.exec(title || "");
+  const found = name?.[2].replace(/\s+[-–—]\s+/g, " – ").replace(/[\s,.;]+$/, "");
+  return found ? (/^nodo/i.test(name[1]) ? `nodo di ${found}` : found) : (stations || []).join(" – ");
+}
+export const railPlace = (title) => /\b((?:tra (?:le stazioni di )?.+? e .+?|in prossimità di .+?|nei pressi di .+?|nella stazione di .+?))(?=\s+(?:dopo|per|a seguito|a causa|in direzione|direzione|dalle|su)\b|[,;:(]|\.\s*$|$)/i.exec(title || "")?.[1] || "";
+// Where the traffic goes: "in direzione Genova Voltri" in a bulletin; a place such as "Masone (Genova
+// Voltri-Gravellona Toce/A26)" for TomTom, whose lines run with the traffic.
+export const roadWay = (text) => /\bin direzione (?:di )?([^,;.]+?)\s*$/i.exec(text || "")?.[1] || "";
+export const railWay = (title) => /\b(?:in )?direzione (.+?)(?=\s+(?:dopo|per|a seguito|a causa|dalle|circolazione|in prossimità)\b|[,;:(]|\.\s*$|$)/i.exec(title || "")?.[1] || "";
+export const shortPlace = (name) => (name || "").replace(/\s*\([^)]*\)/g, "").split(" / ")[0].trim();
