@@ -66,7 +66,27 @@ def test_a_way_follows_the_tracks():
     assert distance_km(*way[0], *a) < 0.4 and distance_km(*way[-1], *b) < 0.4
     assert tracks.way(b, a) == way[::-1]
     rome = tuple(STATIONS.find("Roma Termini")[1])
-    assert tracks.way(a, rome) == [a, rome]  # outside the map of tracks: a straight line
+    assert tracks.way(a, rome) is None and tracks.way(rome, a) is None  # outside the map
+
+
+@pytest.mark.parametrize("ends", [
+    "Novara|Vercelli", "Vercelli|Santhià", "Santhià|Biella S. Paolo", "Novara|Domodossola",
+    "Novara|Arona", "Gallarate|Luino", "Gallarate|Varese", "Novara|Milano Centrale",
+    "Milano Centrale|Bergamo", "Brescia|Verona Porta Nuova", "Chivasso|Ivrea",
+    "Mortara|Novara", "Tortona|Voghera", "Savona|Ventimiglia", "Imperia|Sanremo",
+    "Torino Porta Nuova|Bardonecchia"])
+def test_the_railways_reach_where_trains_run(ends):
+    a, b = (tuple(STATIONS.find(n)[1]) for n in ends.split("|"))
+    way = Tracks.bundled().way(a, b)
+    assert way and length(way) < distance_km(*a, *b) * 1.5
+
+
+def test_a_train_without_rails_has_no_way():
+    stops = [["Tortona", *STATIONS.find("Tortona")[1], NOW],
+             ["Roma Termini", *STATIONS.find("Roma Termini")[1], NOW + 18000]]
+    doc = journeys({"1/28": {"n": "1", "kind": "FR", "to": "Roma", "stops": stops, "late": 0,
+                             "cancelled": None, "seen": NOW}}, Tracks.bundled(), NOW)
+    assert doc["ways"] == [[]] and len(doc["trains"]) == 1
 
 
 def test_what_the_page_receives():

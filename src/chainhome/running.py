@@ -132,7 +132,8 @@ def journeys(trains: dict[str, Any], tracks: Tracks, now: int,
                 continue
             if pair not in number:
                 number[pair] = len(ways)
-                ways.append([[round(x, 5), round(y, 5)] for y, x in tracks.way(*pair)])
+                # Empty where no rails are known: there the train is not drawn, as it would float.
+                ways.append([[round(x, 5), round(y, 5)] for y, x in tracks.way(*pair) or ()])
             hops.append([number[pair], a[3] + late, b[3] + late])
         # Without an origin, the first station of ours where it was seen.
         start = (origins or {}).get(t["n"])

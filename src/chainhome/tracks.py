@@ -1,4 +1,9 @@
-"""The way along the rails between two stations, from the tracks of OpenStreetMap."""
+"""The way along the rails between two stations, from the tracks of OpenStreetMap.
+
+`rails.json` holds the railways of northern Italy and just beyond (43.4-46.7 N, 6.5-13.9 E), taken
+from the tiles of OpenFreeMap of 27 December 2026: one line for each railway, however many tracks it
+has, cut where lines meet. Railways closed for works are not in it.
+"""
 
 from __future__ import annotations
 
@@ -13,6 +18,7 @@ from .geo import distance_km
 
 Point = tuple[float, float]  # latitude, longitude
 NEAR = 0.35  # km from a station to its tracks
+FAR = 1.0  # the same when none is nearer: a station in a tunnel, with its entrance in town
 SIZE = 0.05  # degrees, side of the squares that index the lines
 
 
@@ -50,7 +56,7 @@ class Tracks:
                     f = s / steps
                     self.squares[(int((a[0] + f * (b[0] - a[0])) // SIZE),
                                   int((a[1] + f * (b[1] - a[1])) // SIZE))].add(n)
-        self.known: dict[tuple[Point, Point], list[Point]] = {}
+        self.known: dict[tuple[Point, Point], list[Point] | None] = {}
 
     @classmethod
     def bundled(cls) -> Tracks:
@@ -70,18 +76,21 @@ class Tracks:
             found = []
             for n in close:
                 off, i, p = nearest(self.lines[n], at)
-                if off <= NEAR:
+                if off <= FAR:
                     found.append((n, i, p, off))
+            closest = min((x[3] for x in found), default=0)
+            found = [x for x in found if x[3] <= max(NEAR, closest)]
             self._entries[at] = found
         return self._entries[at]
 
-    def way(self, a: Point, b: Point) -> list[Point]:
-        """Along the rails, or the straight line when no reasonable way is known."""
+    def way(self, a: Point, b: Point) -> list[Point] | None:
+        """Along the rails, or nothing when no reasonable way is known."""
         if (a, b) not in self.known:
             if (b, a) in self.known:
-                self.known[(a, b)] = self.known[(b, a)][::-1]
+                back = self.known[(b, a)]
+                self.known[(a, b)] = back[::-1] if back else None
             else:
-                self.known[(a, b)] = self._way(a, b) or [a, b]
+                self.known[(a, b)] = self._way(a, b)
         return self.known[(a, b)]
 
     def _way(self, a: Point, b: Point) -> list[Point] | None:

@@ -1,3 +1,3 @@
 """Chainhome: self-hosted open-source early-warning radar."""
 
-__version__ = "0.57.3"
+__version__ = "0.57.4"

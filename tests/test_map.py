@@ -279,6 +279,7 @@ def test_a_train_lies_on_its_rails(tmp_path):
       console.log(JSON.stringify({ shapes: Object.keys(SHAPES), bend, next, start,
         long: [bend, next, start].map(long), head: trainAt(train, ways, 1620),
         gone: [trainBody(train, ways, 600, 2), trainBody(train, ways, 3100, 2)],
+        lost: [1500, 2500, 3010].map((at) => trainFeatures(train, [ways[0], []], at, 9).length),
         parts: trainFeatures(train, ways, 1500, 9).map((f) => [f.properties.part,
           f.properties.color]),
         far: trainLength("RV", 9, 45), near: trainLength("RV", 17, 45),
@@ -294,6 +295,7 @@ def test_a_train_lies_on_its_rails(tmp_path):
     assert [9.1, 45.1] in out["next"] and out["next"][-1][1] == 45.1  # still on the way before
     assert out["start"][-1] == [9, 45]  # at the platform it stands ahead
     assert out["gone"] == [None, None]
+    assert out["lost"] == [2, 0, 0]  # on a way without rails it is not drawn
     assert out["parts"] == [["body", "#FFC55C"], ["nose", "#FFC55C"]]
     assert out["far"] > 3 and (out["near"], out["fast"]) == (0.16, 0.3)
     used = set(re.findall(r'shape: "(\w+)"', (STATIC / "themes.js").read_text("utf-8")))
