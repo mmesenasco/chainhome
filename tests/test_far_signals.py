@@ -152,7 +152,7 @@ def test_a_truce_is_not_a_fault(config, db, monkeypatch):
     async def get(url, **_):
         if "siren.pp" in url:
             return 200, json.dumps(second).encode(), {}
-        return 200, json.dumps(first).encode(), {"Last-Modified": formatdate(written[0])}
+        return 200, json.dumps(first).encode(), {"Last-Modified": formatdate(written[0], usegmt=True)}
     source.get = get
     batch = asyncio.run(source.collect())
     assert batch.samples[0].value == 0 and "both services agree" in batch.note
