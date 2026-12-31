@@ -26,8 +26,8 @@ export function speak(italian) {
     power: (f) => L(`Senza corrente ${people(f.customers)}`, `${people(f.customers)} without power`),
     line: () => L("Internet di casa non funziona", "The Internet line of the house is down"),
     network: (f) => (f.where === "area" ? L("Internet in difficoltà in zona", "Internet trouble in the area") : L("Un operatore Internet in difficoltà", "An Internet operator in trouble")),
-    trains: (f) => (f.stopped ? L("Linea ferroviaria interrotta", "Railway line stopped") : L("Treni in forte ritardo", "Trains very late")),
-    road: (f) => `${f.closed ? L("Strada chiusa", "Road closed") : W(HAPPENED[f.what])}, ${f.road}`,
+    trains: (f) => (f.stopped ? (f.line ? L(`Treni fermi, linea ${f.line}`, `Trains stopped, line ${f.line}`) : L("Linea ferroviaria interrotta", "Railway line stopped")) : L("Treni in forte ritardo", "Trains very late")),
+    road: (f) => `${f.closed ? L("Strada chiusa", "Road closed") : W(HAPPENED[f.what])}, ${f.road}${f.way ? L(`, verso ${f.way}`, `, towards ${f.way}`) : ""}`,
     air: (f) => (f.acid ? L("Acido nell’aria a Spinetta sopra il solito", "Acid in the air at Spinetta above the usual") : f.town ? L(`Allerta smog: ${f.town}`, `Smog warning: ${f.town}`) : L("Polveri sottili alte", "High fine dust")),
     warning: (f) => L(`Allerta ${colour[f.level]} per oggi`, `${colour[f.level].replace(/^./, (c) => c.toUpperCase())} warning for today`),
     grid: () => L("Rete elettrica europea sotto sforzo", "European power grid under strain"),
@@ -68,6 +68,7 @@ export function speak(italian) {
     return first.what === "opened" ? L("Primo segnale", "First sign") : first.what === "over" ? L("Conclusa", "Over") : first.what === "level" ? (first.to > first.from ? L("Più grave", "Worse") : L("Meno grave", "Less serious")) : first.what === "sure" ? L(`Ora è ${sure[first.to]}`, `Now ${sure[first.to]}`) : `${L("Nuova prova", "New proof")}: ${W(SOURCE[first.source.split("/")[0]]) || first.source}`; };
   const safe = (table, key, arg) => { try { return table[key]?.(arg); } catch (error) { console.warn(key, error); return null; } };
   return {
+    cause: (code) => (CAUSE[code] ? W(CAUSE[code]) : ""),
     title: (s) => safe(titles, s.kind, s.facts) || s.kind,
     detail: (s) => { const text = (safe(details, s.kind, s.facts) || []).filter(Boolean).join(", "); return text.replace(/^./, (c) => c.toUpperCase()); },
     proof: (p) => ({ text: safe(said, p.code, p.facts) || p.code, side: Math.sign(p.weight), url: p.facts.url, source: `${W(SOURCE[p.source.split("/")[0]]) || p.source}${p.facts.paper ? `, ${p.facts.paper}` : ""}`, at: when(p.ts) }),

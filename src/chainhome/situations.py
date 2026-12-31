@@ -499,6 +499,19 @@ def linked(v: View, title: str) -> bool:
     return len(cities & set(re.findall(r"\w+", title.lower()))) >= 2
 
 
+def railway(title: str) -> str | None:
+    """The name of the line in a notice: "Milano - Genova"."""
+    m = re.match(r"line[ae]\s+(.+?)\s*(?::|\bcircolazione|\btraffico|\bdalle ore|"
+                 r"\b(?:in )?direzione|$)", title, re.I)
+    return m[1].strip(" ,.;") or None if m else None
+
+
+def way(text: str) -> str | None:
+    """Where the traffic of a bulletin goes: they end with "in direzione Genova Voltri"."""
+    m = re.search(r"\bin direzione (?:di )?([^,;.]+?)\s*$", text, re.I)
+    return m[1] if m else None
+
+
 def trains(v: View) -> list[Case]:
     late = v.events("train_delays", 2700)
     halted = [e for e in v.events("rail", 12 * HOUR) if not e["data"].get("over")
@@ -531,6 +544,9 @@ def trains(v: View) -> list[Case]:
     return [Case("trains", "home", level, 1, start, seen, v.lat, v.lon, proofs, {
                      "many": int(late[-1]["title"].split()[0]) if late else 0, "most": most,
                      "stopped": stopped,
+                     "line": next((railway(e["title"]) for e in sorted(
+                         halted, key=lambda e: e["data"].get("km", 999))
+                         if e["severity"] >= 2), None),
                      "cause": "strike" if strikes and not causes else causes[0] if causes else None,
                  }, quiet=HOUR)]
 
@@ -557,6 +573,7 @@ def roads(v: View) -> list[Case]:
         out.append(Case("road", f"road-{e['uid']}", min(level, 3), int(e["km"] <= 12), e["ts"],
                         e["last_seen"], *at, proofs,
                         {"road": e["data"]["road"], "what": e["data"]["what"],
+                         "way": way(e["data"].get("text") or ""),
                          "closed": bool(e["data"].get("closed")), "km": round(e["km"])},
                         quiet=5400, join_km=4))
     return out

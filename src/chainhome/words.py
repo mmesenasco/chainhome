@@ -63,12 +63,15 @@ def title(s: dict[str, Any], italian: bool) -> str:
             if f.get("where") == "area" else say("Un operatore Internet in difficoltà",
                                                  "An Internet operator in trouble")
     if kind == "trains":
+        if f.get("stopped") and f.get("line"):
+            return say("Treni fermi, linea ", "Trains stopped, line ") + f["line"]
         return say("Linea ferroviaria interrotta", "Railway line stopped") if f.get("stopped") \
             else say("Treni in forte ritardo", "Trains very late")
     if kind == "road":
         what = say("Strada chiusa", "Road closed") if f.get("closed") \
             else ROAD.get(f.get("what", ""), ("Problema", "Problem"))[i]
-        return f"{what}, {f['road']}" if f.get("road") else what
+        goes = say(", verso ", ", towards ") + f["way"] if f.get("way") else ""
+        return f"{what}, {f['road']}{goes}" if f.get("road") else what
     if kind == "air":
         return say("Acido nell’aria a Spinetta sopra il solito",
                    "Acid in the air at Spinetta above the usual") if f.get("acid") \

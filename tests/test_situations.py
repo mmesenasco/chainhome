@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 from chainhome import situations as s
+from chainhome import words
 from chainhome.collectors import ALL
 from chainhome.db import Batch, Cell, Event, Place, Sample, Track
 from chainhome.situations import AGAINST, CERTAIN, HINTS, LIKELY, MEASURES, POSSIBLE, STATES, Proof
@@ -201,6 +202,9 @@ def test_trains_find_their_cause_far_away(world):
     trains, sure = world.look()["trains"]
     assert (trains.level, trains.house, sure) == (3, 1, CERTAIN)
     assert trains.facts["cause"] == "accident"
+    assert trains.facts["line"] == "Milano - Genova"
+    said = {"kind": "trains", "facts": trains.facts}
+    assert words.title(said, True) == "Treni fermi, linea Milano - Genova"
     assert [p.code for p in trains.proofs] == ["delays", "notice", "story"]
 
 
