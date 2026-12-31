@@ -177,7 +177,7 @@ wheels = [
 
 [[package]]
 name = "chainhome"
-version = "0.57.6"
+version = "0.57.7"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
