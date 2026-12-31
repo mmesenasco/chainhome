@@ -7,6 +7,7 @@ told in our own words: those of aiohttp repeat the address, and would show it on
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import time
@@ -296,9 +297,14 @@ class PowerPrices(Entsoe):
     local = False
 
     async def collect(self) -> Batch:
-        now, found, silent = int(time.time()), {}, []
+        now, found, silent = int(time.time()), {}, {}
         start = now - now % 86400 - 2 * 3600
-        for code, zone in PRICE_ZONES.items():
+        # Out of some twenty-five questions one often meets a fault of the site: it is asked again,
+        # once, after the others.
+        for code in (again := list(PRICE_ZONES)):
+            zone, second = PRICE_ZONES[code], code in silent
+            if second:
+                await asyncio.sleep(2)
             try:
                 found[code] = total(await self.ask(start, now + 86400, documentType="A44",
                                                    in_Domain=zone, out_Domain=zone))
@@ -307,7 +313,11 @@ class PowerPrices(Entsoe):
             except (RuntimeError, ValueError) as exc:
                 if "token" in str(exc):
                     raise
-                silent.append(f"{code} ({exc})")
+                if not second and ("answers 5" in str(exc) or "not answer" in str(exc)):
+                    again.append(code)
+                silent[code] = str(exc)
+            else:
+                silent.pop(code, None)
             await asyncio.sleep(0.3)
         if not self.day(found.get("IT", {}), now):
             # The other collector asks for the same price every half hour: what it has is good.
@@ -316,10 +326,24 @@ class PowerPrices(Entsoe):
                 "AND ts >= ?", (start,))}
         batch = self.prices(found, now)
         told = {t.entity for t in batch.snapshot}
-        silent += [f"{c} (no price for today)" for c in found if c not in told]
-        if silent:
-            batch.note += f"; PARTIAL, missing {', '.join(silent)}"
+        silent |= {c: "no price for today" for c in found if c not in told and c not in silent}
+        # The prices of a day are set the day before: those read this morning are still good.
+        kept = self.earlier(set(silent) - told, now)
+        batch.snapshot += kept
+        if kept:
+            batch.note += f"; {', '.join(t.entity for t in kept)} from an earlier reading"
+        missing = [f"{c} ({why})" for c, why in silent.items()
+                   if c not in told | {t.entity for t in kept}]
+        if missing:
+            batch.note += f"; PARTIAL, missing {', '.join(missing)}"
         return batch
+
+    def earlier(self, codes: set[str], now: int) -> list[Track]:
+        today = datetime.fromtimestamp(now, ROME).date()
+        return [Track(r["entity"], r["ts"], r["lat"], r["lon"], json.loads(r["data"]))
+                for r in self.db.rows("SELECT * FROM snapshot WHERE source=?", (self.name,))
+                if r["entity"] in codes
+                and datetime.fromtimestamp(r["ts"], ROME).date() == today]
 
     @staticmethod
     def day(rows: dict[int, float], now: int) -> dict[int, float]:

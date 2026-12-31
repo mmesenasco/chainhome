@@ -1,7 +1,9 @@
 """Air raid alerts in Ukraine, by region.
 
 Two unofficial services repeat the official alerts; the second one is asked only when the first
-fails or stands still. Alerts are too frequent to list one by one: an event is written for the
+fails or stands still. No change for half a day is either a service that has stopped or a quiet
+day, as in a truce: it is believed when both say the same and the first still writes its file.
+Alerts are too frequent to list one by one: an event is written for the
 regions next to NATO countries, and when most of the country is on alert at once, which often comes
 with a large attack and with aircraft leaving bases in Poland and Romania.
 """
@@ -10,6 +12,7 @@ from __future__ import annotations
 
 import json
 import time
+from email.utils import parsedate_to_datetime
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -20,6 +23,7 @@ from ..db import Batch, Event, Sample, Track
 FIRST = "https://vadimklimenko.com/map/statuses.json"
 SECOND = "https://siren.pp.ua/api/v3/alerts"
 STILL = 12 * 3600  # with no change anywhere for this long, the service has stopped
+CALM = 7 * 86400  # the longest silence that two services together can explain
 ALWAYS = 30 * 86400  # an alert older than this is the front line, not news
 WEST = {"UA-46", "UA-07", "UA-56", "UA-21", "UA-26", "UA-61", "UA-77"}
 WIDE = 15  # regions on alert at once
@@ -33,6 +37,18 @@ def regions() -> list[dict[str, Any]]:
 
 
 State = dict[str, dict[str, Any]]  # code -> whole: bool, since, level, districts: number on alert
+
+
+class Still(ValueError):
+    """Nothing has changed for long: the service has stopped, or there is nothing to tell."""
+
+    def __init__(self, state: State, newest: int, now: int) -> None:
+        super().__init__(f"no change for {(now - newest) // 3600} h")
+        self.state = state
+
+    def recent(self, now: int) -> set[str]:
+        return {code for code, s in self.state.items()
+                if (s["whole"] or s["districts"]) and now - (s["since"] or now) <= ALWAYS}
 
 
 def read_first(doc: dict[str, Any], now: int) -> State:
@@ -50,7 +66,7 @@ def read_first(doc: dict[str, Any], now: int) -> State:
             "level": max((p.get("alert_level") for p in on), key=lambda x: ORDER.get(x, 2),
                          default=None)}
     if now - newest > STILL:
-        raise ValueError(f"no change for {(now - newest) // 3600} h")
+        raise Still(out, newest, now)
     return out
 
 
@@ -78,7 +94,7 @@ def read_second(doc: list[dict[str, Any]], now: int) -> State:
         o["level"] = level if ORDER.get(level, 2) >= ORDER.get(o["level"], 0) or not o["level"] \
             else o["level"]
     if now - newest > STILL:
-        raise ValueError(f"no change for {(now - newest) // 3600} h")
+        raise Still(out, newest, now)
     return out
 
 
@@ -90,18 +106,33 @@ class Sirens(Collector):
 
     async def collect(self) -> Batch:
         now = int(time.time())
+        written = 0
         try:
-            _, body, _ = await self.get(FIRST)
+            _, body, headers = await self.get(FIRST)
+            if headers and headers.get("Last-Modified"):
+                written = int(parsedate_to_datetime(headers["Last-Modified"]).timestamp())
             state, note = read_first(json.loads(body), now), ""
         except Exception as exc:
             _, body, _ = await self.get(SECOND)
-            state = read_second(json.loads(body), now)
-            note = f"; from the second service, the first gave {type(exc).__name__}"
+            try:
+                state = read_second(json.loads(body), now)
+                note = f"; from the second service, the first gave {type(exc).__name__}"
+            except Still as also:
+                if not (isinstance(exc, Still) and now - written <= self.max_data_age
+                        and exc.recent(now) == also.recent(now) and self.believable(now)):
+                    raise
+                state, note = exc.state, "; quiet for long, and both services agree"
         opened = json.loads(self.db.get_state("sirens.open") or "{}")
         batch, opened = self.build(state, opened, now)
         self.db.set_state("sirens.open", json.dumps(opened))
         batch.note += note
         return batch
+
+    def believable(self, now: int) -> bool:
+        """After a week without one change here, ask a person to look."""
+        last = self.db.rows("SELECT MAX(ts) AS ts FROM samples WHERE source=? AND series LIKE "
+                            "'alert/%'", (self.name,))[0]["ts"]
+        return last is None or now - last <= CALM
 
     def build(self, state: State, opened: dict[str, int], now: int) -> tuple[Batch, dict]:
         batch = Batch(snapshot=[], data_ts=now)
