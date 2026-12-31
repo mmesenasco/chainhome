@@ -63,7 +63,7 @@ MAP_CSP = (
     f"default-src 'none'; script-src 'self'; worker-src 'self' blob:; style-src 'self'; "
     "font-src 'self'; manifest-src 'self'; "
     f"img-src 'self' data: blob: https://t.plnspttrs.net "
-    "https://weathercam.digitraffic.fi https://*.windy.com; "
+    "https://*.windy.com; "
     "frame-src https://webcams.windy.com; media-src https://video.autostrade.it; "
     f"connect-src 'self' {TILES} https://tiles.maps.eox.at https://gibs.earthdata.nasa.gov "
     "https://s3.amazonaws.com/elevation-tiles-prod/; "

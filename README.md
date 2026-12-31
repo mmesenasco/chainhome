@@ -44,7 +44,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `arpa_stations` | Temperature, humidity, wind and snow measured in Piedmont within 60 km | 1 h, up to 94 small files one after the other | Arpa Piemonte, CC BY 4.0; about an hour late. Its API has the same readings four hours late |
 | `tomtom` | Queues with the minutes they cost, accidents and closed roads within 49 km, the speed of the roads, and how long the usual trips take now | While a page shows it, every 5 min | Off until you set a free key. The [terms](https://docs.tomtom.com/legal/terms-and-conditions) forbid storing the answers or sharing one copy between people: nothing is kept, and the engine does not use it |
 | `road_flow` | Speed and flow at about 110 points in Piemonte | 10 min | 5T; learns the usual speed of each point in a day |
-| `cameras` | About 1,800 public road cameras: motorways of Autostrade per l'Italia, roads of Finland | 30 min | Only the list. A clip or picture opens from the operator when you ask, and is never stored |
+| `cameras` | About 1,000 public road cameras on the motorways of Autostrade per l'Italia | 30 min | Only the list. A clip or picture opens from the operator when you ask, and is never stored |
 | `webcams` | Webcams of weather, rivers, ports, mountains and towns within 250 km | 1 day | Off until you set a Windy key; at most about 1,000, all of those within 60 km first |
 | `my_webcams` | The webcams you wrote in the settings, and how old their picture is | 1 h | Off until you write one; only the age of each picture is asked |
 | `emsc` | Earthquakes of magnitude 3.5 or more in Europe, without those INGV already tells | 15 min | EMSC |

@@ -24,8 +24,6 @@ from ..db import Batch, Track
 
 ITALY = "https://viabilita.autostrade.it/json/webcams.json"
 CLIPS = "https://video.autostrade.it/video-mp4_hq/"
-FINLAND = "https://tie.digitraffic.fi/api/weathercam/v1/stations"
-PICTURES = "https://weathercam.digitraffic.fi/"
 ROME = ZoneInfo("Europe/Rome")
 CLIP = re.compile(r"[\w-]+(?:/[\w-]+)*\.mp4")
 STILL = 2 * 3600  # a camera without a new clip for this long is out of order
@@ -48,53 +46,21 @@ def italian(doc: dict[str, Any], now: int) -> list[Track]:
     return out
 
 
-def finnish(doc: dict[str, Any], now: int) -> list[Track]:
-    out = []
-    for f in doc["features"]:
-        p = f["properties"]
-        views = [x["id"] for x in p["presets"] if x["inCollection"]
-                 and re.fullmatch(r"C\d+", x["id"])]
-        if p["collectionStatus"] != "GATHERING" or not views or not p.get("dataUpdatedTime"):
-            continue
-        ts = parse_utc(p["dataUpdatedTime"])
-        if now - ts > STILL:
-            continue
-        lon, lat = f["geometry"]["coordinates"][:2]
-        out.append(Track(f"fi-{p['id']}", ts, lat, lon, {
-            "name": p["name"].replace("_", " "), "operator": "Fintraffic, CC BY 4.0",
-            "pictures": [f"{PICTURES}{v}.jpg" for v in views[:4]],
-            "page": "https://liikennetilanne.fintraffic.fi/"}))
-    return out
-
-
 class Cameras(Collector):
     name = "cameras"
     interval = 1800
     max_data_age = 2 * 3600
-    attribution = "Autostrade per l'Italia; Fintraffic / digitraffic.fi, CC BY 4.0"
+    attribution = "Autostrade per l'Italia"
 
     async def collect(self) -> Batch:
         now = int(time.time())
-        batch = Batch(snapshot=[], data_ts=now)
-        notes, missing = [], []
-        for country, url, read, headers in (
-            ("Italy", ITALY, italian, {}),
-            ("Finland", FINLAND, finnish, {"Digitraffic-User": "chainhome"}),
-        ):
-            try:
-                _, body, _ = await self.get(url, headers=headers)
-                found = read(json.loads(body), now)
-                if not found:
-                    raise ValueError("no camera")
-                batch.snapshot += found
-                notes.append(f"{len(found)} in {country}")
-            except Exception as exc:
-                missing.append(f"{country} {type(exc).__name__}")
-        if not batch.snapshot:
-            raise RuntimeError("; ".join(missing))
-        batch.note = ", ".join(notes) + (
-            f"; PARTIAL, missing {', '.join(missing)}" if missing else "")
-        return batch
+        _, body, _ = await self.get(ITALY)
+        doc = json.loads(body)
+        found = italian(doc, now)
+        if not found:
+            raise ValueError(f"no working camera of {len(doc['webcams'])} listed")
+        return Batch(snapshot=found, data_ts=now,
+                     note=f"{len(found)} working of {len(doc['webcams'])} listed")
 
 
 WINDY = "https://api.windy.com/webcams/api/v3/webcams"
