@@ -41,13 +41,13 @@ def test_page_loads_only_its_own_files(config, db):
     assert "script-src 'self';" in policy and "unsafe-inline" not in policy
     assert response.headers["Cache-Control"] == "no-cache"
     for link in re.findall(r'(?:src|href)="([^"]+)"', page):
-        page_of_its_own = link in ("/status", "/", "/settings")
+        page_of_its_own = link in ("/status", "/", "/settings", "/desk")
         assert page_of_its_own or (STATIC / link.removeprefix("/static/")).is_file(), link
 
 
 def test_the_guided_view_loads_only_its_own_files(config, db):
     files = ("explore.js", "explore.css", "themes.js", "relief.js", "symbols.js", "wind.js",
-             "chart.js", "radar.js", "tags.js", "vendor/archivo.woff2")
+             "chart.js", "radar.js", "tags.js", "card.js", "feed.js", "vendor/archivo.woff2")
     [(response, page), *_] = ask(config, db, "/explore", *(f"/static/{f}" for f in files[:4]))
     policy = response.headers["Content-Security-Policy"]
     assert "font-src 'self';" in policy
@@ -59,11 +59,11 @@ def test_the_guided_view_loads_only_its_own_files(config, db):
 
 def test_every_stage_names_real_sources_and_is_used():
     text = (STATIC / "themes.js").read_text("utf-8")
-    script = (STATIC / "explore.js").read_text("utf-8")
+    script = (STATIC / "feed.js").read_text("utf-8")
     known = {c.name for c in ALL}
     stages = re.findall(r"needs: \[([^]]*)\], sources: \[([^]]*)\]", text)
     assert len(stages) == 49  # one makes the three of the news, one those of "Now"
-    urls = script[script.index("URLS = {"):script.index("const FIXED")]
+    urls = script[script.index("URLS = {"):script.index("export const FIXED")]
     for needs, sources in stages:
         assert set(re.findall(r'"(\w+)"', sources)) <= known, sources
         for need in re.findall(r'"(\w+)"', needs):

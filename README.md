@@ -141,6 +141,15 @@ It is kept in `settings.json`, in the data volume.
 The page has no password, like the rest: keep the program inside the home network or a VPN, or set
 `CHAINHOME_SETTINGS=false`. Keys are neither shown nor changed there: they stay in the environment.
 
+## The desk
+
+At `/desk`, a new view for who knows what to look for; it grows beside the map with every layer, which stays at
+`/expert`. It opens with the facts, ten at most, the gravest and the nearest first: each says why it is listed, and
+a click opens its card and its place on the map. Colour says only how serious a fact is. Cameras, trains, weather
+stations, ships and aircraft are drawn when their button is pressed. The bars at the bottom count the signals of the
+last 24 hours: a click shows that hour again. What is marked as seen goes to the bottom, in that browser only, and
+comes back if it gets worse. The traffic of TomTom, whose free readings are counted, is not asked for here.
+
 ## The guided view
 
 The home page, at `/`, shows the same data to people who do not want to choose layers; the map with every layer is

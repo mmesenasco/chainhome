@@ -7,35 +7,19 @@ import { FARTHEST, FIRST, NEAREST, RADAR, bandAt, compose, reachAt, reachWords, 
 import { tagsOn } from "./tags.js";
 import { TONES, picture, trainFeatures } from "./symbols.js";
 import { compass, windBox, windOn } from "./wind.js";
+import { content, el, enrich, icon } from "./card.js";
+import { FIXED, URLS } from "./feed.js";
 import { L, LOCALE, THEMES, around, clock, compared, houseLevel, km, setCentre, setClock, skyline, when } from "./themes.js";
 
 const now = () => Date.now() / 1000;
 
 const $ = (id) => document.getElementById(id);
-const el = (tag, props = {}, ...children) => {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children.flat().filter((c) => c != null && c !== ""));
-  return node;
-};
 const fc = (features) => ({ type: "FeatureCollection", features });
 const calm = matchMedia("(prefers-reduced-motion: reduce)"), phone = matchMedia("(max-width: 860px)");
-const SVG = "http://www.w3.org/2000/svg";
-const icon = (d, size = 22) => {
-  const svg = document.createElementNS(SVG, "svg"), path = document.createElementNS(SVG, "path");
-  for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: size, height: size, "aria-hidden": "true" })) svg.setAttribute(k, v);
-  path.setAttribute("d", d); svg.append(path);
-  return svg;
-};
 const LOGO = "M2 12h20M4 12L7 3l3 9-3 9zM13.500 12l3-9 3 9-3 9z", ARROW = "M5 12h14M13 6l6 6-6 6", BACK = "M15 5l-7 7 7 7", CLOSE = "M6 6l12 12M18 6L6 18";
 
 // ---- data: each address is asked for once a minute at most ----
-const SPAN = 48 * 3600, URLS = {
-  events: () => `/api/events?since=${Math.floor(now() - SPAN)}&limit=8000`, running: () => "/api/trains", boards: () => "/api/now/trains", cameras: () => "/api/now/cameras", webcams: () => "/api/now/webcams", mine: () => "/api/now/my_webcams",
-  stations: () => "/api/stations", cities: () => "/api/cities", replay: () => "/api/replay?hours=24", radarDay: () => "/api/radar?hours=24", radar: () => "/api/radar?hours=3", clouds: () => "/api/clouds", lightning: () => "/api/lightning", planes: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_area`,
-  military: () => `/api/tracks?since=${Math.floor(now() - 1800)}&source=adsb_military`, cells: () => `/api/cells?since=${Math.floor(now() - 86400)}`, fires: () => "/api/now/fires", air: () => "/api/air", ships: () => "/api/ships", nearShips: () => "/api/ships?near=450",
-  infrastructure: () => "/api/infrastructure", sirens: () => "/api/now/sirens", ukraine: () => "/static/ukraine.json", airspace: () => "/api/now/easa_airspace", grid: () => `/api/samples?source=grid&series=mean&since=${Math.floor(now() - 3600)}`, news: () => "/api/now/local_news", line: () => "/api/now/home_line", atlas: () => "/api/now/atlas", networks: () => "/api/now/networks", exchanges: () => "/api/now/exchanges", online: () => "/api/now/services", blocked: () => "/api/now/blocked", cloudflare: () => "/api/now/cf_radar", sigmet: () => "/api/now/sigmet", navarea: () => "/api/now/navarea", travel: () => "/api/now/travel_advice", week: () => "/api/now/week", station: () => "/api/now/home_station", forecasts: () => "/api/forecasts", thermometers: () => "/api/now/thermometers", piedmont: () => "/api/now/arpa_stations", jams: () => "/api/live/traffic", trips: () => "/api/live/trips", services7: () => "/api/history/services?days=7", line24: () => "/api/history/home_line?days=1", grid24: () => "/api/history/grid?days=1", prices: () => "/api/now/power_prices", normal: () => "/api/normal", situations: () => "/api/situations", airliners: () => "/api/now/overhead", cuts: () => "/api/now/power_cuts", italy: () => "/api/now/entsoe", records: () => "/api/records", airYesterday: () => "/api/now/air_piedmont", pollen: () => "/api/now/pollen", smoke: () => "/api/smoke", plants: () => "/api/now/plants", charging: () => "/api/now/charging", airStations: () => "/api/now/air_measured", windStations: () => "/api/now/wind_measured", slides: () => "/api/slides", power: () => "/api/energy", pumps: () => "/api/now/fuel", forecast: () => "/api/now/rain_forecast", breeze: () => "/api/now/wind", meteoalarm: () => "/api/now/meteoalarm", emergencies: () => "/api/now/emergencies", flood: () => "/api/flood", tremor: () => `/api/samples?source=seismograph&series=strength&since=${Math.floor(now() - 3600)}`, seveso: () => "/static/seveso.json", countries: () => "/static/countries.json", cyber: () => `/api/events?source=cyber&since=${Math.floor(now() - 14 * 86400)}`, status: () => "/api/status",
-};
-const FIXED = new Set(["infrastructure", "ukraine", "countries", "flood", "slides", "seveso"]), memory = new Map();
+const memory = new Map();
 let home, base, config, spot = null; // home: the centre of everything shown; spot: another place, if one was searched
 async function fetched(key) {
   const response = await fetch(URLS[key](), { signal: AbortSignal.timeout(30_000) });
@@ -533,36 +517,6 @@ function finder() {
 }
 
 // ---- the card of one thing ----
-function gauge({ value, thresholds }) {
-  const top = thresholds.at(-1), low = Math.min(value, thresholds[0] - (top - thresholds[0]) * 1.5), high = Math.max(value, top) + (top - low) * 0.12, at = (v) => (v - low) / (high - low) * 100;
-  const bar = el("div", { className: "bar" }), stops = [low, ...thresholds, high];
-  stops.slice(0, -1).forEach((from, i) => { const part = el("i"); part.style.width = `${at(stops[i + 1]) - at(from)}%`; part.dataset.level = i; bar.append(part); });
-  const dot = el("b"); dot.style.left = `${Math.min(97, Math.max(3, at(value)))}%`; bar.append(dot);
-  const f = (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 2 }).replace("-", "−");
-  return el("div", { className: "gauge", role: "img", ariaLabel: L(`Livello ${f(value)} metri, soglie ${thresholds.map(f).join(", ")}`, `Level ${f(value)} metres, thresholds ${thresholds.map(f).join(", ")}`) }, bar,
-    el("p", {}, el("span", { textContent: L("adesso", "now") + ` ${f(value)} m` }), el("span", { textContent: L("attenzione", "attention") + ` ${f(thresholds[0])}` }), el("span", { textContent: L("pericolo", "danger") + ` ${f(top)}` })));
-}
-const outside = (href, text) => el("a", { href, target: "_blank", rel: "noopener noreferrer", textContent: text });
-const minute = () => Math.floor(now() / 60);
-function media(m) {
-  const box = el("div", { className: "media" }), failed = () => box.replaceChildren(el("p", { textContent: L("Immagine non disponibile.", "The picture does not open now.") }));
-  if (m.windy) {
-    box.append(el("p", { textContent: L("Carico l’immagine…", "Asking for the picture…") }));
-    fetch(`/api/webcams/${m.windy}`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then((doc) => {
-      box.replaceChildren(doc.picture ? el("a", { href: doc.page, target: "_blank", rel: "noopener noreferrer" }, el("img", { src: doc.picture, alt: "", referrerPolicy: "no-referrer" })) : "",
-        el("p", {}, `${doc.ts ? `${when(doc.ts)}. ` : ""}`, L("Webcam di ", "Webcams provided by "), outside("https://www.windy.com/", "windy.com"), ", ", outside("https://www.windy.com/webcams/add", L("aggiungi una webcam", "add a webcam"))));
-    }).catch(failed);
-  } else if (m.video) {
-    const video = el("video", { src: `${m.video}?${minute()}`, autoplay: true, muted: true, loop: true, controls: true, playsInline: true });
-    video.onerror = failed;
-    box.append(video, el("p", { textContent: `© ${m.credit}` }));
-  } else if (m.pictures?.length) {
-    const picture = el("img", { src: `${m.pictures[0]}${m.pictures[0].includes("?") ? "&" : "?"}${minute()}`, alt: "", referrerPolicy: "no-referrer" });
-    picture.onerror = failed;
-    box.append(picture, el("p", { textContent: `© ${m.credit}` }));
-  } else failed();
-  return box;
-}
 // What the other paths know about the same place.
 function neighbours(m, list) {
   Promise.all(THEMES.filter((t) => t !== view.theme && !["europe", "now"].includes(t.id)).map(async (theme) => {
@@ -580,16 +534,6 @@ function neighbours(m, list) {
     })));
   });
 }
-// Why a situation is believed, and what speaks against it.
-function grounds({ proofs, story }) {
-  const box = el("div", { className: "proofs" });
-  for (const [side, name] of [[1, L("Prove a favore", "What speaks for it")], [-1, L("Prove contro", "What speaks against it")], [0, L("Da sapere", "Worth knowing")]]) {
-    const some = proofs.filter((p) => p.side === side);
-    if (some.length) box.append(el("h3", { textContent: name }), ...some.map((p) => el("p", {}, el("i", { textContent: side > 0 ? "+" : side < 0 ? "−" : "i", ariaHidden: "true" }), el("span", {}, p.url ? outside(p.url, p.text) : p.text, el("small", { textContent: `${p.source}, ${p.at}` })))));
-  }
-  if (story.length > 1) box.append(el("h3", { textContent: L("Come è andata", "How it went") }), el("dl", {}, ...story.flatMap(([ts, text]) => [el("dt", { textContent: ts }), el("dd", { textContent: text })])));
-  return box;
-}
 let keep = null; // a place to stay on when moving to another path
 function pick(m) {
   requestAnimationFrame(() => map?.tags?.again()); // the card may have come over some labels, or left them free
@@ -600,18 +544,11 @@ function pick(m) {
   map?.getSource("chosen")?.setData(fc(m?.at ? [{ type: "Feature", geometry: { type: "Point", coordinates: m.at }, properties: {} }] : []));
   if (!m) { box.replaceChildren(); return; }
   box.style.setProperty("--tint", view.theme.color);
-  const close = el("button", { className: "close", ariaLabel: L("Chiudi", "Close") }, icon(CLOSE, 20)), more = el("div", { className: "chips" }), facts = el("dl", {}, ...(m.rows || []).flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
+  const close = el("button", { className: "close", ariaLabel: L("Chiudi", "Close") }, icon(CLOSE, 20)), more = el("div", { className: "chips" });
   close.onclick = () => pick(null);
-  box.replaceChildren(close, el("h2", { textContent: m.title }), el("p", { textContent: m.detail || "" }), m.media ? media(m.media) : "", m.gauge ? gauge(m.gauge) : "", m.warn ? el("p", { className: "warn", textContent: m.warn }) : "", facts, m.proofs ? grounds(m) : "",
-    m.board ? el("ul", {}, ...(m.board.length ? m.board.map((t) => el("li", {}, el("b", { textContent: t.at }), el("span", { textContent: t.to }), el("em", { textContent: t.cancelled ? L("soppresso", "cancelled") : t.late > 0 ? `+${t.late}′` : L("in orario", "on time"), className: t.cancelled || t.late >= 5 ? "late" : "" }))) : [el("li", { textContent: L("Nessuna partenza in programma.", "No departure in sight.") })])) : "",
-    m.stories ? el("div", { className: "stories" }, ...m.stories.map((s) => { const row = el("button", {}, el("b", { textContent: s.title }), el("small", { textContent: s.detail })); row.onclick = () => pick(s); return row; })) : "",
-    m.links ? el("div", { className: "links" }, ...m.links.map((l) => outside(l.url, l.text))) : "",
-    m.note ? el("p", { className: "note", textContent: m.note }) : "", m.link ? el("p", {}, outside(m.link, L("Pagina della fonte", "Page of the source"))) : "", more);
+  box.replaceChildren(close, el("h2", { textContent: m.title }), el("p", { textContent: m.detail || "" }), ...content(m, pick), more);
   box.scrollTop = 0;
-  if (m.ship) fetch(`/api/ships/${m.ship}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
-    if (!d || chosen !== m) return;
-    for (const [k, v] of [[L("Tipo", "Type"), d.type_name], [L("Bandiera", "Flag"), d.flag], [L("Destinazione", "Bound for"), d.port?.name || d.destination], [L("Lunghezza", "Length"), d.length ? `${d.length} m` : null]]) if (typeof v === "string" && v) facts.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
-  }).catch(() => {});
+  enrich(m, box, () => chosen === m);
   if (m.at && past == null) neighbours(m, more);
 }
 function choose(m, move) {

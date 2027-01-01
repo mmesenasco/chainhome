@@ -4,6 +4,7 @@
 const WORDS = `
 Panel => Pannello
 Guided view => Pagina principale
+New version => Nuova versione
 Sources … => Fonti…
 Sources => Fonti
 Settings => Impostazioni
