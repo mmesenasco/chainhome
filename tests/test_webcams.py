@@ -58,6 +58,7 @@ def test_pages_are_read_within_the_limits_of_the_free_key(monkeypatch, config, d
     batch = asyncio.run(source.collect())
     assert [o for r, o in asked if r == "60"] == [0, 50]
     assert max(o for _, o in asked) == 1000 and len(batch.snapshot) == 1050
+    assert [r for r, o in asked if not o] == ["60", "250", "500"]
 
 
 def test_only_addresses_of_windy_are_opened():
