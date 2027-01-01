@@ -19,6 +19,8 @@ const NAME = ["coalesce", ["get", `name:${(navigator.language || "en").slice(0, 
 const EMPTY = { type: "geojson", data: { type: "FeatureCollection", features: [] } };
 const NONE = "#000000";
 
+// Close up, every view shows the roads: they tell where one is. The names come with them.
+const NEAR = { motor: 8.5, main: 9.5, rail: 10, minor: 11, street: 12.5 }, FAR = { motor: 5, main: 8, rail: 8, minor: 10, street: 12.5 };
 const line = (id, classes, minzoom, width) => ({
   id, type: "line", source: "osm", "source-layer": "transportation", minzoom,
   filter: ["all", ["in", ["get", "class"], ["literal", classes]], ["!", ["has", "service"]]], layout: { "line-cap": "round", "line-join": "round" },
@@ -50,7 +52,7 @@ export const style = (tiles) => ({
     { id: "picture", type: "raster", source: "picture", paint: { "raster-opacity": 0, "raster-fade-duration": 0 } },
     { id: "shade", type: "fill", source: "shade", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.3 } },
     { id: "border", type: "line", source: "osm", "source-layer": "boundary", filter: ["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1]], paint: { "line-color": NONE, "line-width": 1.2 } },
-    line("minor", ["secondary", "tertiary"], 10, 1.1), line("main", ["trunk", "primary"], 8, 1.8), line("motor", ["motorway"], 5, 3), line("rail", ["rail"], 8, 1.7),
+    line("street", ["minor"], NEAR.street, 0.7), line("minor", ["secondary", "tertiary"], 10, 1.1), line("main", ["trunk", "primary"], 8, 1.8), line("motor", ["motorway"], 5, 3), line("rail", ["rail"], 8, 1.7),
     // As on paper maps: a light line cut by dark ties. Shown only where trains run on it.
     { id: "rails-edge", type: "line", source: "rails", layout: { visibility: "none", "line-cap": "round" }, paint: { "line-color": "#0B1220", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 2.6, 12, 7], "line-opacity": 0.7 } },
     { id: "rails", type: "line", source: "rails", layout: { visibility: "none" }, paint: { "line-color": "#C9D8EA", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.4, 12, 4.2] } },
@@ -58,6 +60,8 @@ export const style = (tiles) => ({
     { id: "lines", type: "line", source: "lines", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": ["interpolate", ["linear"], ["zoom"], 5, 1.5, 12, 5], "line-opacity": 0.85 } },
     { id: "rings", type: "line", source: "rings", paint: { "line-color": "#7FE0B0", "line-width": 1.4, "line-opacity": 0.5 } },
     ...trainLayers("train", "trains"),
+    { id: "road-names", type: "symbol", source: "osm", "source-layer": "transportation_name", minzoom: 11.5, filter: ["in", ["get", "class"], ["literal", ["motorway", "trunk", "primary", "secondary", "tertiary", "minor"]]],
+      layout: { "symbol-placement": "line", "symbol-spacing": 380, "text-field": ["step", ["zoom"], ["coalesce", ["get", "ref"], ""], 13.5, ["coalesce", NAME, ["get", "ref"], ""]], "text-font": ["Noto Sans Regular"], "text-size": 12, "text-padding": 12 }, paint: { "text-color": NONE, "text-halo-width": 1.6 } },
     place("towns", ["town"], 8.4, 13, "Noto Sans Regular"), place("cities", ["city"], 4.5, ["interpolate", ["linear"], ["zoom"], 5, 12, 10, 17], "Noto Sans Bold"),
     { id: "chosen", type: "circle", source: "chosen", paint: { "circle-radius": 22, "circle-color": "#FFFFFF", "circle-opacity": 0.16, "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 2.5 } },
     { id: "ring-names", type: "symbol", source: "rings", filter: ["has", "label"], layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 13, "text-offset": [0, -0.7], "text-allow-overlap": true }, paint: { "text-color": "#A9EBCB", "text-halo-color": "#0B1220", "text-halo-width": 1.6 } },
@@ -81,8 +85,12 @@ export function look(map, day, theme) {
   set("town", theme === "cover" ? { "fill-color": c.town, "fill-opacity": c.townFill } : { "fill-color": day ? "#7E93A6" : "#4E6484", "fill-opacity": ["interpolate", ["linear"], ["zoom"], 6, 0, 8, 0.34, 11, 0.42] });
   set("hills", { "hillshade-shadow-color": c.shadow, "hillshade-highlight-color": c.shine, "hillshade-accent-color": c.accent, "hillshade-exaggeration": c.relief });
   set("river", { "line-color": wet ? "#4BA3DF" : c.river, "line-width": ["interpolate", ["linear"], ["zoom"], 7, wet ? 1.6 : 0.8, 12, wet ? 6 : 3] });
-  set("motor", { "line-color": roads ? "#E8A33D" : c.motor }); set("main", { "line-color": roads ? (day ? "#A9B8C6" : "#7C90AE") : c.main }); set("minor", { "line-color": c.minor }); set("rail", { "line-color": roads ? "#B9D0EC" : c.rail });
-  show("minor", ["travel", "radar"]); show("main", ["travel", "cover", "radar"]); show("rail", ["travel", "cover", "water", "radar"]); show("motor", ["travel", "cover", "water", "sky", "land", "sea", "radar"]); show("towns", ["travel", "water", "sky", "land", "cover", "radar"]);
+  set("motor", { "line-color": roads ? "#E8A33D" : c.motor }); set("main", { "line-color": roads ? (day ? "#A9B8C6" : "#7C90AE") : c.main }); set("minor", { "line-color": ["interpolate", ["linear"], ["zoom"], 10.5, c.minor, 12.5, c.main] }); set("rail", { "line-color": roads ? "#B9D0EC" : c.rail });
+  // From afar only where they matter; from near everywhere.
+  const early = { minor: ["travel", "radar"], main: ["travel", "cover", "radar"], rail: ["travel", "cover", "water", "radar"], motor: ["travel", "cover", "water", "sky", "land", "sea", "radar"] };
+  for (const [id, themes] of Object.entries(early)) map.setLayerZoomRange(id, (themes.includes(theme) ? FAR : NEAR)[id], 24);
+  set("street", { "line-color": day ? "#53677A" : "#344A6B" }); set("road-names", { "text-color": c.dim, "text-halo-color": c.halo });
+  show("towns", ["travel", "water", "sky", "land", "cover", "radar"]);
   set("towns", { "text-color": c.dim, "text-halo-color": c.halo }); set("cities", { "text-color": c.text, "text-halo-color": c.halo });
   map.setSky({ "sky-color": c.sky, "horizon-color": c.horizon, "fog-color": c.fog, "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.7, "fog-ground-blend": 0.6 });
 }
