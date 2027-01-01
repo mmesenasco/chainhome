@@ -72,9 +72,10 @@ MAP_CSP = (
     "https://*.windy.com; "
     "frame-src https://webcams.windy.com; media-src https://video.autostrade.it "
     "https://www.satapweb.it https://www.sav-a5.it https://www.autostradadeifiori.it "
-    "https://www.sitaf.it https://www.autoviapadana.it; "
+    "https://www.sitaf.it https://www.autoviapadana.it https://www.asticuneo.it "
+    "https://www.concessionideltirreno.it https://www.serravalle.it blob:; "
     f"connect-src 'self' {TILES} https://tiles.maps.eox.at https://gibs.earthdata.nasa.gov "
-    "https://s3.amazonaws.com/elevation-tiles-prod/; "
+    "https://www.serravalle.it https://s3.amazonaws.com/elevation-tiles-prod/; "
     "frame-ancestors 'self'"
 )
 RESTART = web.AppKey("restart", asyncio.Event)  # set when the settings have changed

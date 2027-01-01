@@ -3,6 +3,7 @@
 import { L, LOCALE, km } from "./themes.js";
 import { el } from "./card.js";
 import { inside, watched } from "./panels.js";
+import { frame } from "./live.js";
 
 const PLACES = [["Alessandria", 8.62, 44.91], ["Genova", 8.9, 44.42], [L("Milano", "Milan"), 9.14, 45.45], [L("Torino", "Turin"), 7.69, 45.07], ["Savona", 8.47, 44.31], ["Piacenza", 9.69, 45.04], ["Novara", 8.63, 45.45], ["Aosta", 7.32, 45.73], ["Bardonecchia", 6.75, 45.07]];
 export const roadOf = (m) => { const f = /(?:^|[^A-Z])([AD])\s?0?(\d{1,2})(?=\b|[^\d])/.exec(m.title || ""); return f ? `A${f[2]}` : null; };
@@ -12,24 +13,31 @@ export function roads(cameras) {
   return [...count].filter(([, n]) => n >= 3).map(([r]) => r).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
 }
 export const choiceName = (c) => (c.road ? c.road : c.name || (c.id === "home" ? L("Vicino a casa", "Near home") : c.id === "map" ? L("Nella mappa", "On the map") : L("Nord-Ovest", "North-west")));
+const spread = (rows, i) => Math.max(...rows.map((x) => x.m.at[i])) - Math.min(...rows.map((x) => x.m.at[i])); // of longitude or latitude
 // The cameras of a choice, in the order in which one meets them.
 export function pick(cameras, choice, { home, bounds, facts = [] }) {
   const by = (at) => cameras.map((m) => ({ m, name: m.title, d: km(at, m.at) })).sort((a, b) => a.d - b.d);
-  if (choice.road) { const all = by(home).filter((x) => roadOf(x.m) === choice.road); return all.every((x) => along(x.m) != null) ? all.sort((a, b) => along(a.m) - along(b.m)) : all.sort((a, b) => b.m.at[1] - a.m.at[1]); }
+  if (choice.road) { const all = by(home).filter((x) => roadOf(x.m) === choice.road); return all.every((x) => along(x.m) != null) ? all.sort((a, b) => along(a.m) - along(b.m)) : all.sort(((i) => (a, b) => b.m.at[i] - a.m.at[i])(spread(all, 0) * 0.71 > spread(all, 1) ? 0 : 1)); }
   if (choice.at) return by(choice.at);
   if (choice.id === "home") return by(home);
   if (choice.id === "map" && bounds) { const [[w, s], [e, n]] = bounds, middle = [(w + e) / 2, (s + n) / 2]; return by(middle).filter(({ m: { at: [x, y] } }) => x >= w && x <= e && y >= s && y <= n); }
   return watched(cameras, facts, 12).map((x) => ({ ...x, d: km(home, x.m.at) }));
 }
 const fresh = (url) => `${url}${url.includes("?") ? "&" : "?"}${Math.floor(Date.now() / 60000)}`;
+const seen = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((rows) => { for (const r of rows) if (r.isIntersecting) { seen.unobserve(r.target); r.target.look?.(); } });
+// A live camera in a list: one frame of it, asked for when the tile comes into sight.
+function still(url) {
+  const img = el("img", { alt: "" }); img.look = () => frame(url).then((f) => { img.src = f.src; }, () => img.onerror?.());
+  seen?.observe(img); return img;
+}
 export function eye({ m, name, fact, d }, open, full = false) {
-  const b = el("button", { className: `eye ${fact ? "fact" : ""}`, title: m.title }, m.media.video ? el("video", { src: fresh(m.media.video), autoplay: true, muted: true, loop: true, playsInline: true, preload: "metadata" }) : el("img", { src: fresh(m.media.pictures[0]), alt: "", referrerPolicy: "no-referrer", loading: "lazy" }),
-    el("span", {}, el("b", { textContent: name }), full ? el("small", { textContent: `${Math.round(d).toLocaleString(LOCALE)} km` }) : ""));
+  const b = el("button", { className: `eye ${fact ? "fact" : ""}`, title: m.title }, m.media.live ? still(m.media.live) : m.media.video ? el("video", { src: fresh(m.media.video), autoplay: true, muted: true, loop: true, playsInline: true, preload: "metadata" }) : el("img", { src: fresh(m.media.pictures[0]), alt: "", referrerPolicy: "no-referrer", loading: "lazy" }),
+    el("span", {}, el("b", { textContent: name }), m.media.live ? el("em", { textContent: L("diretta", "live") }) : "", full ? el("small", { textContent: `${Math.round(d).toLocaleString(LOCALE)} km` }) : ""));
   b.firstChild.onerror = () => b.remove();
   b.onclick = () => open(m);
   return b;
 }
-export const usable = (marks) => marks.filter((m) => m.at && inside(m.at) && (m.media?.video || m.media?.pictures?.length));
+export const usable = (marks) => marks.filter((m) => m.at && inside(m.at) && (m.media?.video || m.media?.live || m.media?.pictures?.length));
 
 const KEY = "chainhome-eyes", read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 // The strip and the grid. `o`: grid, strip (may be missing), cameras(), home, bounds(), facts(), open(m).

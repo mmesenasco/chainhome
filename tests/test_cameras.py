@@ -39,7 +39,11 @@ def test_the_list_becomes_a_map(config, db, monkeypatch):
     listed = [webcam("a"), webcam("old", hour="14:28")]
 
     async def get(url, **kwargs):
+        if "serravalle" in url:
+            asked.append(url)
+            return 200, b'<a href="/index.php/pagine/videowall/4/tortona">', {}
         return 200, json.dumps({"webcams": listed}).encode(), {}
+    asked = []
 
     class Head:
         """A site where one clip is fresh, one is old, and the others are gone."""
@@ -64,12 +68,15 @@ def test_the_list_becomes_a_map(config, db, monkeypatch):
     monkeypatch.setattr(source, "session", Session())
     monkeypatch.setattr(source, "get", get)
     batch = asyncio.run(source.collect())
-    assert batch.note.startswith("1 working of 2 listed, 1 of the others; PARTIAL")
+    assert batch.note.startswith("1 working of 2 listed, 1 of the others, 1 live; PARTIAL")
+    assert len(asked) == 4 and not any("stream" in url for url in asked)  # never a stream
+    gate = batch.snapshot[2]
+    assert gate.entity == "ms-tortona" and gate.data["live"].endswith("/get_stream/tortona")
     assert batch.snapshot[1].entity == "a4-1147" and batch.snapshot[1].data["operator"] == "SATAP"
     db.store("cameras", batch, private=False)
     (page, _), (_, doc) = ask(config, db, "/", "/api/now/cameras")
     places = [f["geometry"]["coordinates"] for f in doc["features"]]
-    assert sorted(places) == [[7.73, 45.132], [8.8, 44.85]]
+    assert sorted(places) == [[7.73, 45.132], [8.8, 44.85], [8.844, 44.909]]
     policy = page.headers["Content-Security-Policy"]
     assert "media-src https://video.autostrade.it https://www.satapweb.it" in policy
     listed.pop(0)

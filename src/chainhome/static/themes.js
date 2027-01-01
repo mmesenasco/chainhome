@@ -71,7 +71,7 @@ const inside = ([[w, s], [e, n]], [x, y]) => x >= w && x <= e && y >= s && y <= 
 // ---- cameras ----
 const camera = (x, extra = {}) => ({ id: `cam-${x.p.entity}`, at: x.at, shape: "camera", tone: "theme", size: 1,
   title: ITALIAN ? plainCamera(x.p.name) : x.p.name, detail: away(x.d),
-  media: x.p.operator ? { video: x.p.video, pictures: x.p.pictures, credit: x.p.operator } : { windy: x.p.entity }, link: x.p.page, ...(x.p.rough ? { note: L("La posizione è ricavata dallo svincolo più vicino.", "The position is that of the nearest junction.") } : {}), ...extra });
+  media: x.p.operator ? { video: x.p.video, live: x.p.live, pictures: x.p.pictures, credit: x.p.operator } : { windy: x.p.entity }, link: x.p.page, ...(x.p.rough ? { note: L("La posizione è ricavata dallo svincolo più vicino.", "The position is that of the nearest junction.") } : {}), ...extra });
 // Written by hand in the settings. A picture that has stopped looks like any other: its age is told.
 const mine = (d, home, radius) => near(list(d.mine), home, radius).map((x) => { const old = x.p.taken && now() - x.p.taken > 3 * HOUR; return camera(x, old ? { tone: "quiet", detail: `${L("Immagine ferma da", "Picture unchanged since")} ${sameDay(x.p.taken, 0) ? L(`oggi alle ${clock(x.p.taken)}`, `${clock(x.p.taken)} today`) : dayWord(x.p.taken)}, ${away(x.d)}`, old: true } : {}); });
 const working = (marks) => [...marks.filter((m) => !m.old), ...marks.filter((m) => m.old)];

@@ -479,6 +479,7 @@ Shows => Mostra
 Picture of => Immagine di
 Asking Windy for the picture… => Chiedo l’immagine a Windy…
 Page on Windy => Pagina su Windy
+Live: it stops after five minutes, press play to go on. => In diretta: si ferma dopo cinque minuti, premi play per continuare.
 A clip of a few seconds, renewed every few minutes: the time is written on it. => Un filmato di pochi secondi, rinnovato ogni pochi minuti: l’ora è scritta sopra.
 Page of the operator => Pagina del gestore
 Rain in 24 h => Pioggia in 24 ore

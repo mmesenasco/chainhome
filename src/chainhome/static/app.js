@@ -1,3 +1,4 @@
+import { play } from "./live.js";
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
 import { speak } from "./situations.js";
 import { basemap } from "./basemap.js";
@@ -504,6 +505,11 @@ function roadCard(p) {
 // The clip or the picture comes from the operator, and only when a card is open.
 function cameraMedia(p) {
   const credit = el("p", { textContent: `© ${p.operator}` });
+  if (p.live) {
+    const video = el("video"); video.addEventListener("loadedmetadata", reveal);
+    play(video, p.live, () => { video.replaceWith(el("p", { textContent: "The clip does not open now. Try the page of the operator." })); reveal(); });
+    return el("div", { className: "camera" }, video, credit);
+  }
   if (p.video) {
     const video = el("video", { src: `${p.video}?${Math.floor(now() / 60)}`, autoplay: true, muted: true, loop: true, controls: true, playsInline: true });
     video.onloadedmetadata = reveal;
@@ -536,7 +542,7 @@ function webcamCard(p, more) {
     notes: [more ? "" : "Asking Windy for the picture…"], links: more ? [["Page on Windy", more.page]] : [] };
 }
 const describe = {
-  cameras: (p) => ({ title: p.name, camera: true, media: cameraMedia(p), notes: [p.video ? "A clip of a few seconds, renewed every few minutes: the time is written on it." : "", p.taken && now() - p.taken > 10800 ? `This picture has not changed since ${time(p.taken)}.` : ""], links: p.page ? [["Page of the operator", p.page]] : [] }),
+  cameras: (p) => ({ title: p.name, camera: true, media: cameraMedia(p), notes: [p.live ? "Live: it stops after five minutes, press play to go on." : "", p.video ? "A clip of a few seconds, renewed every few minutes: the time is written on it." : "", p.taken && now() - p.taken > 10800 ? `This picture has not changed since ${time(p.taken)}.` : ""], links: p.page ? [["Page of the operator", p.page]] : [] }),
   gauges: (p) => ({ title: p.name, tag: p.level ? [WET[3], `Over the threshold for ${p.span}`] : null, rows: [["Rain in 24 h", `${p.value} mm`], ["Wettest hour", p.max_1h == null ? null : `${p.max_1h} mm`], ["Measured", ago(p.ts)]], notes: ["Arpa Piemonte."] }),
   roads: roadCard,
   rail: railCard,
