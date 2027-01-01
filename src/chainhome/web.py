@@ -372,8 +372,8 @@ async def api_air(request: web.Request) -> web.Response:
     })
 
 
-NOW = ("fires", "fires_now", "storm_cells", "sirens", "easa_airspace", "road_flow", "cameras",
-       "webcams", "trains", "local_news", "home_line", "atlas", "networks", "exchanges",
+NOW = ("fires", "fires_now", "storm_cells", "fog", "sirens", "easa_airspace", "road_flow",
+       "cameras", "webcams", "trains", "local_news", "home_line", "atlas", "networks", "exchanges",
        "services", "blocked", "cf_radar", "sigmet", "navarea", "travel_advice", "telecom",
        "overhead", "power_cuts", "rain_forecast", "meteoalarm", "emergencies", "my_webcams",
        "week", "home_station", "thermometers", "arpa_stations", "wind", "entsoe",
@@ -631,6 +631,21 @@ async def api_zones(request: web.Request) -> web.Response:
 
 async def api_zones_picture(request: web.Request) -> web.StreamResponse:
     path = request.app[CONFIG].data_dir / f"{request.match_info['key']}.png"
+    if not path.is_file():
+        raise web.HTTPNotFound(text="no such picture")
+    return web.FileResponse(path, headers={"Content-Type": "image/png"})
+
+
+async def api_fog(request: web.Request) -> web.Response:
+    """Where fog lies, the stretches of motorway inside it, and what the airports say."""
+    state = json.loads(request.app[DB].get_state("fog") or "null")
+    if not state or not any(c.name == "fog" for c in request.app[COLLECTORS]):
+        return web.json_response({"active": False})
+    return web.json_response({"active": True, **state, "url": f"/api/fog.png?{state['ts']}"})
+
+
+async def api_fog_picture(request: web.Request) -> web.StreamResponse:
+    path = request.app[CONFIG].data_dir / "fog.png"
     if not path.is_file():
         raise web.HTTPNotFound(text="no such picture")
     return web.FileResponse(path, headers={"Content-Type": "image/png"})
@@ -1012,6 +1027,7 @@ def build_app(
         web.get(r"/api/wind/{ts:\d+}.bin", api_wind_hour),
         web.get("/api/{key:flood|slides}", api_zones),
         web.get("/api/flood_seen", api_flood_seen),
+        web.get("/api/fog", api_fog), web.get("/api/fog.png", api_fog_picture),
         web.get(r"/api/flood_seen/{day:\d{4}-\d\d-\d\d}.png", api_flood_seen_picture),
         web.get("/api/{key:flood|slides}.png", api_zones_picture),
         web.get("/api/air/{key}.png", api_air_picture), web.get("/api/radar", api_radar),

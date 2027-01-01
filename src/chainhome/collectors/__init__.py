@@ -15,6 +15,7 @@ from .europe import Emsc, Navarea, Sigmet, TravelAdvice
 from .exposed import FloodZones, SlideZones
 from .fires import Fires
 from .floodmap import FloodMap
+from .fog import Fog
 from .forecast import RainForecast, Wind
 from .fuel import Fuel
 from .gdelt import Gdelt
@@ -69,7 +70,7 @@ ALL = [
     Emsc, Sigmet, Navarea, TravelAdvice,
     PowerCuts, Entsoe, PowerPrices, Plants, Fuel, Seismograph, ArpaRain, RainForecast, Wind,
     ArpaArchive, AirPiedmont, Pollen, Charging,
-    AirMeasured, WindMeasured, FloodZones, SlideZones, FloodMap, MeteoAlarm, Emergencies,
+    AirMeasured, WindMeasured, FloodZones, SlideZones, FloodMap, Fog, MeteoAlarm, Emergencies,
     Lightning, StormCells, Clouds, Fires, QuickFires, Sirens, Easa,
     Infrastructure, OpenWaters, MeshMonitor,
     Forecasts,

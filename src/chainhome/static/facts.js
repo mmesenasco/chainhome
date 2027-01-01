@@ -8,7 +8,7 @@ const HOUR = 3600;
 // The last word marks those that can be told for an earlier hour too. What the papers write is not
 // here: most of it is not going on now, and the engine already uses the accidents and the fires.
 const STEPS = [
-  ["now/ours", "", 400, true], ["travel/roads", "road", 60, true], ["travel/trains", "train", 60], ["energy/cuts", "power", 60],
+  ["now/ours", "", 400, true], ["travel/roads", "road", 60, true], ["travel/fog", "road", 60], ["travel/trains", "train", 60], ["energy/cuts", "power", 60],
   ["water/rivers", "water", 60, true], ["water/seen", "water", 60], ["water/alerts", "weather", 60], ["water/wind", "weather", 60], ["land/fires", "fire", 60, true], ["land/quakes", "quake", 150, true],
   ["internet/line", "net", 60], ["internet/area", "net", 60],
 ];
@@ -87,7 +87,7 @@ export function things(layer, data, home) {
 
 // Everything else, in one line each: the answer that each step of the guided paths gives.
 export const BOARD = [
-  { name: L("Intorno a casa", "Around home"), steps: ["water/rain", "water/week", "water/temperatures", "water/wind", "water/rivers", "water/seen", "land/air", "travel/roads", "travel/trains", "energy/cuts", "internet/line", "internet/online", "sky/overhead", "land/quakes", "land/fires", "energy/tariff", "energy/fuels", "news/facts"] },
+  { name: L("Intorno a casa", "Around home"), steps: ["water/rain", "water/week", "water/temperatures", "water/wind", "water/rivers", "water/seen", "land/air", "travel/roads", "travel/fog", "travel/trains", "energy/cuts", "internet/line", "internet/online", "sky/overhead", "land/quakes", "land/fires", "energy/tariff", "energy/fuels", "news/facts"] },
   { name: L("Più lontano", "Further away"), steps: ["sky/military", "sea/watch", "europe/sirens", "europe/storms", "energy/power", "internet/internet"] },
 ];
 export const step = (path) => { const s = stageOf(path); return { path, name: path === "news/facts" ? L("Notizie", "News") : path === "internet/internet" ? L("Internet nel mondo", "The Internet in the world") : path === "land/fires" ? L("Incendi", "Fires") : path === "energy/cuts" ? L("Corrente", "Electricity") : path === "europe/storms" ? L("Maltempo in Europa", "Bad weather in Europe") : s.name, needs: s.needs, sources: s.sources || [], view: s.view, build: (data, home) => s.build(data, home) }; };
@@ -103,7 +103,7 @@ const WORDS = [
   [/^(?:telecamer[ae]|webcam|cams?|cameras?)$/, { layer: "cameras" }], [/^(?:tren[oi]|ferrovi[ae]|trains?|railways?)$/, { kind: "train", layer: "trains", step: "travel/trains" }],
   [/^(?:strad[ae]|autostrad[ae]|incident[ei]|cod[ae]|traffico|roads?|motorways?|accidents?|queues?|traffic)$/, { kind: "road", step: "travel/roads" }], [/^(?:corrente|guast[oi]|elettricita|blackout|luce|power|electricity)$/, { kind: "power", step: "energy/cuts" }],
   [/^(?:temperatur[ae]|gradi|freddo|caldo|termometr[oi]|stazion[ei]|temperatures?|cold)$/, { layer: "stations", step: "water/temperatures" }], [/^(?:meteo|tempo|piogg[ei]a?|piove|neve|temporal[ei]|weather|rain|snow)$/, { kind: "weather", step: "water/rain" }],
-  [/^(?:previsioni|domani|forecast|tomorrow)$/, { step: "water/week" }], [/^(?:vento|raffiche|wind)$/, { kind: "weather", step: "water/wind" }], [/^(?:fium[ei]|pien[ae]|livell[oi]|rivers?|floods?)$/, { kind: "water", step: "water/rivers" }],
+  [/^(?:previsioni|domani|forecast|tomorrow)$/, { step: "water/week" }], [/^(?:nebbia|visibilit[aà]|fog)$/, { kind: "road", step: "travel/fog" }], [/^(?:vento|raffiche|wind)$/, { kind: "weather", step: "water/wind" }], [/^(?:fium[ei]|pien[ae]|livell[oi]|rivers?|floods?)$/, { kind: "water", step: "water/rivers" }],
   [/^(?:incendi[o]?|fumo|fires?|smoke)$/, { kind: "fire", step: "land/fires" }], [/^(?:terremot[oi]|scoss[ae]|earthquakes?)$/, { kind: "quake", step: "land/quakes" }], [/^(?:aria|smog|polveri|inquinamento|air)$/, { kind: "air", step: "land/air" }],
   [/^(?:internet|connessione|linea|rete)$/, { kind: "net", step: "internet/line" }], [/^(?:serviz[io]+|services?)$/, { step: "internet/online" }], [/^(?:nav[ei]|traghett[oi]|ships?|ferry|ferries)$/, { layer: "ships", step: "sea/watch" }],
   [/^(?:aere[io]|elicotter[oi]|vol[oi]|cielo|aircraft|planes?|helicopters?|flights?)$/, { kind: "sky", layer: "planes", step: "sky/overhead" }], [/^(?:militar[ei]|military)$/, { layer: "planes", step: "sky/military" }],

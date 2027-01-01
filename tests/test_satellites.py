@@ -6,6 +6,7 @@ import time
 import numpy as np
 import pytest
 
+from chainhome.collectors import fog
 from chainhome.collectors.exposed import SIDE
 from chainhome.collectors.floodmap import FloodMap
 from chainhome.collectors.meteosat import QuickFires, StormCells, heading_home
@@ -119,3 +120,55 @@ def test_water_seen_is_a_situation_of_its_own(config, db):
         {"km2": 12.5, "towns": ["Bassignana"]})]), private=False)
     [case] = floods(View(db, config, NOW))
     assert case.key == "seen" and case.facts["km2"] == 12.5 and case.proofs[0].weight == 3
+
+
+def test_low_clouds_by_night_and_by_day():
+    colours = np.array([[(171, 229, 152, 255), (151, 48, 138, 255), (40, 200, 220, 255),
+                         (40, 220, 40, 255), (250, 150, 100, 255), (34, 47, 65, 255)]], np.uint8)
+    assert fog.low_clouds(colours[:, :2], -20)[0].tolist() == [True, False]
+    assert fog.low_clouds(colours, 30)[0].tolist() == [False, False, True, False, False, False]
+    assert fog.low_clouds(colours, 8)[0].tolist()[-1]  # a low sun lights it less
+
+
+def test_the_sun_over_tortona():
+    noon, night = 1798801200, 1798758000  # 1 January 2027, 11:00 and 23:00 of the day before, UTC
+    assert fog.sun(noon, 44.9, 8.9) == pytest.approx(22, abs=1)
+    assert fog.sun(night, 44.9, 8.9) < -60
+
+
+def airport(code, lat, lon, miles, clouds=()):
+    return fog.report({"icaoId": code, "lat": lat, "lon": lon, "obsTime": NOW, "visib": miles,
+                       "clouds": list(clouds)})
+
+
+def test_an_airport_says_whether_it_is_fog(config, db):
+    source = fog.Fog(config, db, None)
+    lat, lon = source.axes()
+    mask = np.zeros((fog.SIZE, fog.SIZE), bool)
+    mask[100:140, 20:300] = True  # one long bank
+    mask[250:270, 20:60] = True  # another one, with nobody below
+    row = float(lat[120])
+    seen = [airport("LIML", row, float(lon[280]), 0.06), airport("LIMF", row, float(lon[40]), "6+")]
+    grid = fog.judge(mask, [(a["lat"], a["lon"], a["level"]) for a in seen], lat, lon)
+    assert grid[120, 275] == 2 and grid[120, 45] == 1  # each end after its own airport
+    assert grid[260, 40] == 1 and grid[0, 0] == 0
+    low = airport("LIMC", 45, 9, 4, [{"cover": "OVC", "base": 200}])
+    assert low["level"] == fog.MIST and low["base"] == 61
+    assert airport("LIMC", 45, 9, None) is None
+
+
+def test_the_stretch_of_motorway_in_the_fog(config, db):
+    db.set_state("fog", "{}")
+    source = fog.Fog(config, db, None)
+    config.data_dir.mkdir(parents=True, exist_ok=True)
+    places = {f"uscita {i}": [config.lat + .05 * i, config.lon] for i in range(8)}
+    (config.data_dir / "road-table.json").write_text(json.dumps(
+        {"roads": {"a7": ["1"]}, "points": {"1": places}, "towns": {}}))
+    lat, _ = source.axes()
+    mask = np.zeros((fog.SIZE, fog.SIZE), bool)
+    mask[(lat > config.lat + .13) & (lat < config.lat + .27)] = True
+    state = source.build(mask, [airport("LIML", config.lat + .2, config.lon + .1, 0.1)], [], NOW)
+    [one] = state["roads"]
+    assert {one["from"], one["to"]} == {"Uscita 3", "Uscita 5"} and one["road"] == "A7"
+    assert 10 <= one["km"] <= 12 and state["home"] == 0 and 13 <= state["near"]["km"] <= 17
+    assert (config.data_dir / "fog.png").is_file()
