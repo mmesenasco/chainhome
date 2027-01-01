@@ -9,7 +9,7 @@ import { content, el, enrich, icon, media } from "./card.js";
 import { FIXED, URLS, wet } from "./feed.js";
 import { L, LOCALE, clock, km, setClock, when } from "./themes.js";
 import { speak } from "./situations.js";
-import { best, menu, stamp, tiles, wayName } from "./ground.js";
+import { best, brief, earlier, menu, stamp, tiles, wayName } from "./ground.js";
 import { NORTH_WEST, PANELS, ago, glide, inside, more, panel, stream, tell as said, watched } from "./panels.js";
 import { MOST, NEEDS, SHOWN, answer, counts, facts, find, rough, situationsAt, step, things, understand, why } from "./facts.js";
 
@@ -229,7 +229,7 @@ function frame(more = [], slow = false) { // the whole north-west; what was sear
 }
 async function openMap(tiles) {
   map = new maplibregl.Map({ container: "map", style: style(tiles), center: home, zoom: 8.2, attributionControl: false, dragRotate: false, pitchWithRotate: false, pixelRatio: Math.min(devicePixelRatio, 2) });
-  map.getCanvas().setAttribute("aria-label", L("Mappa", "Map"));
+  map.source = tiles; map.getCanvas().setAttribute("aria-label", L("Mappa", "Map"));
   map.touchZoomRotate.disableRotation();
   map.on("error", (e) => console.warn(e.error?.message));
   await new Promise((done) => (map.isStyleLoaded() ? done() : map.once("load", done)));
@@ -363,7 +363,7 @@ async function fill() {
   paint();
 }
 // ---- what lies under the marks ----
-const floor = { space: null, kind: null, look: null, follow: true, bare: false, open: false };
+const floor = { space: null, kind: null, look: null, follow: true, bare: false, open: false, other: null, split: 50 };
 function lay() {
   if (!map?.ready) return;
   const { kind, look } = floor, key = kind && look ? `${kind.id}/${look.id}` : "";
@@ -372,7 +372,8 @@ function lay() {
     if (map.getLayer("floor")) { map.removeLayer("floor"); map.removeSource("floor"); }
     if (key) { map.addSource("floor", { ...tiles(kind, look), bounds: floor.space.bounds }); map.addLayer({ id: "floor", type: "raster", source: "floor", paint: { "raster-fade-duration": 150, "raster-resampling": kind.metres >= 1000 ? "linear" : "nearest" } }, "picture"); }
   }
-  const hide = Boolean(key && floor.bare), OVER = ["marks", "moving", "temps", "trains", "rails", "lines", "rings", "chosen", "shade"];
+  beside();
+  const hide = Boolean(key && (floor.bare || floor.other)), OVER = ["marks", "moving", "temps", "trains", "rails", "lines", "rings", "chosen", "shade"];
   for (const l of map.getStyle().layers) if (OVER.includes(l.source) && !l.id.startsWith("rails")) map.setLayoutProperty(l.id, "visibility", hide ? "none" : "visible");
   for (const id of ["street", "minor", "main", "motor", "rail"]) map.setPaintProperty(id, "line-opacity", key ? 0.4 : 1); // a picture already has its roads
   document.body.classList.toggle("bare", hide); document.body.classList.toggle("pictured", Boolean(key));
@@ -381,13 +382,39 @@ function ground() {
   const { space, kind, look } = floor, button = $("under");
   button.replaceChildren(el("small", { textContent: L("Sfondo", "Background") }), el("b", { textContent: kind ? wayName(kind.id) : L("Mappa scura", "Dark map") })); button.setAttribute("aria-expanded", String(floor.open)); button.hidden = !space?.active;
   button.onclick = () => { floor.open = !floor.open; ground(); };
-  $("ways").hidden = !floor.open; if (floor.open) $("ways").replaceChildren(...menu(space, kind?.id || "", (id) => { const k = space.kinds.find((x) => x.id === id) || null; Object.assign(floor, { kind: k, look: k && best(k), follow: true, open: false }); keep("chainhome-ground", id); lay(); ground(); underlay(view?.kind === "step" ? view.doc : null); if (k) close_(k); }));
+  $("ways").hidden = !floor.open; if (floor.open) $("ways").replaceChildren(...menu(space, kind?.id || "", (id) => { const k = space.kinds.find((x) => x.id === id) || null; Object.assign(floor, { kind: k, look: k && best(k), follow: true, open: false, other: null }); keep("chainhome-ground", id); lay(); ground(); underlay(view?.kind === "step" ? view.doc : null); if (k) close_(k); }));
   const box = $("stamp"); box.hidden = !kind; if (!kind) return;
   const at = box.querySelector(".looks")?.scrollLeft || 0;
-  box.replaceChildren(...stamp(kind, look, { bare: floor.bare, toggle: () => { floor.bare = !floor.bare; lay(); ground(); }, close: () => { Object.assign(floor, { kind: null, look: null }); keep("chainhome-ground", ""); lay(); ground(); underlay(view?.kind === "step" ? view.doc : null); },
+  box.replaceChildren(...stamp(kind, look, { other: floor.other, compare: () => { floor.other = floor.other ? null : earlier(kind, look); lay(); ground(); }, pickOther: (id) => { floor.other = kind.looks.find((o) => o.id === id); lay(); ground(); }, bare: floor.bare, toggle: () => { floor.bare = !floor.bare; lay(); ground(); }, close: () => { Object.assign(floor, { kind: null, look: null, other: null }); keep("chainhome-ground", ""); lay(); ground(); underlay(view?.kind === "step" ? view.doc : null); },
     pick: (id) => { floor.look = kind.looks.find((o) => o.id === id); floor.follow = floor.look === best(kind); lay(); ground(); } }));
   if (at) box.querySelector(".looks").scrollLeft = at; else { const on = box.querySelector('.looks [aria-pressed="true"]'); if (on && on.offsetLeft > 200) box.querySelector(".looks").scrollLeft = on.offsetLeft - 120; }
 }
+// A second map on the left half, with another picture of the same kind: it follows the first, and the
+// line between the two is moved with the mouse, a finger or the arrows.
+let twin = null;
+function beside() {
+  const box = $("before"), { kind, other, look } = floor; box.hidden = !other;
+  if (!other) { if (twin) { twin.off(); twin.map.remove(); twin = null; } return; }
+  if (!twin) {
+    const pane = el("div", { className: "pane" }), line = el("button", { className: "split" }, el("i")), left = el("b", { className: "side left" }), right = el("b", { className: "side right" });
+    line.setAttribute("role", "slider"); line.setAttribute("aria-label", L("Linea tra le due immagini", "Line between the two pictures"));
+    box.replaceChildren(pane, line, left, right);
+    const second = new maplibregl.Map({ container: pane, style: style(map.source), center: map.getCenter(), zoom: map.getZoom(), attributionControl: false, interactive: false, pixelRatio: Math.min(devicePixelRatio, 2) });
+    const follow = () => second.jumpTo({ center: map.getCenter(), zoom: map.getZoom() }), wide = new ResizeObserver(() => { second.resize(); follow(); });
+    map.on("move", follow); wide.observe(box);
+    const put = (v) => { floor.split = Math.max(4, Math.min(96, v)); box.style.setProperty("--split", `${floor.split}%`); line.setAttribute("aria-valuenow", Math.round(floor.split)); }; put(floor.split);
+    line.onpointerdown = (e) => { line.setPointerCapture(e.pointerId); line.onpointermove = (m) => { const r = box.getBoundingClientRect(); put((m.clientX - r.left) / r.width * 100); }; };
+    line.onpointerup = line.onpointercancel = () => { line.onpointermove = null; };
+    line.onkeydown = (e) => { const step = { ArrowLeft: -2, ArrowRight: 2 }[e.key]; if (step) { put(floor.split + step); e.preventDefault(); e.stopPropagation(); } };
+    twin = { map: second, left, right, key: "", off: () => { map.off("move", follow); wide.disconnect(); } };
+    const mine = twin; second.once("load", () => { if (twin !== mine) return; mine.ready = true; look_(second); beside(); });
+  }
+  twin.left.textContent = brief(kind, other); twin.right.textContent = brief(kind, look);
+  const key = `${kind.id}/${other.id}`; if (!twin.ready || twin.key === key) return;
+  twin.key = key; const m = twin.map; if (m.getLayer("floor")) { m.removeLayer("floor"); m.removeSource("floor"); }
+  m.addSource("floor", { ...tiles(kind, other), bounds: floor.space.bounds }); m.addLayer({ id: "floor", type: "raster", source: "floor", paint: { "raster-fade-duration": 150, "raster-resampling": kind.metres >= 1000 ? "linear" : "nearest" } }, "picture");
+}
+const look_ = (m) => { look(m, "plain", "desk"); for (const id of ["street", "minor", "main", "motor", "rail"]) m.setPaintProperty(id, "line-opacity", 0.4); };
 // A picture of ten metres says nothing from afar: the map goes to the area around home.
 function close_(kind) {
   const [south, west, north, east] = floor.space.box || [];
@@ -401,7 +428,7 @@ async function sky() {
   const space = await load("space"); if (!space?.active) { floor.space = space; $("under").hidden = true; return; }
   const first = !floor.space; floor.space = space;
   if (first && !floor.kind) { const k = space.kinds.find((x) => x.id === kept("chainhome-ground", "")); if (k && best(k)) { floor.kind = k; close_(k); } }
-  if (floor.kind) { const k = space.kinds.find((x) => x.id === floor.kind.id); floor.kind = k; floor.look = (!floor.follow && k.looks.find((o) => o.id === floor.look?.id)) || best(k); }
+  if (floor.kind) { const k = space.kinds.find((x) => x.id === floor.kind.id); floor.kind = k; floor.look = (!floor.follow && k.looks.find((o) => o.id === floor.look?.id)) || best(k); if (floor.other) floor.other = k.looks.find((o) => o.id === floor.other.id) || null; }
   lay(); ground();
 }
 

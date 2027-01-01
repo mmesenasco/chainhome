@@ -224,3 +224,20 @@ def test_a_station_with_wind_alone_does_not_hide_the_thermometers(tmp_path):
       console.log(JSON.stringify([ids(undefined), ids(170)]));
     """)
     assert out == [["temp-warm"], ["temp-warm", "temp-far"]]
+
+
+@pytest.mark.skipif(not NODE, reason="needs node")
+def test_which_picture_comes_first_and_which_beside_it(tmp_path):
+    out = run(tmp_path, """
+      const { best, earlier } = await import("./ground.js");
+      const look = (id, days, cover, cloud) => ({ id, ts: now - days * 86400, cover, cloud });
+      const kind = { group: "sharp", looks: [look("cloudy", 1, 1, 0.98), look("half", 2, 0.3, 0),
+        look("good", 4, 1, 0.3), look("old", 12, 1, 0.1), look("older", 25, 1, 0.9)] };
+      const live = { group: "now", looks: [0, 600, 1200, 3600, 7200].map((s) => (
+        { id: String(s), ts: now - s })) };
+      const first = best(kind);
+      const beside = [first, kind.looks[4]].map((o) => earlier(kind, o).id);
+      console.log(JSON.stringify([first.id, ...beside,
+        best(live).id, earlier(live, live.looks[0]).id]));
+    """)
+    assert out == ["good", "old", "good", "0", "3600"]
