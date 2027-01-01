@@ -82,7 +82,7 @@ Then:
 3. Add its name to `sources` of the step that should show it, in `static/themes.js`. Rivers use
    `level_m/…` series and appear by themselves.
 4. Write a test that gives `build` a small, invented answer: one good row, one broken one.
-5. Add a row to the table of sources in the README.
+5. Add a row to the table of sources in [the guide](guide.md#sources).
 
 What a collector may return:
 
