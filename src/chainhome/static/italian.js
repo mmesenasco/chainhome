@@ -201,6 +201,9 @@ ISPRA, from the plans of the river basins, within 50 km: yellow and orange low a
 Flood zones => Zone allagabili
 Water seen from space => Acqua vista dal satellite
 Radar of Sentinel-1, every other day, some hours late. Bright blue: water in the flood zones of the rivers. Grey: in the fields, such as the rice fields from March to June. => Radar di Sentinel-1, un giorno sì e uno no, con qualche ora di ritardo. Azzurro vivo: acqua nelle zone allagabili dei fiumi. Grigio: nei campi, come le risaie da marzo a giugno.
+Fog and low clouds => Nebbia e nubi basse
+Drawn by Meteosat, judged by airports and road notices. Yellow: fog on the ground. Grey: low clouds with clear air below, or not known. Nothing is seen under high clouds. => Disegnate da Meteosat, giudicate da aeroporti e avvisi stradali. Giallo: nebbia a terra. Grigio: nubi basse con aria limpida sotto, o non si sa. Sotto le nubi alte non si vede nulla.
+fog => nebbia
 Storms and where they go => Temporali e dove vanno
 Outline, direction and speed of each storm cloud, from Meteosat every 15 minutes. A dot marks those with lightning. => Contorno, direzione e velocità di ogni nube temporalesca, da Meteosat ogni 15 minuti. Un punto segna quelle con fulmini.
 Thunderstorm => Temporale

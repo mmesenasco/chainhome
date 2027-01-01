@@ -85,6 +85,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `fires` | Fires and other heat sources over Europe, from two satellites; with the forecast wind, where their smoke would go in the next six hours | 90 min | NASA FIRMS; about 3 hours late, blind under clouds; tells a familiar source from a new one |
 | `fires_now` | Large fires over Europe, followed every ten minutes with their power | 10 min | Meteosat, through EUMETView; about half an hour late, notices only large fires; told only when seen twice |
 | `storm_cells` | Outline, direction, speed and age of each storm cloud over Europe, and whether one with lightning comes towards home | 10 min | Meteosat and NWC SAF, through EUMETView; a new scan every 15 minutes |
+| `fog` | Banks of fog within 180 km, visibility at the airports, stretches of motorway in the fog | 15 min | Meteosat through EUMETView and airport reports of NOAA; no picture at dawn and dusk, nothing seen under high clouds |
 | `flood_seen` | Water on the ground within 50 km, by day, by night and through cloud | 1 h | Copernicus GFM, radar of Sentinel-1, CC BY 4.0; a pass about every other day, some hours late |
 | `sirens` | Air alerts in Ukraine, by region | 3 min | Two **unofficial** services, one in reserve; never use it for safety |
 | `easa_airspace` | EASA bulletins on airspace over conflict zones | 6 h | |
@@ -360,6 +361,9 @@ weather, fires, air alerts, air pollution and mesh nodes, with rings at 50, 150 
 - Windy webcams need your own free key, which stays on the server and is never sent to the page. The
   picture opens from Windy when you ask, is never stored, and links back to Windy as its terms ask.
   Without a key the layer is hidden.
+- From above fog and low clouds look the same: a bank is fog where the nearest airport under it, within 60 km, or a notice
+  of fog on a road says so. Tried on ten days of December by hiding one airport at a time: of 33 times that the program
+  said fog there was fog 27 times, mist 3, clear air 3.
 - Water seen from space is a flood when at least 3 km² of it, and 60% of all that is seen, stands in the official flood
   zones. Tried on a year of maps and on two real floods: in those of November 2019 and October 2020 the share was 97% or
   more, in the rice fields of spring at most 46%.
@@ -513,6 +517,7 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 | `/api/now/NAME` | Present state of `fires`, `sirens`, `easa_airspace`, `road_flow`, `cameras` or `webcams`, GeoJSON |
 | `/api/replay?hours=` | Paths, GNSS quality, river levels and air alerts of the last hours, to play back |
 | `/api/lightning?hours=` | Places with lightning: time, latitude, longitude, flashes in five minutes |
+| `/api/fog` | Where fog lies, and the stretches of motorway inside it |
 | `/api/flood_seen` | The water seen by the last passes of the radar satellite, with its pictures |
 | `/api/clouds` | Satellite pictures of the clouds and where to lay them |
 | `/api/webcams/ID` | Present picture of a Windy webcam |

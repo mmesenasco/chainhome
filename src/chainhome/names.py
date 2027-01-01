@@ -27,6 +27,7 @@ NAMES: dict[str, tuple[str, str, str]] = {
     "arpa_radar": ("weather", "Radar meteo di Arpa Piemonte", "Weather radar of Arpa Piemonte"),
     "clouds": ("weather", "Nubi dal satellite", "Clouds from satellite"),
     "lightning": ("weather", "Fulmini", "Lightning"),
+    "fog": ("weather", "Nebbia, da satellite e aeroporti", "Fog, from satellite and airports"),
     "storm_cells": ("weather", "Temporali e dove vanno", "Storms and where they go"),
     "meteoalarm": ("weather", "Allerte meteo in Europa", "Weather warnings in Europe"),
     "webcams": ("weather", "Webcam di Windy", "Windy webcams"),
