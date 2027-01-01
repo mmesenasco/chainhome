@@ -187,7 +187,8 @@ function paint() {
   }
   upClose = closeUp(); drawChoice();
   for (const f of here) { marks.set(f.id, { mark: f.mark, fact: f }); features.push(feature(f.mark, `fact|${f.kind}|${TONE[f.tone]}|${chosen?.id === f.id ? "1" : ""}`, f.tone === "bad" ? 0 : f.tone === "mid" ? 1 : 2)); }
-  if (chosen?.m.at && !marks.has(chosen.id)) { marks.set(chosen.id, { mark: chosen.m }); features.push(feature(chosen.m, `dot||${THING}|1`, 0)); }
+  let alone = null; // what was opened from a list and is not drawn by itself: it gets its sign and its name
+  if (chosen?.m.at && !marks.has(chosen.id)) { marks.set(chosen.id, { mark: chosen.m }); features.push(feature(chosen.m, chosen.m.media ? `thing|cameras|${THING}|1` : `dot||${THING}|1`, 0)); alone = { id: chosen.id, at: chosen.m.at, color: "#edf1f3", tag: { code: short(chosen.m.title, 34), who: "", move: "" } }; }
   if (view?.kind === "point" && !view.home) features.push(feature({ id: "point", at: view.at }, "aim||#ffffff|", 0));
   // No name on the house: it would cover the facts close by.
   features.push({ type: "Feature", geometry: { type: "Point", coordinates: home }, properties: { id: "home", icon: home_(), size: 0.8, turn: 0, moving: false, label: "", order: 9 } });
@@ -205,7 +206,7 @@ function paint() {
   // Names only under the pointer, the list already has them; but numbers are there to be read.
   // The point one clicked says what it is; the house does when the pointer is on it.
   const own = [{ id: "home", at: home, color: "#edf1f3", tag: null, full: { code: L("Casa", "Home"), who: "", move: "" } }, ...(view?.kind === "point" && !view.home ? [{ id: "point", at: view.at, color: "#edf1f3", tag: { code: L("Punto scelto", "Chosen point"), who: "", move: "" } }] : [])];
-  map.tags.set([...own, ...[...here.map((f) => f.mark), ...others].map((m) => ({ id: m.id, at: m.at, color: m.toned && TONE[m.tone] ? TONE[m.tone] : m.id.startsWith("temp-") && /^#/.test(m.tone) ? m.tone : "#edf1f3", tag: m.id.startsWith("temp-") || m.id.startsWith("wind-") || m.id === view?.eye?.id || (m.toned && m.tag) ? m.tag : null, full: { code: short(m.title, 46), who: short(m.detail || "", 60), move: "" } }))]);
+  map.tags.set([...own, ...(alone ? [alone] : []), ...[...here.map((f) => f.mark), ...others].map((m) => ({ id: m.id, at: m.at, color: m.toned && TONE[m.tone] ? TONE[m.tone] : m.id.startsWith("temp-") && /^#/.test(m.tone) ? m.tone : "#edf1f3", tag: m.id.startsWith("temp-") || m.id.startsWith("wind-") || m.id === view?.eye?.id || (m.toned && m.tag) ? m.tag : null, full: { code: short(m.title, 46), who: short(m.detail || "", 60), move: "" } }))]);
 }
 // Under the marks: the picture of the step that is open, or the fog and the rain of the last hour, moving.
 function underlay(doc) {
