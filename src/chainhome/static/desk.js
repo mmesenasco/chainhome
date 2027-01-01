@@ -314,8 +314,9 @@ function sheet(one, title, ...inside) {
 const link = (sign, title, line, go, id) => { const b = el("button", { className: "tie" }, icon(SIGN[sign], 17), el("span", {}, el("b", { textContent: title }), line ? el("small", { textContent: line }) : "")); b.onclick = go; if (id) { b.onmouseenter = b.onfocus = () => map?.tags?.point(id); b.onmouseleave = b.onblur = () => map?.tags?.point(null); } return b; }; // the row under the pointer shows its name on the map
 
 function markCard(one) {
-  const { m, fact } = one, near = el("div", { className: "near" });
-  sheet(one, m.title, m.detail ? el("p", { textContent: m.detail }) : "", fact && !moment ? el("p", { className: "less", textContent: why(fact) }) : "", near, ...content(m, (s) => open({ kind: "mark", id: s.id || s.title, m: { at: m.at, ...s } })));
+  // Of a camera one wants to see the picture, then what is around it.
+  const { m, fact } = one, near = el("div", { className: "near" }), inside = content(m, (s) => open({ kind: "mark", id: s.id || s.title, m: { at: m.at, ...s } }));
+  sheet(one, m.title, m.detail ? el("p", { textContent: m.detail }) : "", fact && !moment ? el("p", { className: "less", textContent: why(fact) }) : "", ...(m.media ? [...inside, near] : [near, ...inside]));
   enrich(m, $("card"), still(one));
   if (m.at && !moment) neighbours(one, m.at, near, fact || null).catch((error) => console.warn(error));
 }
