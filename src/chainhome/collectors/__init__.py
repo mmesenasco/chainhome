@@ -50,6 +50,7 @@ from .rail import Rail, Strikes, Trains
 from .rainfall import ArpaRain
 from .rivers import ArpaRivers, EmiliaRivers, LombardyRivers
 from .satellite import Clouds, Lightning
+from .scenes import Scenes
 from .seismograph import Seismograph
 from .sirens import Sirens
 from .situations import Alerts, Forecasts, Situations
@@ -70,7 +71,8 @@ ALL = [
     Emsc, Sigmet, Navarea, TravelAdvice,
     PowerCuts, Entsoe, PowerPrices, Plants, Fuel, Seismograph, ArpaRain, RainForecast, Wind,
     ArpaArchive, AirPiedmont, Pollen, Charging,
-    AirMeasured, WindMeasured, FloodZones, SlideZones, FloodMap, Fog, MeteoAlarm, Emergencies,
+    AirMeasured, WindMeasured, FloodZones, SlideZones, FloodMap, Fog, Scenes, MeteoAlarm,
+    Emergencies,
     Lightning, StormCells, Clouds, Fires, QuickFires, Sirens, Easa,
     Infrastructure, OpenWaters, MeshMonitor,
     Forecasts,

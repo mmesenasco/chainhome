@@ -39,6 +39,7 @@ NAMES: dict[str, tuple[str, str, str]] = {
     "arpa_archive": ("water", "Archivio di fiumi e pioggia", "Archive of rivers and rain"),
     "dpc_bulletin": ("water", "Allerte della Protezione Civile", "Civil Protection warnings"),
     "flood_zones": ("water", "Zone allagabili", "Flood zones"),
+    "scenes": ("land", "Immagini dallo spazio", "Pictures from space"),
     "flood_seen": ("water", "Allagamenti visti dal satellite", "Floods seen from space"),
     "slide_zones": ("water", "Zone a rischio frana", "Landslide zones"),
     "ingv": ("land", "Terremoti in Italia", "Earthquakes in Italy"),

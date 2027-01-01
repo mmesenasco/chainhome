@@ -9,6 +9,7 @@ import { content, el, enrich, icon, media } from "./card.js";
 import { FIXED, URLS, wet } from "./feed.js";
 import { L, LOCALE, clock, km, setClock, when } from "./themes.js";
 import { speak } from "./situations.js";
+import { best, menu, stamp, tiles, wayName } from "./ground.js";
 import { NORTH_WEST, PANELS, ago, glide, inside, more, panel, stream, tell as said, watched } from "./panels.js";
 import { MOST, NEEDS, SHOWN, answer, counts, facts, find, rough, situationsAt, step, things, understand, why } from "./facts.js";
 
@@ -23,7 +24,7 @@ const SIGN = {
 };
 
 // ---- data: each address once a minute at most, the lists that hardly change much less ----
-const SLOW = { cameras: 600, webcams: 600, mine: 600, charging: 3600, pumps: 1800, news: 300, records: 1800, normal: 600, meteoalarm: 600, week: 900, power: 900, prices: 900, services7: 900, events: 55 }, memory = new Map();
+const SLOW = { space: 120, cameras: 600, webcams: 600, mine: 600, charging: 3600, pumps: 1800, news: 300, records: 1800, normal: 600, meteoalarm: 600, week: 900, power: 900, prices: 900, services7: 900, events: 55 }, memory = new Map();
 function load(key) {
   const old = memory.get(key);
   if (old && (FIXED.has(key) || Date.now() - old.at < (SLOW[key] || 55) * 1000)) return old.doc;
@@ -199,7 +200,7 @@ function paint() {
 }
 // Under the marks: the picture of the step that is open, or of the lens, or the rain of the last hour, moving.
 function underlay(doc) {
-  const p = doc?.picture || (moment ? null : under?.picture) || null, rain = !p && !moment && !doc && lens.radar && loop.frames.length;
+  const p = doc?.picture || (moment ? null : under?.picture) || null, rain = !p && !moment && !doc && !floor.kind && lens.radar && loop.frames.length;
   const shot = p?.frames?.at(-1) || (rain ? loop.frames[loop.at % loop.frames.length] : null), url = shot?.url || "";
   if (map.shot !== url) { map.shot = url; map.getSource("picture").updateImage(shot ? { url, coordinates: p?.corners || loop.corners } : BLANK); }
   map.setPaintProperty("picture", "raster-opacity", p ? p.opacity : rain ? 0.72 : 0);
@@ -361,6 +362,49 @@ async function fill() {
   for (const l of SHOWN) if (made[l.id]) extra[l.id] = made[l.id]; else delete extra[l.id];
   paint();
 }
+// ---- what lies under the marks ----
+const floor = { space: null, kind: null, look: null, follow: true, bare: false, open: false };
+function lay() {
+  if (!map?.ready) return;
+  const { kind, look } = floor, key = kind && look ? `${kind.id}/${look.id}` : "";
+  if (map.floor !== key) {
+    map.floor = key;
+    if (map.getLayer("floor")) { map.removeLayer("floor"); map.removeSource("floor"); }
+    if (key) { map.addSource("floor", { ...tiles(kind, look), bounds: floor.space.bounds }); map.addLayer({ id: "floor", type: "raster", source: "floor", paint: { "raster-fade-duration": 150, "raster-resampling": kind.metres >= 1000 ? "linear" : "nearest" } }, "picture"); }
+  }
+  const hide = Boolean(key && floor.bare), OVER = ["marks", "moving", "temps", "trains", "rails", "lines", "rings", "chosen", "shade"];
+  for (const l of map.getStyle().layers) if (OVER.includes(l.source) && !l.id.startsWith("rails")) map.setLayoutProperty(l.id, "visibility", hide ? "none" : "visible");
+  for (const id of ["street", "minor", "main", "motor", "rail"]) map.setPaintProperty(id, "line-opacity", key ? 0.4 : 1); // a picture already has its roads
+  document.body.classList.toggle("bare", hide); document.body.classList.toggle("pictured", Boolean(key));
+}
+function ground() {
+  const { space, kind, look } = floor, button = $("under");
+  button.replaceChildren(el("small", { textContent: L("Sfondo", "Background") }), el("b", { textContent: kind ? wayName(kind.id) : L("Mappa scura", "Dark map") })); button.setAttribute("aria-expanded", String(floor.open)); button.hidden = !space?.active;
+  button.onclick = () => { floor.open = !floor.open; ground(); };
+  $("ways").hidden = !floor.open; if (floor.open) $("ways").replaceChildren(...menu(space, kind?.id || "", (id) => { const k = space.kinds.find((x) => x.id === id) || null; Object.assign(floor, { kind: k, look: k && best(k), follow: true, open: false }); keep("chainhome-ground", id); lay(); ground(); underlay(view?.kind === "step" ? view.doc : null); if (k) close_(k); }));
+  const box = $("stamp"); box.hidden = !kind; if (!kind) return;
+  const at = box.querySelector(".looks")?.scrollLeft || 0;
+  box.replaceChildren(...stamp(kind, look, { bare: floor.bare, toggle: () => { floor.bare = !floor.bare; lay(); ground(); }, close: () => { Object.assign(floor, { kind: null, look: null }); keep("chainhome-ground", ""); lay(); ground(); underlay(view?.kind === "step" ? view.doc : null); },
+    pick: (id) => { floor.look = kind.looks.find((o) => o.id === id); floor.follow = floor.look === best(kind); lay(); ground(); } }));
+  if (at) box.querySelector(".looks").scrollLeft = at; else { const on = box.querySelector('.looks [aria-pressed="true"]'); if (on && on.offsetLeft > 200) box.querySelector(".looks").scrollLeft = on.offsetLeft - 120; }
+}
+// A picture of ten metres says nothing from afar: the map goes to the area around home.
+function close_(kind) {
+  const [south, west, north, east] = floor.space.box || [];
+  if (kind.group === "sharp" && south != null && map.getZoom() < 8.4) { // below 8 these pictures do not exist
+    const sight = map.cameraForBounds([[west, south], [east, north]], { padding: phone.matches ? 0 : 20 });
+    map.easeTo({ ...sight, zoom: Math.max(8.1, sight.zoom), duration: calm.matches ? 0 : 900 });
+  }
+  else if (["now", "daily"].includes(kind.group) && map.getZoom() > 9) frame([], true);
+}
+async function sky() {
+  const space = await load("space"); if (!space?.active) { floor.space = space; $("under").hidden = true; return; }
+  const first = !floor.space; floor.space = space;
+  if (first && !floor.kind) { const k = space.kinds.find((x) => x.id === kept("chainhome-ground", "")); if (k && best(k)) { floor.kind = k; close_(k); } }
+  if (floor.kind) { const k = space.kinds.find((x) => x.id === floor.kind.id); floor.kind = k; floor.look = (!floor.follow && k.looks.find((o) => o.id === floor.look?.id)) || best(k); }
+  lay(); ground();
+}
+
 // The rain of the last hour goes round, and rests on the newest picture.
 function rainfall() {
   if (loop.frames.length < 2 || !map?.ready || moment || calm.matches) return;
@@ -465,6 +509,7 @@ async function start() {
   if (map?.ready) { frame(); paint(); }
   document.body.dataset.ready = "yes";
   const boards = () => board().then(wall).catch((error) => console.warn(error)); boards();
+  sky().catch((error) => console.warn(error)); setInterval(() => { if (!document.hidden) sky().catch((error) => console.warn(error)); }, 60_000);
   setInterval(rainfall, 550); setInterval(fly, 2000);
   addEventListener("keydown", (e) => { if (e.key === "Escape" && view) open(null); else if (e.key === "/" && document.activeElement?.tagName !== "INPUT") { e.preventDefault(); $("bar").querySelector("input").focus(); } });
   setInterval(() => { if (!document.hidden && !moment) refresh().catch((error) => console.warn(error)); }, 60_000);
