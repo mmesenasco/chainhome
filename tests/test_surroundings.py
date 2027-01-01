@@ -1,5 +1,6 @@
 """Rivers with thresholds, weather in cities and air pollution."""
 
+import asyncio
 import json
 import math
 import time
@@ -51,15 +52,55 @@ def test_emilia_rivers(config, db):
     assert batch.places[0].data["thresholds"] == [None, 2.0, 3.0]
 
 
-def test_lombardy_uses_solar_time_and_the_newest_row(config, db):
-    stations = {"1": {"nomestazione": "Voghera", "lat": "44.99", "lng": "9.01"}}
-    batch = LombardyRivers(config, db, None).build(stations, [
-        {"idsensore": "1", "data": "2026-07-01T13:20:00.000", "valore": "114"},
-        {"idsensore": "1", "data": "2026-07-01T13:10:00.000", "valore": "90"},
-        {"idsensore": "9", "data": "2026-07-01T13:10:00.000", "valore": "90"}])
-    [sample] = batch.samples
-    assert sample.value == 1.14
-    assert time.gmtime(sample.ts)[3:5] == (12, 20)
+VOGHERA = {"name": "Voghera v. Cambiaso", "lat": 44.990, "lon": 9.018,
+           "usual": {"since": "2026-06-02", "low": 0.9, "mean": 1.1, "high": 3.0}}
+
+
+def hub(name, lat, lon, *values, net="dpcn-lombardia"):
+    return {"stat": {"lat": lat, "lon": lon, "net": net, "details": [
+        {"var": "B01019", "val": name}]}, "prod": [{"var": "B13215", "trange": "254,0,0", "val": [
+            {"ref": f"2026-07-01T12:{m:02}:00", "val": v, "rel": r} for m, v, r in values]}]}
+
+
+def test_lombardy_now_keeps_the_number_of_each_gauge(config, db):
+    known = {"8192": VOGHERA | {"last": [NOW, 0.5]},
+             "7": {"name": "Mezzana Bigli Passerella", "lat": 45.06, "lon": 8.88,
+                   "last": [NOW - 20000, 0.2]}}
+    batch = LombardyRivers(config, db, None).build(known, [
+        hub("Voghera v. Camb", 44.9901, 9.0179, (0, 1.1, 1), (10, 1.15, 1), (20, 1.2, 1),
+            (30, 9, 0)),
+        hub("New one", 45.2, 9.3, (20, -2.0, 1))])
+    found = {p.series: (p.name, p.data["river"], "usual" in p.data) for p in batch.places}
+    assert found == {"level_m/8192": ("Voghera v. Cambiaso", "Staffora", True),
+                     "level_m/mh452000-93000": ("New one", "", False),
+                     "level_m/7": ("Mezzana Bigli Passerella", "Agogna", False)}
+    values = [s.value for s in batch.samples if s.series == "level_m/8192"]
+    assert sorted(values) == [1.1, 1.2]  # the last one, and one each half hour
+    assert batch.note == "3 gauges, 2 of them now"
+
+
+def test_lombardy_months_and_solar_time(config, db):
+    source, asked = LombardyRivers(config, db, None), []
+
+    async def get(url, params=None):
+        asked.append(params)
+        if params is None:
+            rows = [{"idsensore": "1", "nomestazione": "A", "lat": "45", "lng": "9"}]
+        elif "$group" in params:
+            rows = [{"idsensore": "1", "since": "2026-06-02T00:10:00.000", "low": "-90",
+                     "mean": "110.4", "high": "300", "many": "30000"}]
+        else:
+            rows = [{"idsensore": "1", "data": "2026-07-01T13:20:00.000", "valore": "114"},
+                    {"idsensore": "1", "data": "2026-07-01T13:10:00.000", "valore": "90"}]
+        return 200, json.dumps(rows).encode(), {}
+    source.get = get
+    one = asyncio.run(source.region(NOW))["1"]
+    assert one["usual"] == {"since": "2026-06-02", "low": -0.9, "mean": 1.1, "high": 3.0}
+    assert one["last"][1] == 1.14 and time.gmtime(one["last"][0])[3:5] == (12, 20)
+    asyncio.run(source.region(NOW + 60))
+    assert len(asked) == 3  # again in an hour
+    asyncio.run(source.region(NOW + 4000))
+    assert len(asked) == 4  # the months only once a day
 
 
 def test_no_gauge_is_an_error(config, db):

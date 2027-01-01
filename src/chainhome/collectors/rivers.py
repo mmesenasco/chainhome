@@ -2,21 +2,26 @@
 
 Three regions, three public services. All levels are stored in metres. Thresholds are, in order,
 attention, guard and danger; the zero of a gauge is arbitrary, so a level means something only
-next to its own thresholds. Lombardy publishes levels without thresholds.
+next to its own thresholds. Lombardy publishes none: there a level is set against the months before.
 """
 
 from __future__ import annotations
 
 import json
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
+
+import aiohttp
 
 from ..collector import Collector, parse_utc
 from ..db import Batch, Place, Sample
 from ..geo import distance_km
 
 MAX_AGE = 4 * 3600
+DAY = 86400
+MONTH = 4000  # readings every ten minutes: with fewer nothing is known of what is usual
+NATIONAL = "https://meteohub.agenziaitaliameteo.it/api/observations"
 REACH = 250  # km from home
 
 
@@ -103,35 +108,139 @@ class EmiliaRivers(_Rivers):
         return self.finish(batch)
 
 
+# The region gives the name of the place, not of the river. Only those that are certain.
+RIVERS = {"voghera v. cambiaso": "Staffora", "pavia ss 35": "Ticino", "vigevano ss494": "Ticino",
+          "sesto calende alzaia": "Ticino", "golasecca miorina": "Ticino", "ponte becca": "Po",
+          "arena po spessa": "Po", "isola s.antonio": "Po", "cremona sp 10": "Po",
+          "borgoforte": "Po", "castello d'agogna": "Agogna", "mezzana bigli": "Agogna",
+          "gambolò": "Terdoppio", "palestro": "Sesia", "orio litta": "Lambro",
+          "salerano": "Lambro", "milano v.feltre": "Lambro", "lesmo": "Lambro",
+          "lodi v.": "Adda", "pizzighettone": "Adda", "rivolta d'adda sp": "Adda",
+          "crema serio": "Serio", "montodine": "Serio", "cene ponte": "Serio"}
+
+
 class LombardyRivers(_Rivers):
+    """Now from the national Meteo-Hub, every ten minutes and half an hour late.
+
+    The open data of the region come some six hours late, but hold seven months: from them comes
+    what is usual for each gauge, since no threshold is published, and the gauges that Meteo-Hub
+    does not have.
+    """
+
     name = "lombardy_rivers"
+    interval = 1200
     max_data_age = 6 * 3600
-    attribution = "Regione Lombardia, Arpa Lombardia open data"
+    attribution = ("Agenzia ItaliaMeteo, Meteo-Hub, CC BY 4.0; Regione Lombardia, Arpa Lombardia "
+                   "open data")
     stations = ("https://www.dati.lombardia.it/resource/nf78-nj6b.json?$limit=500&storico=N"
                 "&tipologia=Livello%20Idrometrico&$select=idsensore,nomestazione,lat,lng")
     url = "https://www.dati.lombardia.it/resource/647i-nhxk.json"
     CLOCK = timezone(timedelta(hours=1))  # solar time all year round
+    BOX = {"latmin": "44.8", "latmax": "46.7", "lonmin": "8.4", "lonmax": "11.5"}
 
     async def collect(self) -> Batch:
-        _, body, _ = await self.get(self.stations)
-        stations = {s["idsensore"]: s for s in json.loads(body)}
-        since = datetime.now(self.CLOCK) - timedelta(hours=5)
-        ids = ",".join(f"'{i}'" for i in stations)
+        now, problems = int(time.time()), []
+        try:
+            live = await self.national(now)
+        except (aiohttp.ClientError, TimeoutError, ValueError, KeyError) as exc:
+            live = []
+            problems.append(f"Meteo-Hub: {type(exc).__name__}")
+        try:
+            known = await self.region(now)
+        except (aiohttp.ClientError, TimeoutError, ValueError, KeyError) as exc:
+            known = json.loads(self.db.get_state("lombardy.gauges") or "{}").get("gauges", {})
+            problems.append(f"open data: {type(exc).__name__}")
+        batch = self.build(known, live)
+        if problems:
+            batch.note += "; PARTIAL " + "; ".join(problems)
+        return batch
+
+    async def national(self, now: int) -> list[dict[str, Any]]:
+        first, last = (datetime.fromtimestamp(t, UTC).strftime("%Y-%m-%d %H:%M")
+                       for t in (now - 2 * 3600, now))
+        _, body, _ = await self.get(NATIONAL, params=self.BOX | {"reliabilityCheck": "true", "q": (
+            f"reftime:>={first},<={last};product:B13215;license:CCBY_COMPLIANT")})
+        return [s for s in json.loads(body)["data"] if s["stat"]["net"] == "dpcn-lombardia"]
+
+    async def region(self, now: int) -> dict[str, dict[str, Any]]:
+        """Each gauge with its last value, asked once an hour, and with its months, once a day."""
+        kept = json.loads(self.db.get_state("lombardy.gauges") or "{}")
+        gauges = kept.get("gauges", {})
+        if now - kept.get("ts", 0) < 3600:
+            return gauges
+        if now - kept.get("day", 0) > DAY:
+            _, body, _ = await self.get(self.stations)
+            gauges = {s["idsensore"]: {"name": s["nomestazione"], "lat": float(s["lat"]),
+                                       "lon": float(s["lng"])} for s in json.loads(body)}
+            _, body, _ = await self.get(self.url, params={
+                "$select": "idsensore,min(data) as since,min(valore) as low,avg(valore) as mean,"
+                           "max(valore) as high,count(*) as many",
+                "$where": f"stato = 'VA' AND valore > -999 AND idsensore in ({self.ids(gauges)})",
+                "$group": "idsensore", "$limit": "500"})
+            for r in json.loads(body):
+                if int(r["many"]) >= MONTH:
+                    gauges[r["idsensore"]]["usual"] = {
+                        "since": r["since"][:10], **{k: round(float(r[k]) / 100, 2)
+                                                     for k in ("low", "mean", "high")}}
+            kept["day"] = now
+        since = datetime.fromtimestamp(now, self.CLOCK) - timedelta(hours=12)
         _, body, _ = await self.get(self.url, params={
             "$select": "idsensore,data,valore", "$limit": "20000", "$order": "data DESC",
             "$where": f"data > '{since:%Y-%m-%dT%H:%M:%S}' AND stato = 'VA' "
-                      f"AND idsensore in ({ids})",
+                      f"AND idsensore in ({self.ids(gauges)})",
         })
-        return self.build(stations, json.loads(body))
-
-    def build(self, stations: dict[str, dict], rows: list[dict[str, Any]]) -> Batch:
-        batch, done = Batch(), set()
-        for r in rows:  # newest first
-            s = stations.get(r["idsensore"])
-            if s is None or r["idsensore"] in done or float(r["valore"]) <= -999:
+        for g in gauges.values():
+            g.pop("last", None)
+        for r in json.loads(body):  # newest first
+            g = gauges.get(r["idsensore"])
+            if g is None or "last" in g or float(r["valore"]) <= -999:
                 continue
-            done.add(r["idsensore"])
             ts = int(datetime.fromisoformat(r["data"]).replace(tzinfo=self.CLOCK).timestamp())
-            self.gauge(batch, r["idsensore"], s["nomestazione"], (float(s["lat"]), float(s["lng"])),
-                       ts, float(r["valore"]) / 100, [])
-        return self.finish(batch)
+            g["last"] = [ts, float(r["valore"]) / 100]
+        self.db.set_state("lombardy.gauges", json.dumps(
+            {"ts": now, "day": kept.get("day", now), "gauges": gauges}))
+        return gauges
+
+    @staticmethod
+    def ids(gauges: dict[str, Any]) -> str:
+        return ",".join(f"'{int(i)}'" for i in gauges)
+
+    def build(self, known: dict[str, dict[str, Any]], live: list[dict[str, Any]]) -> Batch:
+        batch, done = Batch(), set()
+        for s in live:
+            lat, lon = s["stat"]["lat"], s["stat"]["lon"]
+            rows = sorted((parse_utc(v["ref"]), v["val"]) for p in s["prod"]
+                          if p["var"] == "B13215" for v in p["val"]
+                          if v["val"] is not None and v.get("rel", 1) and -50 < v["val"] < 50)
+            if not rows:
+                continue
+            # The same gauge keeps its number, and with it its past.
+            near = [(distance_km(lat, lon, g["lat"], g["lon"]), i) for i, g in known.items()
+                    if i not in done]
+            km, number = min(near, default=(9, ""))
+            mine = known[number] if km < 0.3 else {}
+            key = number if mine else f"mh{round(lat * 1e4)}-{round(lon * 1e4)}"
+            done.add(key)
+            named = mine.get("name") or next(
+                (d["val"] for d in s["stat"].get("details", []) if d["var"] == "B01019"), "")
+            if self.told(batch, key, named, (lat, lon), *rows[-1], mine.get("usual")):
+                batch.samples += [Sample(f"level_m/{key}", ts, round(v, 2)) for ts, v in rows[:-1]
+                                  if ts % 1800 == 0]
+        for number, g in known.items():
+            if number not in done and g.get("last"):
+                self.told(batch, number, g["name"], (g["lat"], g["lon"]), *g["last"],
+                          g.get("usual"))
+        if not batch.samples:
+            raise ValueError("no fresh gauge")
+        batch.data_ts = max(s.ts for s in batch.samples)
+        batch.note = f"{len(batch.places)} gauges, {len(live)} of them now"
+        return batch
+
+    def told(self, batch: Batch, key: str, name: str, at: tuple[float, float], ts: int,
+             value: float, usual: dict[str, Any] | None) -> bool:
+        river = next((r for start, r in RIVERS.items() if name.lower().startswith(start)), "")
+        before = len(batch.places)
+        self.gauge(batch, key, name, at, ts, value, [], river)
+        if usual and len(batch.places) > before:
+            batch.places[-1].data["usual"] = usual
+        return len(batch.places) > before

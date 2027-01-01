@@ -30,7 +30,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `omirl` | River levels and rain in Liguria, upstream of Tortona | 15 min | Undocumented API, may change; learns alert thresholds a few gauges at a time |
 | `arpa_rivers` | River levels in Piemonte, with thresholds | 30 min | Arpa Piemonte, CC BY 4.0 |
 | `emilia_rivers` | River levels in Emilia-Romagna and along the Po, with thresholds | 30 min | Undocumented API, may change |
-| `lombardy_rivers` | River levels in Lombardy | 30 min | Regional open data, 2 to 3 hours late; publishes no thresholds |
+| `lombardy_rivers` | River levels in Lombardy: Staffora, Ticino, Po, Agogna, Sesia, Lambro, Adda; each against the months before | 20 min | Meteo-Hub of ItaliaMeteo, about 40 minutes late. What is usual, and the gauges missing there, from the open data of the region, some 6 hours late. No thresholds are published |
 | `weather` | Temperature, rain, pressure and wind in the 60 nearest cities within 500 km | 30 min | Measured at an airport within 25 km when there is one, otherwise Open-Meteo |
 | `air` | PM2.5, PM10, NO₂ and ozone around home | 3 h | **Calculated** by the CAMS European model, not measured |
 | `roads` | Accidents, closures, queues and works on Italian roads | 10 min | CCISS; only the latest hundred bulletins of the country, placed through the national table of junctions |

@@ -348,6 +348,7 @@ async def api_stations(request: web.Request) -> web.Response:
             "source": p["source"], "series": p["series"], "kind": kind, "name": p["name"],
             "river": extra.get("river") or "", "thresholds": limits,
             "level": extra.get("level"), "span": extra.get("span"), "max_1h": extra.get("max_1h"),
+            "usual": extra.get("usual"),
             "over": exceeded(now["value"], limits), "ts": now["ts"], "value": now["value"],
             "change_1h": round(now["value"] - before[-1]["value"], 3) if before else None,
         }))

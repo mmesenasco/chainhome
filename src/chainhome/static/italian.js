@@ -602,6 +602,7 @@ No thresholds published => Nessuna soglia pubblicata
 River => Fiume
 Last hour => Ultima ora
 Still missing => Mancano
+Usually => Di solito
 Read => Letto
 Ministry of the Environment and ISPRA, inventory of December 2026 => Ministero dell’Ambiente e ISPRA, inventario di dicembre 2026
 The zero of a gauge is arbitrary: without thresholds only the change says something. => Lo zero di un idrometro è arbitrario: senza soglie conta solo la variazione.
