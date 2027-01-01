@@ -65,9 +65,15 @@ export function earlier(kind, o) {
 }
 export const brief = (kind, o) => (kind.group === "now" ? clock(o.ts) : date(o, { day: "numeric", month: "short" }));
 
+// The same label when its window is shut: what it is, when it was taken, whose it is.
+export function slim(kind, o, open) {
+  const b = el("button", { className: "chip-stamp", title: L("Cambia sfondo o data", "Change background or date") }, el("span", {}, el("b", { textContent: wayName(kind.id) }), o.year ? taken(o) : `${taken(o)}, ${age(o)}`), el("small", { textContent: credit(kind, o) }));
+  b.onclick = open; return b;
+}
+const credit = (kind, o) => kind.credit.replace("{year}", new Date(o.ts ? o.ts * 1000 : Date.now()).getFullYear());
 // The label of the picture: first of all its date.
 export function stamp(kind, o, { pick, close, bare, toggle, other, compare, pickOther }) {
-  const scale = SCALES[kind.id], shut = el("button", { className: "close", ariaLabel: L("Torna alla mappa scura", "Back to the dark map"), textContent: "×" }), only = el("button", { className: "only", ariaPressed: String(bare), textContent: L("Solo immagine", "Picture only") });
+  const scale = SCALES[kind.id], shut = el("button", { className: "close", ariaLabel: L("Chiudi, lo sfondo resta", "Close, the background stays"), title: L("Chiudi, lo sfondo resta", "Close, the background stays"), textContent: "×" }), only = el("button", { className: "only", ariaPressed: String(bare), textContent: L("Solo immagine", "Picture only") });
   const both = el("button", { className: "only", ariaPressed: String(Boolean(other)), textContent: L("Confronta", "Compare") });
   shut.onclick = close; only.onclick = toggle; both.onclick = compare;
   const row = (chosen, act) => (kind.looks.length > 1 ? el("div", { className: "looks" }, ...kind.looks.slice(0, 30).map((x) => {
@@ -76,6 +82,6 @@ export function stamp(kind, o, { pick, close, bare, toggle, other, compare, pick
   })) : "");
   const named = (name, x) => el("h4", {}, name, el("b", { textContent: brief(kind, x) }), el("span", { textContent: told(kind, x) })), choices = other ? [named(L("A sinistra", "Left"), other), row(other, pickOther), named(L("A destra", "Right"), o), row(o, pick)] : [row(o, pick)];
   const bar = scale ? el("div", { className: "scale-bar" }, el("span", { textContent: scale[1](o)[0] }), el("i"), el("span", { textContent: scale[1](o)[1] })) : ""; if (bar) bar.children[1].style.background = `linear-gradient(90deg,${scale[0]})`;
-  return [el("div", { className: "when" }, el("span", {}, el("strong", { textContent: taken(o) }), o.year ? "" : el("em", { textContent: age(o) })), kind.looks.length > 1 ? both : "", other ? "" : only, shut), el("p", { textContent: [wayName(kind.id), kind.metres ? L("un punto è ", "one dot is ") + (kind.metres < 1000 ? `${kind.metres} m` : `${kind.metres / 1000} km`) : "", told(kind, o)].filter(Boolean).join(", ") }), other ? "" : el("p", { className: "about", textContent: WAYS[kind.id][1] }), bar, ...choices, el("small", { textContent: kind.credit.replace("{year}", new Date(o.ts ? o.ts * 1000 : Date.now()).getFullYear()) })];
+  return [el("div", { className: "when" }, el("span", {}, el("strong", { textContent: taken(o) }), o.year ? "" : el("em", { textContent: age(o) })), kind.looks.length > 1 ? both : "", other ? "" : only, shut), el("p", { textContent: [wayName(kind.id), kind.metres ? L("un punto è ", "one dot is ") + (kind.metres < 1000 ? `${kind.metres} m` : `${kind.metres / 1000} km`) : "", told(kind, o)].filter(Boolean).join(", ") }), other ? "" : el("p", { className: "about", textContent: WAYS[kind.id][1] }), bar, ...choices, el("small", { textContent: credit(kind, o) })];
 }
 export const tiles = (kind, o) => ({ type: "raster", tiles: [kind.tiles || `${location.origin}/api/space/${kind.id}/${o.id}/{z}/{x}/{y}.png`], tileSize: kind.tiles || kind.group === "sharp" ? 256 : 512, minzoom: kind.zooms[0], maxzoom: kind.zooms[1] });

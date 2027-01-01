@@ -21,7 +21,7 @@ export function weather(data, at, now) {
   const warm = near([data.weatherNet, data.thermometers, data.piedmont, data.cities], (p) => p.temp != null, 25), windy = near([data.weatherNet, data.windStations, data.cities], (p) => (p.kmh ?? p.wind) != null, 30), rows = [];
   const where = (x) => `${x.p.name}, ${apart(x.d)}, ${when(x.p.ts)}`;
   if (warm) rows.push([L("Temperatura", "Temperature"), `${number(warm.p.temp, 1)}° (${where(warm)})`]);
-  if (windy) rows.push([L("Vento", "Wind"), `${number(windy.p.kmh ?? windy.p.wind)} km/h (${where(windy)})`]);
+  if (windy) rows.push([L("Vento", "Wind"), `${number(windy.p.kmh ?? windy.p.wind)} km/h${windy.p.gust > (windy.p.kmh ?? windy.p.wind) + 5 ? L(`, raffiche a ${number(windy.p.gust)}`, `, gusts at ${number(windy.p.gust)}`) : ""} (${where(windy)})`]);
   return rows;
 }
 // The other facts close by: the nearest first, and not the one that is open.

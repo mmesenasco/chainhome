@@ -13,6 +13,7 @@ import { background } from "./under.js";
 import { changesList, changesTile } from "./changes.js";
 import { eyes } from "./eyes.js";
 import { nav } from "./nav.js";
+import { gradient, windOn } from "./wind.js";
 import { ROWS, choice, clean, layersOf, rowOf } from "./choice.js";
 import { NORTH_WEST, PANELS, ago, glide, inside, more, panel, stream, tell as said, watched } from "./panels.js";
 import { MOST, NEEDS, SHOWN, answer, counts, facts, find, rough, situationsAt, sparse, step, things, understand, why } from "./facts.js";
@@ -28,7 +29,7 @@ const SIGN = {
   rain: "M6 13a4 4 0 0 1 1-8 5 5 0 0 1 10 1 3.5 3.5 0 0 1 1 7zM8 17v3M12 17v4M16 17v3", wind: "M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3", fogs: "M4 7h16M7 12h13M4 17h12",
   events: "M9 6h11M9 12h11M9 18h11M4 6v.1M4 12v.1M4 18v.1", show: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5", ground: "M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14",
 };
-const SIGNS = { rain: SIGN.rain, temps: SIGN.temp, stations: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0", wind: SIGN.wind, storms: SIGN.weather, fogs: SIGN.fogs, rivers: SIGN.water, quakes: SIGN.quake, fires: SIGN.fire, trains: SIGN.trains, halts: SIGN.place, planes: SIGN.planes, ships: SIGN.ships, cameras: SIGN.cameras, cuts: SIGN.power, works: SIGN.clock };
+const SIGNS = { rain: SIGN.rain, temps: SIGN.temp, stations: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0", wind: SIGN.wind, gusts: "M12 3l6 9h-4v9h-4v-9H6z", storms: SIGN.weather, fogs: SIGN.fogs, rivers: SIGN.water, quakes: SIGN.quake, fires: SIGN.fire, trains: SIGN.trains, halts: SIGN.place, planes: SIGN.planes, ships: SIGN.ships, cameras: SIGN.cameras, cuts: SIGN.power, works: SIGN.clock };
 
 // ---- data: each address once a minute at most, the lists that hardly change much less ----
 const SLOW = { space: 120, cameras: 600, webcams: 600, mine: 600, charging: 3600, pumps: 1800, news: 300, records: 1800, normal: 600, meteoalarm: 600, week: 900, power: 900, prices: 900, services7: 900, events: 55 }, memory = new Map();
@@ -175,6 +176,7 @@ function paint() {
     features.push(MOVING.includes(m.shape) ? feature(m, `way|${m.shape}|${ink}|${on}`, 5, 0.85) : m.shape === "arrow" ? feature(m, `way|arrow|${ink}|${on}`, 6 - m.size, m.size * 0.8) : sign && m.shape !== "dot" ? feature(m, `thing|${sign}|${ink}|${on}`, 5) : feature(m, `dot||${ink}|${on}`, 6, toned && ink === THING ? 0.75 : 0.9));
   };
   for (const m of doc?.marks || []) put(m, m.media ? "cameras" : "", true);
+  if (view?.eye) put(view.eye, "cameras");
   for (const x of asked && found ? found.things : []) put(x.mark, ["cameras", "ships"].includes(x.layer) ? x.layer : "");
   for (const layer of moment ? [] : SHOWN.filter((l) => shown.has(l.id) && extra[l.id])) for (const m of extra[layer.id]) {
     const row_ = rowOf(layer.id, m);
@@ -191,19 +193,19 @@ function paint() {
   features.push({ type: "Feature", geometry: { type: "Point", coordinates: home }, properties: { id: "home", icon: home_(), size: 0.8, turn: 0, moving: false, label: "", order: 9 } });
   drawn = features; map.getSource("marks").setData(fc(features));
   map.getSource("temps").setData(fc(!doc && !moment ? towns() : []));
-  // The stretch of road the fact is about, and thin threads to what it is tied to. Two points alone
+  // The stretch of road the fact is about. Nothing is drawn to what is only
+  // close by: a line would say that one is the cause of the other. Two points alone
   // would be a line across the fields: no road goes like that.
   const lines = [chosen?.m, ...(doc?.marks || [])].filter((m) => m?.path?.length > 2).map((m) => ({ type: "Feature", geometry: { type: "LineString", coordinates: m.path }, properties: { color: m === chosen?.m ? "#edf1f3" : colour(m.tone) } }));
   map.getSource("lines").setData(fc(lines));
-  map.getSource("rings").setData(fc((chosen?.ties || []).map((to) => ({ type: "Feature", geometry: { type: "LineString", coordinates: [chosen.m.at, to] }, properties: {} }))));
   map.getSource("shade").setData(fc((doc?.shade || []).map((f) => ({ ...f, properties: { color: colour(f.properties.tone) } }))));
-  underlay(doc);
+  underlay(doc); breathe(doc);
   map.running = runs; trains();
   rails(runs.length > 0);
   // Names only under the pointer, the list already has them; but numbers are there to be read.
   // The point one clicked says what it is; the house does when the pointer is on it.
   const own = [{ id: "home", at: home, color: "#edf1f3", tag: null, full: { code: L("Casa", "Home"), who: "", move: "" } }, ...(view?.kind === "point" && !view.home ? [{ id: "point", at: view.at, color: "#edf1f3", tag: { code: L("Punto scelto", "Chosen point"), who: "", move: "" } }] : [])];
-  map.tags.set([...own, ...[...here.map((f) => f.mark), ...others].map((m) => ({ id: m.id, at: m.at, color: m.toned && TONE[m.tone] ? TONE[m.tone] : m.id.startsWith("temp-") && /^#/.test(m.tone) ? m.tone : "#edf1f3", tag: m.id.startsWith("temp-") || m.id.startsWith("wind-") || (m.toned && m.tag) ? m.tag : null, full: { code: short(m.title, 46), who: short(m.detail || "", 60), move: "" } }))]);
+  map.tags.set([...own, ...[...here.map((f) => f.mark), ...others].map((m) => ({ id: m.id, at: m.at, color: m.toned && TONE[m.tone] ? TONE[m.tone] : m.id.startsWith("temp-") && /^#/.test(m.tone) ? m.tone : "#edf1f3", tag: m.id.startsWith("temp-") || m.id.startsWith("wind-") || m.id === view?.eye?.id || (m.toned && m.tag) ? m.tag : null, full: { code: short(m.title, 46), who: short(m.detail || "", 60), move: "" } }))]);
 }
 // Under the marks: the picture of the step that is open, or the fog and the rain of the last hour, moving.
 function underlay(doc) {
@@ -214,10 +216,30 @@ function underlay(doc) {
   map.setPaintProperty("picture", "raster-opacity", p ? p.opacity : rain ? 0.72 : 0);
   const note = $("rain"); note.hidden = !rain; if (rain) note.textContent = L(`Radar della pioggia, ${clock(shot.ts)}`, `Rain radar, ${clock(shot.ts)}`);
 }
+// The wind of this hour, as the model of ItaliaMeteo has it: grains that move, and colours for its
+// strength. Over the rain or a picture the colours would only confuse: there, the grains alone.
+let air = null;
+async function breathe(doc) {
+  const note = $("breeze"), want = has("wind") && !moment && !doc, plain = !ground?.on && !(has("rain") && loop.frames.length);
+  if (!want) { if (air?.ts) { air.ts = 0; air.sheet.hide(); } note.hidden = true; return; }
+  air ||= { sheet: windOn(map, map.getStyle().layers[map.getStyle().layers.findIndex((l) => l.id === "picture") + 1].id), ts: 0, read: 0 };
+  const colours = () => { if (map.getLayer("breeze")) map.setPaintProperty("breeze", "raster-opacity", plain ? 0.75 : 0); };
+  if (!air.ts || Date.now() - air.read > 300_000) {
+    air.read = Date.now(); air.ts ||= -1;
+    const ts = await air.sheet.show().catch((error) => { console.warn(error); return null; });
+    if (ts === undefined) return;
+    if (ts) air.ts = ts; else { air.ts = 0; note.hidden = false; note.replaceChildren(L("Vento: la previsione non risponde", "Wind: the forecast does not answer")); return; }
+    if (!has("wind") || moment) { air.ts = 0; air.sheet.hide(); return; }
+  }
+  if (air.ts < 0) return;
+  colours(); note.hidden = false;
+  const bar = el("i"); bar.style.background = gradient;
+  note.replaceChildren(el("b", { textContent: L(`Vento previsto per le ${clock(air.ts)}`, `Wind expected at ${clock(air.ts)}`) }), plain ? el("span", {}, "0", bar, "120 km/h") : el("span", { textContent: ground?.on ? L("senza colori sopra una foto", "no colours over a picture") : L("i colori compaiono spegnendo la pioggia", "turn the rain off to see its colours") }), el("small", { textContent: L("Modello ICON-2I, ItaliaMeteo", "Model ICON-2I, ItaliaMeteo") }));
+}
 // The towns: temperature, wind, or both. Where a station is close, its own measure is drawn instead.
 const towns = () => (extra.cities?.features || []).flatMap((f) => {
   const at = f.geometry?.coordinates, p = f.properties, near = (id) => (extra[id] || []).some((m) => km(m.at, at) < 25); if (!at || !inside(at) || Date.now() / 1000 - p.ts > 3 * 3600) return [];
-  const t = has("temps") && p.temp != null && !(has("stations") && near("stations")) ? `${Math.round(p.temp)}°`.replace("-", "−") : "", w = has("wind") && p.wind != null && !near("wind") ? `${Math.round(p.wind)} km/h` : "";
+  const t = has("temps") && p.temp != null && !(has("stations") && near("stations")) ? `${Math.round(p.temp)}°`.replace("-", "−") : "", w = has("gusts") && p.wind != null && !near("wind") ? `${Math.round(p.wind)} km/h` : "";
   return t || w ? [{ type: "Feature", geometry: f.geometry, properties: { text: [t, w].filter(Boolean).join("\n"), color: w && p.wind >= 50 ? (p.wind >= 75 ? TONE.bad : TONE.mid) : t ? warmth(p.temp) : "#edf1f3" } }] : [];
 });
 const warmth = (t) => (t <= 0 ? "#8fb4ff" : t <= 10 ? "#7fd6ea" : t <= 20 ? "#7bdc9e" : t <= 30 ? "#ffc55c" : "#ff7a66");
@@ -257,8 +279,6 @@ async function openMap(tiles) {
   map.on("mouseout", () => { map.tags.point(null); });
   map.on("zoom", () => { if (map.running?.length) trains(); });
   new ResizeObserver(() => map.resize()).observe($("map"));
-  // The layer of the rings draws the threads between a fact and what it is tied to.
-  map.setPaintProperty("rings", "line-color", "#ffffff"); map.setPaintProperty("rings", "line-width", 1.2); map.setPaintProperty("rings", "line-opacity", 0.7);
   map.addSource("mist", { type: "image", ...BLANK }); map.addLayer({ id: "mist", type: "raster", source: "mist", paint: { "raster-opacity": 0, "raster-fade-duration": 0 } }, "picture");
   map.addSource("temps", { type: "geojson", data: fc([]) });
   map.addLayer({ id: "temps", type: "symbol", source: "temps", layout: { "text-field": ["get", "text"], "text-font": ["Noto Sans Bold"], "text-size": 15, "text-offset": [0, 1.25], "text-allow-overlap": true, "text-ignore-placement": true }, paint: { "text-color": ["get", "color"], "text-halo-color": "#0b0d0f", "text-halo-width": 1.8 } }, "marks");
@@ -291,7 +311,7 @@ function sheet(one, title, ...inside) {
   if (back) back.onclick = () => open(trail.pop(), { back: true });
   $("card").replaceChildren(back, el("div", { className: "title" }, el("h2", { textContent: title }), close), ...inside);
 }
-const link = (sign, title, line, go) => { const b = el("button", { className: "tie" }, icon(SIGN[sign], 17), el("span", {}, el("b", { textContent: title }), line ? el("small", { textContent: line }) : "")); b.onclick = go; return b; };
+const link = (sign, title, line, go, id) => { const b = el("button", { className: "tie" }, icon(SIGN[sign], 17), el("span", {}, el("b", { textContent: title }), line ? el("small", { textContent: line }) : "")); b.onclick = go; if (id) { b.onmouseenter = b.onfocus = () => map?.tags?.point(id); b.onmouseleave = b.onblur = () => map?.tags?.point(null); } return b; }; // the row under the pointer shows its name on the map
 
 function markCard(one) {
   const { m, fact } = one, near = el("div", { className: "near" });
@@ -320,12 +340,12 @@ async function neighbours(one, at, box, fact) {
   const go = (m, f) => () => open({ kind: "mark", id: m.id, m, fact: f });
   const late = one.m?.run ? [] : things(SHOWN[1], await gather(["running"]), home).filter((m) => m.run?.train.late >= 5 && !all.some((f) => f.id === m.id)).map((m) => ({ m, d: others([{ id: m.id, at: m.at }], at, "", 12)[0]?.d })).filter((x) => x.d != null).sort((a, b) => a.d - b.d).slice(0, 2);
   if (!still(one)()) return;
-  one.ties = [...(!own && first ? [first.m.at] : []), ...close.map((x) => x.f.at)];
+  one.eye = !own && first ? { ...first.m, tag: { code: L("Telecamera", "Camera"), who: "", move: "" } } : null; // the one in the card, to find it on the map
   box.replaceChildren(...[
     !own && first ? el("div", { className: "eye" }, el("h3", { textContent: L("La telecamera più vicina", "The nearest camera") }), media(first.m.media), el("p", { className: "less", textContent: `${first.m.title}, ${apart(first.d)}` })) : "",
     measured.length ? el("div", {}, el("h3", { textContent: L("Il tempo lì vicino", "The weather near there") }), el("dl", {}, ...measured.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]))) : "",
     close.length || more.length || late.length || (own && first) ? el("h3", { textContent: L("Lì vicino", "Close by") }) : "",
-    ...close.map(({ f, d }) => link(f.kind, f.title, `${f.line ? `${short(f.line, 70)}. ` : ""}${apart(d).replace(/^./, (c) => c.toUpperCase())}`, go(f.mark, f))),
+    ...close.map(({ f, d }) => link(f.kind, f.title, `${f.line ? `${short(f.line, 70)}. ` : ""}${apart(d).replace(/^./, (c) => c.toUpperCase())}`, go(f.mark, f), f.id)),
     ...late.map(({ m, d }) => link("train", m.title, `${short(m.detail, 70)}. ${apart(d).replace(/^./, (c) => c.toUpperCase())}`, go(m))),
     ...(own && first ? views : more).map(({ m, d }) => link("cameras", m.title, apart(d), go(m))),
     before ? el("div", { className: "tie said" }, icon(SIGN.clock, 17), el("span", { textContent: already(before, fact.kind, now(), fact.mark.since || null) })) : "",
@@ -366,7 +386,7 @@ function rail() {
   one("ground", L("Sfondo", "Background"), side.drawer === "ground", () => pull("ground"));
   $("drawer").hidden = !side.drawer; $("choice").hidden = side.drawer !== "show"; $("ways").hidden = side.drawer !== "ground";
   $("drawer").querySelector("h2").textContent = side.drawer === "ground" ? L("Sfondo della mappa", "Background of the map") : L("Mostra sulla mappa", "Show on the map");
-  keep("chainhome-side", side);
+  keep("chainhome-side", side); if (!phone.matches) ground?.fold(side.drawer !== "ground"); // the window of the picture goes with its column
 }
 const narrow = matchMedia("(max-width: 1480px)"); // there the drawer lies over the events
 const pull = (id) => { side.drawer = side.drawer === id ? "" : id; rail(); };
@@ -375,7 +395,7 @@ const showList = () => { if (side.events && !(side.drawer && narrow.matches)) re
 function columns() {
   const shut = el("button", { className: "close", ariaLabel: L("Chiudi", "Close") }, icon(CLOSE, 17)); shut.onclick = () => { const id = side.drawer; pull(id); $("rail").querySelector(`[data-id="${id}"]`).focus(); };
   $("drawer").querySelector("header").replaceChildren(el("h2"), shut); $("rail").setAttribute("aria-label", L("Colonne della pagina", "Columns of the page"));
-  drawChoice = choice($("choice"), { signs: SIGNS, on: () => chosen_, past: () => Boolean(moment), count: (id) => (["rain", "temps"].includes(id) ? "" : extra[ROWS.find((r) => r.id === id).of] ? String(tally.get(id) || 0) : "…"),
+  drawChoice = choice($("choice"), { signs: SIGNS, on: () => chosen_, past: () => Boolean(moment), count: (id) => (["rain", "temps", "wind"].includes(id) ? "" : extra[ROWS.find((r) => r.id === id).of] ? String(tally.get(id) || 0) : "…"),
     set: (ids) => { chosen_ = clean(ids); shown = layersOf(chosen_); keep("chainhome-map", [...chosen_]); if (view?.kind === "step") open(null); rail(); paint(); drawChoice(); fill().catch((error) => console.warn(error)); } });
   if (phone.matches) side.drawer = "";
   rail(); narrow.addEventListener("change", rail);
@@ -386,7 +406,7 @@ async function fill() {
   let mist = null;
   const go = ++filling, on = SHOWN.filter((l) => shown.has(l.id)), made = {};
   await Promise.all([...on.map(async (l) => { const got = await gather(l.needs); made[l.id] = things(l, l.id === "planes" ? flying(got, Date.now() / 1000) : { ...got, wide: 170 }, home); if (l.id === "trains") extra.running = got; if (l.id === "planes") extra.flights = got; }),
-    has("temps") || has("wind") ? load("cities").then((doc) => { extra.cities = doc; }) : null,
+    has("temps") || has("gusts") ? load("cities").then((doc) => { extra.cities = doc; }) : null,
     has("rain") ? load("radar").then((doc) => { loop = doc?.active && doc.frames.length && Date.now() / 1000 - doc.frames.at(-1).ts < 1800 ? { frames: doc.frames.slice(-12), corners: doc.corners, at: Math.min(doc.frames.length, 12) - 1, rest: 0 } : { frames: [], at: 0 }; for (const f of loop.frames) new Image().src = f.url; }) : null,
     has("fogs") ? gather(step("travel/fog").needs).then((d) => { mist = answer(step("travel/fog"), d, home).doc; }) : null].filter(Boolean));
   if (go !== filling) return;
@@ -396,10 +416,10 @@ async function fill() {
   paint();
 }
 // ---- what lies under the marks ----
-const ROADS = ["street", "minor", "main", "motor", "rail"], MARKS = new Set(["marks", "moving", "temps", "trains", "rails", "lines", "rings", "chosen", "shade"]);
+const ROADS = ["street", "minor", "main", "motor", "rail"], MARKS = new Set(["marks", "moving", "temps", "trains", "rails", "lines", "rings", "chosen", "shade", "breeze"]);
 let ground = null;
 const makeGround = () => background({ library: maplibregl, map: () => (map?.ready ? map : null), style: () => style(map.source), dress: (m) => look(m, "plain", "desk"), load: () => load("space"), key: "chainhome-ground", above: "picture", roads: ROADS, marks: (l) => MARKS.has(l.source),
-  nodes: { ways: $("ways"), stamp: $("stamp"), before: $("before") }, small: phone, calm, wide: () => frame([], true), changed: () => underlay(view?.kind === "step" ? view.doc : null) });
+  nodes: { ways: $("ways"), stamp: $("stamp"), before: $("before") }, small: phone, calm, wide: () => frame([], true), opened: () => { if (!phone.matches && side.drawer !== "ground") pull("ground"); }, closed: () => { if (!phone.matches && side.drawer === "ground") pull("ground"); }, picked: () => { if (phone.matches && side.drawer === "ground") pull("ground"); }, changed: () => { const doc = view?.kind === "step" ? view.doc : null; underlay(doc); breathe(doc); } });
 
 // The rain of the last hour goes round, and rests on the newest picture.
 function rainfall() {
@@ -506,7 +526,7 @@ async function start() {
   document.body.dataset.ready = "yes";
   gallery = makeGallery(); map && map.on("moveend", () => gallery.moved());
   const boards = () => { compare(); return board().then(wall).catch((error) => console.warn(error)); }; boards();
-  ground = makeGround(); ground.refresh().catch((error) => console.warn(error)); setInterval(() => { if (!document.hidden) ground.refresh().catch((error) => console.warn(error)); }, 60_000);
+  ground = makeGround(); ground.refresh().then(rail).catch((error) => console.warn(error)); setInterval(() => { if (!document.hidden) ground.refresh().catch((error) => console.warn(error)); }, 60_000);
   setInterval(rainfall, 550); setInterval(fly, 2000);
   addEventListener("keydown", (e) => { if (e.key === "Escape" && view) open(null); else if (e.key === "Escape" && side.drawer) pull(side.drawer); else if (e.key === "/" && document.activeElement?.tagName !== "INPUT") { e.preventDefault(); $("bar").querySelector("input").focus(); } });
   setInterval(() => { if (!document.hidden && !moment) refresh().catch((error) => console.warn(error)); }, 60_000);
