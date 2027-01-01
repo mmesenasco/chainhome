@@ -1,6 +1,7 @@
 // The page of the settings: home, trips, stations, sources. Keys are never shown nor asked here.
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
 import { choice, dayNow, look, style } from "./relief.js";
+import { speak } from "./situations.js";
 
 const IT = (navigator.language || "en").toLowerCase().startsWith("it"), L = (it, en) => (IT ? it : en), LOCALE = IT ? "it-IT" : "en-GB";
 const SVG = "http://www.w3.org/2000/svg";
@@ -44,7 +45,7 @@ async function store(values) {
 async function read() {
   const response = await fetch("/api/settings", { cache: "no-store", signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error(response.status);
-  now = await response.json(); told = await fetch("/api/alerts", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null); draft = structuredClone(now);
+  now = await response.json(); plays = await fetch(`/api/drills?lang=${LOCALE.slice(0, 2)}`).then((r) => (r.ok ? r.json() : [])).catch(() => []); told = await fetch("/api/alerts", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null); draft = structuredClone(now);
 }
 
 // A place by name, with the results to choose from.
@@ -123,6 +124,21 @@ function rings() {
     ...(t ? [el("h3", { textContent: t.recent.length ? L(`Ultimi avvisi, ${t.count} in due settimane`, `Latest alerts, ${t.count} in two weeks`) : L("Ancora nessun avviso", "No alert yet") }), ...(t.recent.length ? [el("ul", { className: "told" }, ...t.recent.map((a) => el("li", {}, el("time", { textContent: at(a.ts) }), el("div", {}, el("b", { textContent: a.title }), el("span", { textContent: a.text })), el("small", { textContent: a.sent ? L("inviato", "sent") : L("solo annotato", "only noted") }))))] : [])] : []), back(["ALERTS", "ALERTS_NIGHT"]));
   return fresh;
 }
+// Emergencies that never happened: what the pages would show, and which messages would leave.
+let plays = null, staged = null, dark = false;
+function trials() {
+  let fresh; const redraw = () => fresh.replaceWith(fresh = trials()), say = speak(LOCALE === "it-IT"), HOUSE = [L("casa tranquilla", "house: quiet"), L("da sapere", "house: to know"), L("prepararsi", "house: get ready"), L("agire", "house: act")];
+  const after = (m) => (m < 60 ? L(`dopo ${m} min`, `after ${m} min`) : L(`dopo ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ""}`, `after ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ""}`));
+  const run = async (id) => { staged = { id }; redraw(); const q = new URLSearchParams({ lang: LOCALE.slice(0, 2), rule: draft.alerts, night: String(draft.night), at: dark ? "night" : "day" }), doc = await fetch(`/api/drills/${id}?${q}`).then((r) => (r.ok ? r.json() : null)).catch(() => null); staged = { id, doc, failed: !doc }; redraw(); };
+  const hour = el("input", { type: "checkbox", checked: dark }); hour.onchange = () => { dark = hour.checked; if (staged) run(staged.id); };
+  const step = (s) => el("li", { className: `house${s.house}` }, el("time", { textContent: s.minute ? after(s.minute) : L("inizio", "start") }), el("div", {}, ...(s.open.length ? s.open.flatMap((o) => [el("b", { textContent: say.title(o) }), el("span", { textContent: [say.detail(o), L(`Prove: ${o.proofs.filter((p) => p.weight > 0).map((p) => say.proof(p).text).join("; ")}`, `Proofs: ${o.proofs.filter((p) => p.weight > 0).map((p) => say.proof(p).text).join("; ")}`)].filter(Boolean).join(". ") })]) : [el("span", { textContent: L("Nessuna situazione", "No situation") })]), ...s.messages.map((m) => el("p", { className: "phone" }, el("b", { textContent: m.title }), el("span", { textContent: m.message })))), el("small", { textContent: HOUSE[s.house] }));
+  const sent = staged?.doc ? staged.doc.steps.reduce((n, s) => n + s.messages.length, 0) : 0;
+  fresh = el("section", { className: "drills" }, el("h2", { textContent: L("Prove di emergenza", "Emergency drills") }), el("p", { textContent: L("Emergenze finte, fatte passare dalle regole vere. Servono a vedere che cosa direbbe Chainhome e quali avvisi manderebbe. Non toccano i dati e non parte nessun messaggio.", "Emergencies that never happened, put through the real rules. They show what Chainhome would say and which alerts it would send. They touch no data, and no message leaves.") }),
+    el("div", { className: "rules" }, ...(plays || []).map((d) => { const b = el("button", { type: "button", ariaPressed: String(staged?.id === d.id) }, el("b", { textContent: d.name }), el("span", { textContent: d.about })); b.onclick = () => run(d.id); return b; })),
+    el("label", { className: "line" }, hour, el("span", { textContent: L("Fai cominciare la prova alle 2 di notte", "Let the drill begin at 2 in the night") })),
+    ...(!staged ? [] : staged.failed ? [el("p", { role: "alert", textContent: L("La prova non è riuscita.", "The drill failed.") })] : !staged.doc ? [el("p", { role: "status", textContent: L("Faccio la prova…", "Playing…") })] : [el("h3", { role: "status", textContent: sent ? L(sent === 1 ? "Sarebbe partito un avviso" : `Sarebbero partiti ${sent} avvisi`, sent === 1 ? "One alert would have left" : `${sent} alerts would have left`) : L("Non sarebbe partito nessun avviso", "No alert would have left") }), ...(draft.alerts === "off" ? [el("p", { className: "note", textContent: L("Gli avvisi sono spenti: qui vedi solo le situazioni.", "Alerts are off: here you see only the situations.") })] : []), el("ol", { className: "told play" }, ...staged.doc.steps.map(step))]));
+  return fresh;
+}
 const STATE = { blind: [L("non risponde", "no answer"), "bad"], stale: [L("dati vecchi", "old data"), "old"], starting: [L("in avvio", "starting"), ""] };
 const springs = () => el("section", {}, el("h2", { textContent: L("Fonti", "Sources") }), el("p", {}, L("Spegni quelle che non ti servono. Lo stato di ognuna è nella pagina ", "Switch off those you do not need. The state of each is on the page "), el("a", { href: "/status", textContent: L("Fonti dei dati", "Data sources") }), "."),
   ...draft.groups.flatMap((g) => [el("h3", { textContent: g.name }), el("div", { className: "sources" }, ...g.sources.map((s) => {
@@ -142,6 +158,6 @@ function draw() {
   document.documentElement.lang = LOCALE.slice(0, 2); document.title = `${L("Impostazioni", "Settings")}, Chainhome`;
   $("bar").replaceChildren(el("a", { className: "brand", href: "/" }, icon("M2 12h20M4 12L7 3l3 9-3 9zM13.500 12l3-9 3 9-3 9z", 28), "Chainhome"), ...[["/", L("Pagina principale", "Home page")], ["/status", L("Fonti", "Sources")], ["/expert", L("Modalità esperto", "Expert view")]].map(([href, textContent]) => el("a", { className: "plain", href, textContent })));
   $("page").replaceChildren(el("h1", { textContent: L("Impostazioni", "Settings") }), ...(now.editable ? [] : [el("section", {}, el("p", { textContent: L("Le modifiche sono chiuse da CHAINHOME_SETTINGS=false.", "Changes are closed by CHAINHOME_SETTINGS=false.") }))]),
-    place(), journeys(), platforms(), rings(), springs(), keys(), looks(), el("p", { className: "dim", textContent: `Chainhome ${now.version}` }));
+    place(), journeys(), platforms(), rings(), trials(), springs(), keys(), looks(), el("p", { className: "dim", textContent: `Chainhome ${now.version}` }));
 }
 read().then(draw).then(() => { document.body.dataset.ready = "yes"; }).catch((error) => { console.error(error); $("page").replaceChildren(el("p", { role: "alert", textContent: L("Chainhome non risponde. Riprova tra poco.", "Chainhome does not answer. Try again shortly.") })); });

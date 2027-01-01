@@ -270,6 +270,13 @@ Any other program works: it gets a POST with `id`, `what` (`start`, `worse`, `ov
 answer, the message is tried again every minute while the situation is open. These messages help;
 they do not replace IT-alert, 112 or the notices of your town.
 
+### Drills
+
+In the settings, "Emergency drills" puts invented emergencies through the real rules and the real alerts: a power cut, an
+earthquake, a flood of the river, a thunderstorm, a fire, and a false alarm that must ring nobody. Each is played in a
+database of its own, in memory, so nothing touches the data and no message leaves. They also run among the tests, so a
+change that breaks a rule for a rare fact is noticed before the fact happens.
+
 ## On the map of ATAK
 
 With `CHAINHOME_TAK=true` Chainhome also behaves as a small TAK Server that only gives: open

@@ -6,7 +6,9 @@ the few facts that one needs without opening anything.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 OVER = (("sotto le soglie", "below the thresholds"),
         ("sopra la soglia di attenzione", "above the attention level"),
@@ -52,6 +54,10 @@ def title(s: dict[str, Any], italian: bool) -> str:
         return say("Scossa sentita dal sismografo vicino", "Shake felt by the nearby seismograph") \
             if m is None else say("Terremoto di magnitudo ", "Earthquake of magnitude ") \
             + number(m, italian, 1)
+    if kind == "flood" and f.get("seen"):
+        return say("Campi allagati lungo i fiumi", "Flooded land along the rivers")
+    if kind == "storm" and f.get("due") and f.get("flash_km") is None and not f.get("mm"):
+        return say("Temporale in arrivo", "Thunderstorm on its way")
     if kind == "flood":
         return f"{f['river']} " + (OVER[f["over"]][i] if f.get("over")
                                    else say("in rapida salita", "rising fast"))
@@ -104,6 +110,15 @@ def detail(s: dict[str, Any], italian: bool) -> str:
     out = []
     if s["kind"] == "flood" and f.get("metres") is not None:
         out.append(f"{f['name']}, {number(f['metres'], italian, 2)} m")
+    if s["kind"] == "flood" and f.get("seen"):
+        out.append((f"{number(f['km2'], italian)} km² visti dal satellite, {f['towns']}",
+                    f"{number(f['km2'], italian)} km² seen from space, {f['towns']}")[i])
+    if s["kind"] == "storm" and f.get("mm"):
+        out.append((f"{round(f['mm'])} mm in un giorno a {f['name']}",
+                    f"{round(f['mm'])} mm in a day at {f['name']}")[i])
+    if s["kind"] == "storm" and f.get("due"):
+        clock = datetime.fromtimestamp(f["due"], ZoneInfo("Europe/Rome"))
+        out.append((f"qui intorno alle {clock:%H:%M}", f"here around {clock:%H:%M}")[i])
     if s["kind"] == "power" and f.get("customers"):
         out.append(f"{f.get('name', '')}: {int(f['customers'])} "
                    + ("utenze", "customers")[i])

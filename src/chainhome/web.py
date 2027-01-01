@@ -20,6 +20,7 @@ from aiohttp import web
 from . import (
     __version__,
     alerts,
+    drills,
     forecasts,
     health,
     here,
@@ -919,6 +920,24 @@ async def api_alerts(request: web.Request) -> web.Response:
                       for quiet in (True, False)}}, headers={"Cache-Control": "no-store"})
 
 
+async def api_drills(request: web.Request) -> web.Response:
+    """Emergencies that never happened: the list, or one of them played from start to end."""
+    italian = request.query.get("lang", "en") == "it"
+    name = request.match_info.get("name")
+    if not name:
+        return web.json_response(drills.catalogue(italian))
+    if name not in drills.DRILLS:
+        raise web.HTTPNotFound(text=f"one of {', '.join(drills.DRILLS)}")
+    rule = request.query.get("rule", "few")
+    if rule not in alerts.RULES:
+        raise web.HTTPBadRequest(text=f"rule must be one of {', '.join(alerts.RULES)}")
+    zone = json.loads(request.app[DB].get_state("flood") or "{}").get("home", 0)
+    done = await asyncio.to_thread(
+        drills.play, name, request.app[CONFIG], rule, request.query.get("night") == "true",
+        italian, zone=zone, hour=2 if request.query.get("at") == "night" else 15)
+    return web.json_response(done, headers={"Cache-Control": "no-store"})
+
+
 async def test_alert(request: web.Request) -> web.Response:
     """Sends a message that says it is a trial, at most one every ten seconds."""
     app, now = request.app, int(time.time())
@@ -1001,6 +1020,7 @@ def build_app(
         web.get("/desk", desk),
         web.get("/status", status_page), web.get("/settings", settings_page),
         web.get("/api/settings", api_settings), web.put("/api/settings", change_settings),
+        web.get("/api/drills", api_drills), web.get(r"/api/drills/{name:\w+}", api_drills),
         web.get("/api/alerts", api_alerts), web.post("/api/alerts/test", test_alert),
         web.get("/api/config", api_config),
         web.get("/api/trails", api_trails), web.get("/api/cells", api_cells),
