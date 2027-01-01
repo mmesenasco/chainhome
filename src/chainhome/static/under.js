@@ -10,7 +10,8 @@ const kept = (key) => { try { return JSON.parse(localStorage.getItem(key)) || ""
 const CLEAR = { id: "clear", group: "paper", metres: 10, zooms: [0, 14], credit: "Sentinel-2 cloudless 2025, EOX (cloudless.eox.at)", looks: [{ id: "2025", year: 2025 }], tiles: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg" };
 
 // `o`: library, map(), style() and dress(map) for the second map, load() for the list, nodes
-// {button, ways, stamp, before}, key, above (the layer over the picture), roads, marks(layer),
+// {button, ways, stamp, before} (without a button the menu is always there, and the page shows or
+// hides what holds it), key, above (the layer over the picture), roads, marks(layer),
 // small and calm (media queries), wide() to show the whole region, changed().
 export function background(o) {
   const floor = { space: null, kind: null, look: null, follow: true, bare: false, open: false, other: null, split: 50 }, { button, ways, stamp: box, before } = o.nodes;
@@ -60,9 +61,11 @@ export function background(o) {
   const kinds = () => [...(floor.space?.kinds || []).filter((k) => k.group === "paper"), CLEAR, ...(floor.space?.kinds || []).filter((k) => k.group !== "paper")];
   function ground() {
     const { kind, look } = floor;
-    button.hidden = false; button.replaceChildren(el("small", { textContent: L("Sfondo", "Background") }), el("b", { textContent: kind ? wayName(kind.id) : L("Mappa scura", "Dark map") })); button.setAttribute("aria-expanded", String(floor.open));
-    button.onclick = () => { floor.open = !floor.open; ground(); };
-    ways.hidden = !floor.open; if (floor.open) ways.replaceChildren(...menu({ kinds: kinds() }, kind?.id || "", (id) => choose(id)));
+    if (button) {
+      button.hidden = false; button.replaceChildren(el("small", { textContent: L("Sfondo", "Background") }), el("b", { textContent: kind ? wayName(kind.id) : L("Mappa scura", "Dark map") })); button.setAttribute("aria-expanded", String(floor.open));
+      button.onclick = () => { floor.open = !floor.open; ground(); }; ways.hidden = !floor.open;
+    }
+    if (floor.open || !button) { const top = ways.scrollTop, focus = ways.contains(document.activeElement); ways.replaceChildren(...menu({ kinds: kinds() }, kind?.id || "", (id) => choose(id))); ways.scrollTop = top; if (focus) ways.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true }); }
     box.hidden = !kind; if (!kind) return;
     const at = box.querySelector(".looks")?.scrollLeft || 0;
     box.replaceChildren(...stamp(kind, look, { other: floor.other, compare: () => { floor.other = floor.other ? null : earlier(kind, look); redraw(); }, pickOther: (id) => { floor.other = kind.looks.find((x) => x.id === id); redraw(); },

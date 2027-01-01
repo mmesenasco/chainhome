@@ -149,13 +149,15 @@ Every page has the same bar: Now (`/desk`), Paths (`/`), Layers (`/expert`), Sou
 
 The desk, at `/desk`, is for who knows what to look for. It shows the whole north-west of Italy as it is now, before anything is touched.
 
-- The map moves: the rain of the last hour, the trains along their lines, the aircraft carried on along their way for
-  at most two minutes between two readings, the notices of the motorways, the temperatures of the cities. The buttons
-  above it look at one subject at a time: weather, wind, fog, travel, rivers, sky, energy, cameras.
-- "On the map", below those buttons, puts away and brings back single things. Trains, aircraft and ships are put away
-  from the start in "All" and can be brought back with a click; "Travel" and "Sky" show them as before. The choice is
-  kept for each view, in the browser. The facts of the list always stay on the map.
-- On the left the facts, ten at most, the gravest and the nearest first; below, what came in during the last 24 hours.
+- The map moves: the rain of the last hour, and when they are switched on the trains along their lines and the aircraft,
+  carried on along their way for at most two minutes between two readings.
+- On the far left a narrow bar opens and closes two columns. "Events" has the events, ten at most, the gravest and the
+  nearest first; below, what came in during the last 24 hours. Its second tab is "What changed".
+- "Show" chooses what is on the map, in four groups: weather, water and land, transport, electricity. Each thing has its
+  switch and says how many there are; "only these" leaves one group alone. At first it shows rain, temperatures,
+  storms, earthquakes, fires and power cuts; trains, aircraft and ships are there for who asks for them. The events of
+  the list always stay on the map. Below 1480 pixels the column lies over the events instead of beside them.
+- What is open and what is shown is kept in the browser.
 - On the right a tile for each subject, with its figure and a small drawing. Colour says only how serious it is. A tile
   without data is left out; each opens its marks and its charts.
 - "What changed" compares now with 1, 3, 12 or 24 hours ago within 200 km: what is new or worse, and what is over or
@@ -167,10 +169,11 @@ The desk, at `/desk`, is for who knows what to look for. It shows the whole nort
   north-west, what the map shows, the nearest to home, a town, or a motorway in order of kilometre. A place can be
   added by name. First come those next to an accident. The choice stays in the browser.
 - At the top, how many seconds ago the page read its data.
-- A click on a fact opens its card: why it is listed, the nearest camera on the same road, the weather measured near
-  there, the other facts close by, and what was already recorded at that place in the last thirty days (`/api/past`).
-- A click anywhere on the map tells what is there.
-- The button "Background" changes what lies under the marks: the dark map, the map of the Piedmont Region, or a picture
+- A click on an event opens its card: why it is listed, the nearest camera on the same road, the weather measured near
+  there, the other events close by, and what was already recorded at that place in the last thirty days (`/api/past`).
+- A click anywhere on the map tells what is there, and leaves a sight on the chosen point; a click on the sight closes it.
+  A click on the house tells the same of home.
+- "Background", in the bar on the left, changes what lies under the marks: the dark map, the map of the Piedmont Region, or a picture
   from space. Meteosat gives one every ten minutes (visible, thermal, fog by night); NASA one a day (visible, snow,
   thermal by night, lights of the towns); Sentinel-2, Landsat and Sentinel-1 one every few days, with 10 to 100 m of
   detail (visible, infrared, strength of the plants, moisture and burns, temperature of the ground, radar). The label
@@ -180,7 +183,7 @@ The desk, at `/desk`, is for who knows what to look for. It shows the whole nort
   with the arrows, and either date can be changed.
 - The search (key `/`) understands plain words: "cameras A7", "late trains", "Genoa". The names of places are asked
   to OpenStreetMap only when Enter is pressed.
-- The bars at the bottom say how many facts the list had at each of the last 24 hours: a click shows that hour again.
+- The bars at the bottom say how many events the list had at each of the last 24 hours: a click shows that hour again.
 - The traffic of TomTom, whose free readings are counted, is asked for only when the tile of the motorways is opened.
 
 ## The guided view
