@@ -338,7 +338,8 @@ def test_what_can_be_shown_on_the_map(tmp_path):
         start: [...c.clean(null)], kept: [...c.clean(["trains", "gone"])], none: [...c.clean([])],
         layers: [...c.layersOf(new Set(["works", "halts"]))],
         rows: [["cuts", {{ tone: "quiet" }}], ["cuts", {{ tone: "bad" }}], ["trains", {{}}],
-          ["trains", {{ run: {{}} }}], ["fires", {{ tone: "quiet" }}]].map((x) => c.rowOf(...x)) }}));
+          ["trains", {{ run: {{}} }}], ["fires", {{ tone: "quiet" }}]]
+          .map((x) => c.rowOf(...x)) }}));
     """)
     assert (out["twice"], out["unknown"], out["left"]) == (0, [], [])
     assert not {"trains", "planes", "ships"} & set(out["start"])  # only for who asks for them
