@@ -248,6 +248,7 @@ async function openMap(tiles) {
   const LAYERS = { layers: ["marks", "moving"] }, under = (p, r) => map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], LAYERS).filter((f) => !["home", "point"].includes(f.properties.id)).map((f) => ({ id: f.properties.id, d: Math.hypot(map.project(f.geometry.coordinates).x - p.x, map.project(f.geometry.coordinates).y - p.y) - (marks.get(f.properties.id)?.fact ? 6 : 0) })).sort((a, b) => a.d - b.d)[0]?.id;
   map.on("click", (e) => { const hit = marks.get(under(e.point, 12) || map.tags.find(e.point)) || nearTrain(e.point), at = [e.lngLat.lng, e.lngLat.lat]; open(hit ? { kind: "mark", id: hit.mark.id, m: hit.mark, fact: hit.fact } : { kind: "point", id: at.join(), at }); });
   map.on("mousemove", (e) => { const id = under(e.point, 8) || nearTrain(e.point)?.mark.id || null; map.tags.point(id); map.getCanvas().style.cursor = id ? "pointer" : "crosshair"; });
+  map.on("mouseout", () => { map.tags.point(null); });
   map.on("zoom", () => { if (map.running?.length) trains(); });
   new ResizeObserver(() => map.resize()).observe($("map"));
   // The layer of the rings draws the threads between a fact and what it is tied to.
