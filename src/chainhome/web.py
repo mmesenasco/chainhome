@@ -384,7 +384,7 @@ NOW = ("fires", "fires_now", "storm_cells", "fog", "sirens", "easa_airspace", "r
        "overhead", "power_cuts", "rain_forecast", "meteoalarm", "emergencies", "my_webcams",
        "week", "home_station", "thermometers", "arpa_stations", "wind", "entsoe",
        "power_prices", "plants", "fuel", "air_measured", "wind_measured", "air_piedmont",
-       "pollen", "charging")
+       "pollen", "charging", "air_citizens")
 
 
 async def api_now(request: web.Request) -> web.Response:

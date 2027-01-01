@@ -62,6 +62,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `rain_forecast` | Rain and gusts of the next 24 hours at home, and rain over the valleys upstream of Tortona | every 3 h | ICON-2I RUC of ItaliaMeteo, CC BY 4.0; only the rows around home are downloaded |
 | `wind` | Wind at ten metres over the whole of Italy, every hour for the next twelve, for the animated map | every 3 h | ICON-2I RUC of ItaliaMeteo, CC BY 4.0; about 240 MB a day |
 | `air_measured` | Air as stations measure it: nitrogen dioxide, ozone, sulphur dioxide, benzene, ammonia, dust. With eight weeks of past values | 30 min | Arpa Lombardia, open data. |
+| `air_citizens` | Dust in the last hour from the sensors citizens keep at home, about 90 within 170 km; those indoors or blind are left out, those in damp air are marked | 10 min | Sensor.Community, no key. Indicative: cheap optical sensors, never the start of an alert. Places rounded to a kilometre |
 | `air_piedmont` | Air measured in Piedmont, in the whole region, with hydrogen fluoride and chloride at Spinetta Marengo; ten years of past days for the stations within 60 km | 2 h | Regione Piemonte, Aria Ambiente: the service behind the public page, undocumented, may change. The values of a day come out the day after |
 | `arpa_archive` | Every day of rain since 1988 and of the rivers since 1995, around home | 30 min until all is read, then once a day | Arpa Piemonte, CC BY 4.0. The rivers are published once a year |
 | `pollen` | Pollen at home, now and for the next days | 6 h | CAMS, by Open-Meteo |

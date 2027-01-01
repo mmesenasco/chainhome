@@ -50,6 +50,7 @@ NAMES: dict[str, tuple[str, str, str]] = {
     "air": ("land", "Qualità dell’aria, stima", "Air quality, estimate"),
     "air_piedmont": ("land", "Aria misurata in Piemonte", "Air measured in Piedmont"),
     "air_measured": ("land", "Aria misurata in Lombardia", "Air measured in Lombardy"),
+    "air_citizens": ("land", "Aria adesso, sensori dei cittadini", "Air now, citizens’ sensors"),
     "pollen": ("land", "Pollini", "Pollen"),
     "adsb_area": ("sky", "Aerei qui sopra", "Aircraft overhead"),
     "adsb_military": ("sky", "Aerei militari in Europa", "Military aircraft in Europe"),

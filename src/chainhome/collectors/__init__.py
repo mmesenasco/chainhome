@@ -7,6 +7,7 @@ from .arpa_radar import ArpaRadar
 from .arpa_stations import ArpaStations
 from .cameras import Cameras, MyWebcams, Webcams
 from .charging import Charging
+from .citizens import AirCitizens
 from .cloudflare import CloudflareRadar
 from .dpc import DpcBulletin
 from .easa import Easa
@@ -71,7 +72,8 @@ ALL = [
     Emsc, Sigmet, Navarea, TravelAdvice,
     PowerCuts, Entsoe, PowerPrices, Plants, Fuel, Seismograph, ArpaRain, RainForecast, Wind,
     ArpaArchive, AirPiedmont, Pollen, Charging,
-    AirMeasured, WindMeasured, FloodZones, SlideZones, FloodMap, Fog, Scenes, MeteoAlarm,
+    AirMeasured, AirCitizens,
+    WindMeasured, FloodZones, SlideZones, FloodMap, Fog, Scenes, MeteoAlarm,
     Emergencies,
     Lightning, StormCells, Clouds, Fires, QuickFires, Sirens, Easa,
     Infrastructure, OpenWaters, MeshMonitor,

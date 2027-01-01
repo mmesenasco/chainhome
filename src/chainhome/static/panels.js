@@ -33,6 +33,16 @@ export function level(value, limits) {
 }
 const SKY = (code) => (code == null ? "" : code <= 1 ? L("sereno", "clear") : code === 2 ? L("poco nuvoloso", "partly cloudy") : code === 3 ? L("coperto", "overcast") : code <= 48 ? L("nebbia", "fog") : code <= 57 ? L("pioviggine", "drizzle") : code <= 67 ? L("pioggia", "rain") : code <= 77 ? L("neve", "snow") : code <= 82 ? L("rovesci", "showers") : code <= 86 ? L("neve", "snow") : L("temporale", "storm"));
 
+// Dust now where somebody measures it: the middle of the sensors of citizens within 15 km of a town.
+const TOWNS = [["Alessandria", 8.61, 44.91], ["Torino", 7.68, 45.07], ["Milano", 9.19, 45.46], ["Rapallo", 9.23, 44.35], ["Albenga", 8.21, 44.05]];
+export function dusty(d) {
+  const all = list(d.airCitizens).filter((f) => f.geometry && !f.properties.alone && now() - f.properties.ts < 2 * HOUR);
+  const found = TOWNS.map(([name, lon, lat]) => [name, all.filter((f) => km([lon, lat], spot(f)) <= 15).map((f) => f.properties)]).filter(([, here]) => here.length);
+  const mid = (v) => { v.sort((a, b) => a - b); return (v[(v.length - 1) >> 1] + v[v.length >> 1]) / 2; }; if (!found.length) return [];
+  const shown = found.flatMap(([, here]) => here), damp = shown.filter((p) => p.damp).length * 2 > shown.length;
+  return [el("p", { textContent: L("PM2.5 adesso, da cittadini", "PM2.5 now, from citizens") }), ...found.map(([name, here]) => line("", name, `${number(mid(here.map((p) => p.values.pm2_5[1])))} µg/m³`)), ...(damp ? [el("p", { textContent: L("Aria umida: leggono troppo", "Damp air: they read too high") })] : [])];
+}
+
 // ---- what each tile says ----
 // draw() gets the data, home and the answer of its step: { value, line, tone, art }. Without draw the
 // answer of the step is shown as it is.
@@ -70,7 +80,7 @@ const OWN = {
     const a = d.air?.active ? d.air : null, pm = a?.substances?.pm2_5; if (!pm || pm.home == null) return null;
     const step = (s) => Math.max(0, s.limits.findLastIndex((v) => s.home >= v)), all = Object.entries(a.substances).filter(([, s]) => s.home != null).map(([, s]) => ({ s, n: step(s) })), worst = all.reduce((m, x) => (x.n > m.n ? x : m)), WORD = [L("buona", "good"), L("discreta", "fair"), L("moderata", "moderate"), L("scarsa", "poor"), L("molto scarsa", "very poor"), L("pessima", "extremely poor")];
     const scale = el("i", { className: "scale" }, ...a.colours.slice(0, 6).map((c, i) => { const b = el("b", { className: i === worst.n ? "here" : "" }); b.style.background = c; return b; }));
-    return { value: WORD[worst.n], line: `${worst.s.name} ${number(worst.s.home)} ${worst.s.unit}`, tone: worst.n >= 3 ? "bad" : worst.n === 2 ? "mid" : "", art: rows(scale) };
+    return { value: WORD[worst.n], line: `${worst.s.name} ${number(worst.s.home)} ${worst.s.unit}`, tone: worst.n >= 3 ? "bad" : worst.n === 2 ? "mid" : "", art: rows(scale, ...dusty(d)) };
   },
   "energy/cuts"(d) {
     if (!d.cuts) return null;

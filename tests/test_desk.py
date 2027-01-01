@@ -236,7 +236,7 @@ def test_which_picture_comes_first_and_which_beside_it(tmp_path):
       const { best, earlier } = await import("./ground.js");
       const look = (id, days, cover, cloud) => ({ id, ts: now - days * 86400, cover, cloud });
       const kind = { group: "sharp", looks: [look("cloudy", 1, 1, 0.98), look("half", 2, 0.3, 0),
-        look("good", 4, 1, 0.3), look("old", 12, 1, 0.1), look("older", 25, 1, 0.9)] };
+        look("good", 4, 1, 0.3), look("old", 14, 1, 0.1), look("older", 25, 1, 0.9)] };
       const live = { group: "now", looks: [0, 600, 1200, 3600, 7200].map((s) => (
         { id: String(s), ts: now - s })) };
       const first = best(kind);
