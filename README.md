@@ -7,7 +7,7 @@
 
 <p align="center">
   <strong>La provincia di Alessandria in tempo reale, in una sola pagina.</strong><br>
-  Meteo, fiumi, strade, treni, corrente e allerte, da oltre 70 fonti pubbliche. Sul tuo server, a casa tua.
+  Meteo, fiumi, strade, treni, energia e allerte, da oltre 70 fonti pubbliche. Sul tuo server, a casa tua.
 </p>
 
 <p align="center">
