@@ -1,10 +1,10 @@
 """Fuel prices at every pump of Italy, from the open data of the Ministry (MIMIT), IODL 2.0.
 
 Two files each morning: the pumps, and the prices their managers must report at every change and at
-least once a week. Pumps nearby are kept one by one; of the others the middle price of each
-province and of the country, those of the provinces without the motorways. The Ministry also keeps
-all the past files, a quarter in each archive: the last ones are read once, so that there is
-something to compare with from the first day.
+least once a week. Pumps nearby, and those of the province of home, are kept one by one; of the
+others the middle price of each province and of the country, those of the provinces without the
+motorways. The Ministry also keeps all the past files, a quarter in each archive: the last ones are
+read once, so that there is something to compare with from the first day.
 """
 
 from __future__ import annotations
@@ -28,7 +28,8 @@ FILES = "https://www.mimit.gov.it/images/exportCSV"
 PUMPS, PRICES = "anagrafica_impianti_attivi.csv", "prezzo_alle_8.csv"
 ARCHIVE = "https://opendatacarburanti.mise.gov.it/categorized/prezzo_alle_8"
 FUELS = {"Benzina": "petrol", "Gasolio": "diesel", "GPL": "lpg", "Metano": "cng"}
-NEAR = 25  # km
+NEAR = 25  # km: these make the middle price "around home"
+KEPT = "province"  # what is kept one by one: when this changes, the file of today is read again
 PROVINCES: dict[str, list[Any]] = json.loads(
     (Path(__file__).parent.parent / "provinces.json").read_text("utf-8"))
 QUARTERS = 4  # of the past, one at each run
@@ -142,12 +143,12 @@ class Fuel(Collector):
     async def collect(self) -> Batch:
         _, body, _ = await self.get(f"{FILES}/{PRICES}", headers={"Range": "bytes=0-63"})
         day = body.split(b"\n", 1)[0].decode().strip().rsplit(" ", 1)[-1]
-        if day == self.db.get_state("fuel.day"):
+        if f"{day} {KEPT}" == self.db.get_state("fuel.day"):
             batch = Batch(note=f"still the file of {day}")
         else:
             batch = self.build(await self.file(PUMPS), await self.file(PRICES))
             self.db.store(self.name, batch, private=self.private)
-            self.db.set_state("fuel.day", day)
+            self.db.set_state("fuel.day", f"{day} {KEPT}")
         await self.past(date.fromisoformat(day))
         return batch
 
@@ -180,8 +181,8 @@ class Fuel(Collector):
 
     def build(self, pumps: str, prices: str) -> Batch:
         _, rows = table(pumps.splitlines())
-        around: dict[str, list[str]] = {}
         groups: Groups = {}
+        every: dict[str, tuple[float, list[str]]] = {}
         for row in rows:
             if len(row) == 10 and row[7] in PROVINCES and row[3] == "Stradale":
                 groups.setdefault(f"p/{row[7]}", []).append(row[0])
@@ -189,22 +190,26 @@ class Fuel(Collector):
                 far = km(self.config.lat, self.config.lon, float(row[8]), float(row[9]))
             except (ValueError, IndexError):
                 continue
-            if far <= NEAR:
-                around[row[0]] = row
+            every[row[0]] = far, row
+        # The province of home is that of the closest pump: nobody has to write it in the settings.
+        ours = min(every.values(), key=lambda x: x[0])[1][7] if every else ""
+        around = {i: row for i, (far, row) in every.items() if far <= NEAR or row[7] == ours}
         day, rows = table(prices.splitlines())
         found = best(day, rows)
-        near, at = set(around), moment(day)
+        near, at = {i for i in around if every[i][0] <= NEAR}, moment(day)
         groups["home"] = sorted(near)
         batch = Batch(data_ts=at, samples=samples(day, found, groups), snapshot=[])
         usual = middle(found, near)
+        wider = middle(found, groups.get(f"p/{ours}", []))
         # What each pump asked in the last week, to tell the ones that move.
         week: dict[str, dict[str, dict[str, float]]] = json.loads(
             self.db.get_state("fuel.week") or "{}")
         week = {d: v for d, v in week.items()
                 if d < str(day) and date.fromisoformat(d) >= day - timedelta(days=7)}
         before = week[min(week)] if week else {}
-        for one in sorted(near & found.keys()):
+        for one in sorted(around.keys() & found.keys()):
             row, mine = around[one], found[one]
+            here = usual if one in near else wider
             data: dict[str, Any] = {
                 "layer": "fuel", "name": row[4].strip() or row[1].strip(),
                 "brand": row[2].strip(), "address": row[5].strip(), "town": row[6].title(),
@@ -216,19 +221,20 @@ class Fuel(Collector):
                 was = before.get(one, {}).get(fuel)
                 if was and abs(price / was - 1) > MOVED:
                     why.append({"fuel": fuel, "was": was})
-                elif (fuel in ("petrol", "diesel") and fuel in usual and not data["motorway"]
-                      and abs(price / usual[fuel] - 1) > AWAY):
-                    why.append({"fuel": fuel, "usual": usual[fuel]})
+                elif (fuel in ("petrol", "diesel") and fuel in here and not data["motorway"]
+                      and abs(price / here[fuel] - 1) > AWAY):
+                    why.append({"fuel": fuel, "usual": here[fuel]})
             if why:
                 data["why"] = why
             batch.snapshot.append(Track(one, at, float(row[8]), float(row[9]), data))
         week[str(day)] = {i: {f: p for f, (p, _) in found[i].items()}
-                          for i in near & found.keys()}
+                          for i in around.keys() & found.keys()}
         self.db.set_state("fuel.week", json.dumps(week))
         self.db.set_state("fuel.groups", json.dumps(groups))
         batch.snapshot += self.provinces(day, {s.series: s.value for s in batch.samples})
         batch.events = self.jumps(day, usual)
-        batch.note = f"{len(near & found.keys())} pumps within {NEAR} km, file of {day}"
+        batch.note = f"{len(near & found.keys())} pumps within {NEAR} km,"\
+            f" {len(around.keys() & found.keys())} with the province, file of {day}"
         return batch
 
     def before(self, day: date, series: str) -> float | None:

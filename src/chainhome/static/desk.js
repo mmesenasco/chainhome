@@ -162,7 +162,7 @@ function feature(m, image, order, size = 1) {
   if (!map.hasImage(image)) map.addImage(image, drawing(image), { pixelRatio: 2 });
   return { type: "Feature", geometry: { type: "Point", coordinates: m.at }, properties: { id: m.id, icon: image, size, turn: m.turn || 0, moving: MOVING.includes(m.shape) && image.startsWith("way"), label: "", order } };
 }
-let marks = new Map(), upClose = false, few = null; // the stations that are shown from afar
+let marks = new Map(), upClose = false, few = {}; // by layer, those that are shown from afar
 const closeUp = () => map.getZoom() >= 8.8;
 const colour = (tone) => (TONE[tone] || (/^#/.test(tone || "") ? tone : "#8f9ba2"));
 function paint() {
@@ -183,7 +183,7 @@ function paint() {
     const row_ = rowOf(layer.id, m);
     if (!has(row_) || (["storms", "cuts", "quakes", "fires", "probes"].includes(layer.id) && !inside(m.at))) continue;
     tally.set(row_, (tally.get(row_) || 0) + 1);
-    if (layer.id === "stations" && few && !closeUp() && !few.has(m.id)) continue;
+    if (few[layer.id] && !closeUp() && !few[layer.id].has(m.id)) continue;
     // Fuel: green for the cheap ones; the two prices only from close by, or they would hide the map.
     if (layer.id === "pumps") { put({ ...m, tone: m.tone === "ok" ? "#6fcf97" : m.tone, tag: closeUp() ? m.tag : null, shape: closeUp() ? "square" : "dot" }, "pumps", true); continue; }
     if (layer.id === "probes") { put({ ...m, shape: "square" }, "net", true); continue; }
@@ -282,12 +282,12 @@ async function openMap(tiles) {
   map.on("click", (e) => { const id = under(e.point, 12) || map.tags.find(e.point); if (id === "point") { open(null); return; } if (id === "home") { open({ kind: "point", id: "home", at: home, home: true }); return; } const hit = marks.get(id) || nearTrain(e.point), at = [e.lngLat.lng, e.lngLat.lat]; open(hit ? { kind: "mark", id: hit.mark.id, m: hit.mark, fact: hit.fact } : { kind: "point", id: at.join(), at }); });
   map.on("mousemove", (e) => { const id = under(e.point, 8) || nearTrain(e.point)?.mark.id || null; map.tags.point(id); map.getCanvas().style.cursor = id ? "pointer" : "crosshair"; });
   map.on("mouseout", () => { map.tags.point(null); });
-  map.on("zoom", () => { if (map.running?.length) trains(); });
+  map.on("zoomend", () => { if (map.running?.length) trains(); });
   new ResizeObserver(() => map.resize()).observe($("map"));
   map.addSource("mist", { type: "image", ...BLANK }); map.addLayer({ id: "mist", type: "raster", source: "mist", paint: { "raster-opacity": 0, "raster-fade-duration": 0 } }, "picture");
   map.addSource("temps", { type: "geojson", data: fc([]) });
   map.addLayer({ id: "temps", type: "symbol", source: "temps", layout: { "text-field": ["get", "text"], "text-font": ["Noto Sans Bold"], "text-size": 15, "text-offset": [0, 1.25], "text-allow-overlap": true, "text-ignore-placement": true }, paint: { "text-color": ["get", "color"], "text-halo-color": "#0b0d0f", "text-halo-width": 1.8 } }, "marks");
-  map.on("zoomend", () => { if ((few || shown.has("pumps")) && closeUp() !== upClose) paint(); });
+  map.on("zoomend", () => { if (Object.keys(few).length && closeUp() !== upClose) paint(); });
   map.ready = true;
 }
 // A train is a line, not a mark: the one whose head is under the pointer.
@@ -407,6 +407,9 @@ function columns() {
   rail(); narrow.addEventListener("change", rail);
 }
 const flying = (docs, at) => Object.fromEntries(Object.entries(docs).map(([k, doc]) => [k, ["planes", "military", "airliners"].includes(k) && doc?.features ? { ...doc, features: doc.features.map((f) => (f.geometry ? { ...f, geometry: { ...f.geometry, coordinates: glide(f.geometry.coordinates, f.properties, at) } } : f)) } : doc]));
+// How far apart, in km, the things of a layer are when the whole region is in sight, and within how
+// many km of home all of them are drawn anyway.
+const FAR = { stations: [17, 25], wind: [17, 25], cameras: [14, 12], probes: [12, 25], rivers: [14, 30], pumps: [5, 0] };
 let filling = 0;
 async function fill() {
   let mist = null;
@@ -418,7 +421,7 @@ async function fill() {
   if (go !== filling) return;
   fog = mist;
   for (const l of SHOWN) if (made[l.id]) extra[l.id] = made[l.id]; else delete extra[l.id];
-  few = extra.stations ? sparse(extra.stations, home) : null;
+  few = Object.fromEntries(Object.entries(FAR).filter(([id]) => extra[id]).map(([id, [apart, all]]) => [id, sparse(extra[id], home, apart, all)]));
   paint();
 }
 // ---- what lies under the marks ----
@@ -429,14 +432,14 @@ const makeGround = () => background({ library: maplibregl, map: () => (map?.read
 
 // The rain of the last hour goes round, and rests on the newest picture.
 function rainfall() {
-  if (loop.frames.length < 2 || !map?.ready || moment || calm.matches) return;
+  if (loop.frames.length < 2 || !map?.ready || map.isMoving() || moment || calm.matches) return;
   if (loop.at === loop.frames.length - 1 && loop.rest++ < 5) return;
   loop.rest = 0; loop.at = (loop.at + 1) % loop.frames.length;
   underlay(view?.kind === "step" ? view.doc : null);
 }
 // Aircraft go on along their way between two readings.
 function fly() {
-  if (!shown.has("planes") || !extra.flights || !map?.ready || moment) return;
+  if (!shown.has("planes") || !extra.flights || !map?.ready || map.isMoving() || moment) return;
   const fresh = new Map(things(SHOWN.find((l) => l.id === "planes"), flying(extra.flights, Date.now() / 1000), home).map((m) => [m.id, m])); let moved = false;
   for (const f of drawn) { const m = fresh.get(f.properties.id); if (m) { f.geometry = { type: "Point", coordinates: m.at }; moved = true; const k = marks.get(m.id); if (k) k.mark = { ...k.mark, at: m.at }; } }
   if (moved) map.getSource("marks").setData(fc(drawn));
@@ -542,7 +545,7 @@ async function start() {
     box.querySelector("time").textContent = new Date().toLocaleTimeString(LOCALE); box.querySelector("small").textContent = moment ? "" : old > 150 ? L(`fermo da ${Math.round(old / 60)} min`, `stopped for ${Math.round(old / 60)} min`) : L(`letto ${old} s fa`, `read ${old} s ago`);
   }, 1000);
   setInterval(() => { // trains glide between two readings
-    if (document.hidden || moment || !shown.has("trains") || !extra.running || !map?.ready) return;
+    if (document.hidden || moment || !shown.has("trains") || !extra.running || !map?.ready || map.isMoving()) return;
     extra.trains = things(SHOWN.find((l) => l.id === "trains"), extra.running, home);
     for (const m of extra.trains) if (marks.has(m.id) && !marks.get(m.id).fact) marks.get(m.id).mark = m;
     map.running = extra.trains.filter((m) => m.run && !marks.get(m.id)?.fact).map((m) => m.run); trains();

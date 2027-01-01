@@ -44,7 +44,7 @@ export function tagsOn(map, walls, back = BOX) {
   const canvas = document.createElement("canvas"), pen = canvas.getContext("2d");
   canvas.className = "tags"; canvas.setAttribute("aria-hidden", "true");
   map.getCanvasContainer().append(canvas);
-  let items = [], shown = new Map(), under = null, blocks = [];
+  let items = [], shown = new Map(), under = null, blocks = [], version = 0, last = "";
   const font = (weight, size) => `${weight} ${size}px ${FONT}`;
   const wide = (text, f) => { pen.font = f; return pen.measureText(text).width; };
   const measure = (t) => {
@@ -54,10 +54,17 @@ export function tagsOn(map, walls, back = BOX) {
   const draw = () => {
     const { clientWidth: w, clientHeight: h } = map.getContainer(), ratio = Math.min(devicePixelRatio, 2);
     if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) { canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio); canvas.style.width = `${w}px`; canvas.style.height = `${h}px`; }
+    // The map draws itself for many reasons, the next picture of the rain or a train that goes on: the
+    // labels are drawn again only when something of theirs has changed.
+    const c = map.getCenter(), now = [c.lng, c.lat, map.getZoom(), w, h, ratio, version, under, map.isMoving()].join(); if (now === last) return; last = now;
     pen.setTransform(ratio, 0, 0, ratio, 0, 0); pen.clearRect(0, 0, w, h);
     if (!items.length) { shown = new Map(); return; }
-    const placed = items.map((i) => { const p = map.project(i.at); return { ...i, ...(i.id === under && i.full ? { tag: i.full, sizes: i.fullSizes ||= measure(i.full) } : null), x: p.x, y: p.y }; });
-    shown = arrange(placed, blocks, [w, h], shown, under);
+    // While the map moves each label follows its mark, in the place it has; a new place is looked for
+    // only when the map rests, because with hundreds of marks that takes longer than a picture.
+    const going = map.isMoving() && shown.size > 0;
+    const placed = (going ? items.filter((i) => shown.has(i.id)) : items).map((i) => { const p = map.project(i.at); return { ...i, ...(i.id === under && i.full ? { tag: i.full, sizes: i.fullSizes ||= measure(i.full) } : null), x: p.x, y: p.y }; });
+    if (going) for (const i of placed) { const s = shown.get(i.id); s.at = box(i.x, i.y, ...(i.sizes[s.size] || i.sizes[0]), PLACES[s.place]); }
+    else shown = arrange(placed.filter((i) => i.x > -60 && i.y > -60 && i.x < w + 60 && i.y < h + 60), blocks, [w, h], shown, under);
     pen.textBaseline = "alphabetic";
     for (const i of placed) {
       const s = shown.get(i.id); if (!s) continue;
@@ -75,7 +82,7 @@ export function tagsOn(map, walls, back = BOX) {
       for (const [row, ink] of [[i.tag.who, DIM], [i.tag.move, INK]]) if (row) { y += LINE; pen.fillStyle = ink; pen.fillText(row, x, y); }
     }
   };
-  const again = () => { blocks = items.length ? walls() : []; draw(); };
+  const again = () => { version++; blocks = items.length ? walls() : []; draw(); };
   map.on("render", draw); map.on("resize", again); map.on("moveend", again);
   document.fonts?.ready.then(() => { for (const i of items) { i.sizes = i.tag && measure(i.tag); i.fullSizes = null; } again(); });
   return {

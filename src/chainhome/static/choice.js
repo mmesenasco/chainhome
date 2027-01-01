@@ -37,7 +37,7 @@ export function choice(box, o) {
     const on = o.on();
     for (const [id, b] of rows) { b.setAttribute("aria-checked", String(on.has(id))); b.querySelector("em").textContent = on.has(id) && !o.past() ? o.count(id) : ""; }
     box.classList.toggle("idle", o.past()); back.hidden = on.size === START.length && START.every((id) => on.has(id));
-    notes.textContent = o.past() ? L("Di un’ora passata la mappa mostra solo gli eventi in lista.", "Of an earlier hour the map shows only the events of the list.") : L("Gli eventi in lista restano sempre sulla mappa.", "The events of the list always stay on the map.");
+    notes.textContent = o.past() ? L("Di un’ora passata la mappa mostra solo gli eventi in lista.", "Of an earlier hour the map shows only the events of the list.") : L("Gli eventi in lista restano sempre sulla mappa. Da lontano, di telecamere, stazioni e distributori ne vedi solo alcuni: avvicinati per vederli tutti.", "The events of the list always stay on the map. From afar only some of the cameras, stations and fuel stations are drawn: come closer to see them all.");
   };
   draw();
   return draw;
