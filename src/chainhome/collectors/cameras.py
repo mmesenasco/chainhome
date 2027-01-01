@@ -54,7 +54,12 @@ SITES = {
     "a6": ("https://www.autostradadeifiori.it", "Autostrada dei Fiori"),
     "a32": ("https://www.sitaf.it", "SITAF"), "a21": ("https://www.autoviapadana.it",
                                                      "Autovia Padana"),
+    "a33": ("https://www.asticuneo.it", "Asti-Cuneo"),
+    "a10": ("https://www.concessionideltirreno.it", "Concessioni del Tirreno"),
 }
+SITES["a12"] = SITES["a15"] = SITES["a10"]
+FLAT = ("a32", "a10", "a12", "a15")  # their clips are not in a folder for each motorway
+PAGES = {"a10": "webcam-a10", "a12": "webcam-a12", "a15": "webcam-a12"}
 OTHERS = [line.split("|") for line in """
 a4/1147|A4 Torino|45.132|7.730
 a4/1109|A4 Volpiano, km 8|45.171|7.808
@@ -99,6 +104,55 @@ a32/1000|A32 Bardonecchia|45.078|6.712
 a32/1005|A32 Traforo del Frejus|45.083|6.711
 a21/1264|A21 Caorso|45.057|9.891
 a21/1266|A21 bivio per Fiorenzuola|45.063|9.947
+a33/511|A33 Sant'Albano Stura|44.476|7.695
+a33/569|A33 Cherasco|44.664|7.873
+a10/1308|A10 Savona, raccordo per la A6|44.293|8.446
+a10/1311|A10 Savona|44.289|8.443
+a10/1309|A10 Finale Ligure|44.186|8.304
+a10/1312|A10 Finale Ligure, galleria Montegrosso|44.172|8.287
+a10/1305|A10 Pietra Ligure|44.154|8.265
+a10/1306|A10 Ceriale, area di servizio|44.088|8.206
+a10/1301|A10 Albenga|44.066|8.175
+a10/1307|A10 Imperia|43.890|8.020
+a10/1302|A10 Castellaro, area di servizio|43.860|7.877
+a10/1303|A10 Sanremo|43.818|7.732
+a10/1304|A10 Bordighera|43.800|7.668
+a10/1300|A10 Ventimiglia|43.801|7.600
+a10/1310|A10 Ventimiglia, barriera per la Francia|43.800|7.595
+a12/TC222|A12 Deiva Marina, km 58|44.262|9.475
+a12/TC093|A12 Brugnato, km 72|44.233|9.700
+a12/2623|A12 Sarzana, km 106|44.065|10.010
+a12/2625|A12 Massa, km 114|44.023|10.099
+a15/2654|A15 La Spezia, km 107|44.153|9.903
+""".strip().split("\n")]
+
+
+# Milano Serravalle shows its cameras live, one stream for each name of its four pages. It encodes
+# only while somebody looks: here only the pages are read, never a stream. Kilometres are written on
+# the pictures; the other positions are those of the junctions.
+LIVE = "https://www.serravalle.it"
+STREAMS = [line.split("|") for line in """
+4/tortona|A7 Tortona, casello|44.909|8.844
+4/serravalle|A7 Serravalle Scrivia|44.727|8.857
+4/piazza-maggi|A7 Milano, piazza Maggi|45.437|9.169
+1/milano|A7 Milano ovest, barriera|45.389|9.139
+1/rozzano|A50 Rozzano|45.391|9.153
+1/valtidone|A50 Opera, Val Tidone|45.390|9.212
+1/sangiuliano|A50 San Giuliano|45.383|9.251
+1/nuova-vigevanese|A50 Nuova Vigevanese|45.428|9.077
+1/muggiano|A50 Muggiano|45.446|9.074
+1/molinodorino|A50 Molino Dorino|45.498|9.067
+1/ghisolfa|A50 Cascina Ghisolfa|45.512|9.062
+1/terrazzano|A50 Terrazzano|45.541|9.059
+2/mecenate|A51 via Mecenate|45.446|9.259
+2/forlanini-sud|A51 Forlanini sud|45.460|9.252
+2/forlanini-nord|A51 Forlanini nord|45.463|9.251
+2/cologno|A51 Cologno Monzese|45.530|9.268
+2/brugherio|A51 Brugherio|45.547|9.323
+2/agrate|A51 Agrate Brianza|45.575|9.341
+3/paderno|A52 Paderno Dugnano|45.558|9.165
+3/san-alessandro-monza|A52 Monza, Sant'Alessandro|45.560|9.255
+3/sesto-san-giovanni|A52 Sesto San Giovanni|45.547|9.260
 """.strip().split("\n")]
 
 
@@ -107,7 +161,7 @@ class Cameras(Collector):
     interval = 1800
     max_data_age = 2 * 3600
     attribution = ("Autostrade per l'Italia, SATAP, SAV, Autostrada dei Fiori, SITAF, "
-                   "Autovia Padana")
+                   "Autovia Padana, Asti-Cuneo, Concessioni del Tirreno, Milano Serravalle")
 
     async def others(self, now: int) -> tuple[list[Track], int]:
         """Only the age of each clip is asked, never the clip."""
@@ -115,7 +169,7 @@ class Cameras(Collector):
         for key, name, lat, lon in OTHERS:
             road, number = key.split("/")
             site, operator = SITES[road]
-            folder = "" if road == "a32" else f"{road}/"
+            folder = "" if road in FLAT else f"{road}/"
             clip = f"{site}/wp-content/uploads/webcam/{folder}{number}.mp4"
             try:
                 async with self.session.head(
@@ -131,8 +185,30 @@ class Cameras(Collector):
             if now - ts <= STILL:
                 found.append(Track(f"{road}-{number}", ts, float(lat), float(lon), {
                     "name": name, "video": clip, "operator": operator, "rough": True,
-                    "page": f"{site}/webcam/"}))
+                    "page": f"{site}/{PAGES.get(road, 'webcam')}/"}))
             await asyncio.sleep(0.1)
+        return found, silent
+
+    async def live(self, now: int) -> tuple[list[Track], int]:
+        """Those that the pages of the operator still offer."""
+        found, silent = [], 0
+        pages: dict[str, str] = {}
+        for key, name, lat, lon in STREAMS:
+            page, point = key.split("/")
+            address = f"{LIVE}/index.php/pagine/videowall/{page}"
+            if page not in pages:
+                try:
+                    _, body, _ = await self.get(address, timeout=aiohttp.ClientTimeout(total=20))
+                    pages[page] = body.decode("utf-8", "replace")
+                except (aiohttp.ClientError, TimeoutError):
+                    pages[page] = ""
+            if not re.search(rf"videowall/{page}/{re.escape(point)}[\"']", pages[page]):
+                silent += 1
+                continue
+            found.append(Track(f"ms-{point}", now, float(lat), float(lon), {
+                "name": name, "live": f"{LIVE}/admin/HlsController/get_stream/{point}",
+                "operator": "Milano Serravalle - Milano Tangenziali", "rough": True,
+                "page": f"{address}/{point}"}))
         return found, silent
 
     async def collect(self) -> Batch:
@@ -143,10 +219,12 @@ class Cameras(Collector):
         if not found:
             raise ValueError(f"no working camera of {len(doc['webcams'])} listed")
         more, silent = await self.others(now)
-        note = f"{len(found)} working of {len(doc['webcams'])} listed, {len(more)} of the others"
-        if silent:
-            note += f"; PARTIAL, {silent} do not answer"
-        return Batch(snapshot=found + more, data_ts=now, note=note)
+        live, gone = await self.live(now)
+        note = (f"{len(found)} working of {len(doc['webcams'])} listed, {len(more)} of the others, "
+                f"{len(live)} live")
+        if silent + gone:
+            note += f"; PARTIAL, {silent + gone} do not answer"
+        return Batch(snapshot=found + more + live, data_ts=now, note=note)
 
 
 WINDY = "https://api.windy.com/webcams/api/v3/webcams"

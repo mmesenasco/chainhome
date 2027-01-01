@@ -1,5 +1,6 @@
 // The card of one thing: a picture, a level, the proofs, the links. The same on the guided page and on the desk.
 import { L, LOCALE, now, when } from "./themes.js";
+import { play } from "./live.js";
 
 export const el = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
@@ -32,6 +33,9 @@ export function media(m) {
       box.replaceChildren(doc.picture ? el("a", { href: doc.page, target: "_blank", rel: "noopener noreferrer" }, el("img", { src: doc.picture, alt: "", referrerPolicy: "no-referrer" })) : "",
         el("p", {}, `${doc.ts ? `${when(doc.ts)}. ` : ""}`, L("Webcam di ", "Webcams provided by "), outside("https://www.windy.com/", "windy.com"), ", ", outside("https://www.windy.com/webcams/add", L("aggiungi una webcam", "add a webcam"))));
     }).catch(failed);
+  } else if (m.live) {
+    const video = el("video"); play(video, m.live, failed);
+    box.append(video, el("p", { textContent: L(`In diretta, si ferma dopo cinque minuti. © ${m.credit}`, `Live, it stops after five minutes. © ${m.credit}`) }));
   } else if (m.video) {
     const video = el("video", { src: `${m.video}?${minute()}`, autoplay: true, muted: true, loop: true, controls: true, playsInline: true });
     video.onerror = failed;

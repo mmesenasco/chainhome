@@ -68,6 +68,7 @@ the MIT license above like the source code. See public/models/README.md.
 
 Bundled in src/chainhome/static:
 - MapLibre GL JS 6.23.1, BSD 3-Clause; see static/vendor/maplibre-LICENSE.txt
+- hls.js 1.7.5, Apache License 2.0; see static/vendor/hls-LICENSE.txt
 - countries.json, from Natural Earth (public domain) through world-atlas 2.0.2, ISC; Crimea is drawn with Ukraine, as the EU and the UN do
 
 Bundled in src/chainhome:

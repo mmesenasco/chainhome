@@ -236,7 +236,7 @@ def test_which_picture_comes_first_and_which_beside_it(tmp_path):
       const { best, earlier } = await import("./ground.js");
       const look = (id, days, cover, cloud) => ({ id, ts: now - days * 86400, cover, cloud });
       const kind = { group: "sharp", looks: [look("cloudy", 1, 1, 0.98), look("half", 2, 0.3, 0),
-        look("good", 4, 1, 0.3), look("old", 12, 1, 0.1), look("older", 25, 1, 0.9)] };
+        look("good", 4, 1, 0.3), look("old", 14, 1, 0.1), look("older", 25, 1, 0.9)] };
       const live = { group: "now", looks: [0, 600, 1200, 3600, 7200].map((s) => (
         { id: String(s), ts: now - s })) };
       const first = best(kind);
@@ -256,15 +256,17 @@ def test_cameras_by_place(tmp_path):
       const all = [cam("A7, Serravalle, km 86, verso sud", 8.86, 44.72),
         cam("A7, Tortona, km 68", 8.83, 44.85), cam("A7, Genova, km 132", 8.9, 44.42),
         cam("Diramazione A26, Novi, km 8", 8.73, 44.79),
+        cam("A15, Berceto", 9.95, 44.5), cam("A15 La Spezia, km 107", 9.9, 44.15),
         cam("Antola", 9.15, 44.57), cam("A14, Bologna, km 10", 11.3, 44.5)];
       const near = usable(all), name = (x) => x.m.title.split(",")[1] || x.m.title;
       const ids = (c, more) => pick(near, c, { home, ...more }).map(name);
       console.log(JSON.stringify([near.length, roads(near), roadOf(all[3]), ids({ road: "A7" }),
         ids({ id: "home" })[0], ids({ name: "x", at: [9.1, 44.5] })[0],
-        ids({ id: "map" }, { bounds: [[8.7, 44.6], [8.9, 44.8]] })]));
+        ids({ road: "A15" }), ids({ id: "map" }, { bounds: [[8.7, 44.6], [8.9, 44.8]] })]));
     """)
-    count, roads, branch, along, home, place, seen = out
-    assert (count, roads, branch) == (5, ["A7"], "A26")  # Bologna is not in the north-west
+    count, roads, branch, along, home, place, mixed, seen = out
+    assert mixed == [" Berceto", " km 107"]  # one has no kilometre: from north to south
+    assert (count, roads, branch) == (7, ["A7"], "A26")  # Bologna is not in the north-west
     assert along == [" Tortona", " Serravalle", " Genova"]  # as one meets them, by kilometre
     assert (home, place) == (" Tortona", "Antola")
     assert sorted(seen) == [" Novi", " Serravalle"]
