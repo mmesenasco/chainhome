@@ -4,10 +4,10 @@ import { L, LOCALE, clock, now } from "./themes.js";
 import { el } from "./card.js";
 
 const GROUPS = [
-  { id: "paper", name: L("Mappe", "Maps") },
-  { id: "now", name: L("Adesso", "Now"), about: L("Meteosat, ogni 10 minuti, 1-2 km", "Meteosat, every 10 minutes, 1-2 km") },
-  { id: "daily", name: L("Ogni giorno", "Every day"), about: L("NASA, dettaglio 250-750 m", "NASA, detail 250-750 m") },
-  { id: "sharp", name: L("Da vicino", "Close up"), about: L("Un passaggio ogni pochi giorni, 10-100 m", "A pass every few days, 10-100 m") },
+  { id: "paper", name: L("Mappe e foto di base", "Maps and plain photographs") },
+  { id: "now", name: L("Dal satellite, ogni 10 minuti", "From space, every 10 minutes"), about: L("Meteosat, dettaglio 1-2 km", "Meteosat, detail 1-2 km") },
+  { id: "daily", name: L("Dal satellite, una volta al giorno", "From space, once a day"), about: L("NASA, dettaglio 250-750 m", "NASA, detail 250-750 m") },
+  { id: "sharp", name: L("Dal satellite, da vicino", "From space, close up"), about: L("Ogni pochi giorni, dettaglio 10-100 m", "Every few days, detail 10-100 m") },
 ];
 const WAYS = {
   clear: [L("Foto senza nubi", "Photograph without clouds"), L("Mosaico di un anno intero: per vedere i luoghi, non il momento", "Made of a whole year: to see places, not a moment")],
@@ -19,7 +19,7 @@ const WAYS = {
   snow: [L("Neve e nubi", "Snow and clouds"), L("Neve in azzurro, nubi basse in bianco, boschi in verde", "Snow in light blue, low clouds in white, woods in green")],
   night_heat: [L("Termico di notte", "Thermal at night"), L("Verso le due: chiaro è caldo", "About two in the morning: light is warm")],
   lights: [L("Luci notturne", "Lights at night"), L("Verso le due: città, strade illuminate, nubi sotto la luna", "About two in the morning: towns, lit roads, clouds under the moon")],
-  colour: [L("Visibile", "Visible"), L("Come dall’aereo, 10 m", "As from an aircraft, 10 m")],
+  colour: [L("Visibile", "Visible"), L("Colori naturali: campi, boschi, paesi; non le singole case", "Natural colours: fields, woods, towns; not single houses")],
   infrared: [L("Infrarosso", "Infrared"), L("Piante vive in rosso, acqua in nero", "Living plants in red, water in black")],
   green: [L("Vigore delle piante", "Strength of the plants"), L("Indice NDVI; anche le nubi vengono rosse", "NDVI index; clouds come out red too")],
   water: [L("Umidità e bruciato", "Moisture and burns"), L("Acqua in blu scuro, piante in verde, terra nuda o bruciata in rosa e bruno", "Water in dark blue, plants in green, bare or burnt ground in pink and brown")],
@@ -50,11 +50,11 @@ export function told(kind, o) {
 }
 
 export function menu(space, chosen, pick) {
-  const option = (id, name, line, when, off) => { const b = el("button", { className: "way", ariaPressed: String(chosen === id), disabled: off }, el("span", {}, el("b", { textContent: name }), el("small", { textContent: line })), el("em", { textContent: when })); b.onclick = () => pick(id); return b; };
+  const option = (id, name, line, when, off) => { const b = el("button", { className: "way", disabled: off }, el("i"), el("span", {}, el("b", { textContent: name }), el("small", { textContent: line })), el("em", { textContent: when })); b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String(chosen === id)); b.onclick = () => pick(id); return b; };
   return GROUPS.flatMap((g) => {
     const kinds = (space?.kinds || []).filter((k) => k.group === g.id), rows = kinds.map((k) => { const o = best(k); return option(k.id, ...WAYS[k.id], !o ? L("non ancora", "not yet") : o.year ? String(o.year) : k.group === "now" ? clock(o.ts) : date(o, { day: "numeric", month: "short" }), !o); });
     if (g.id === "paper") rows.unshift(option("", L("Mappa scura", "Dark map"), L("Quella di sempre, fa risaltare i segnali", "The usual one, it brings out the signs"), ""));
-    return rows.length ? [el("h3", { textContent: g.name }), g.about ? el("p", { textContent: g.about }) : "", ...rows] : [];
+    return rows.length ? [el("h3", { textContent: g.name }, g.about ? el("small", { textContent: g.about }) : ""), ...rows] : [];
   });
 }
 
@@ -76,6 +76,6 @@ export function stamp(kind, o, { pick, close, bare, toggle, other, compare, pick
   })) : "");
   const named = (name, x) => el("h4", {}, name, el("b", { textContent: brief(kind, x) }), el("span", { textContent: told(kind, x) })), choices = other ? [named(L("A sinistra", "Left"), other), row(other, pickOther), named(L("A destra", "Right"), o), row(o, pick)] : [row(o, pick)];
   const bar = scale ? el("div", { className: "scale-bar" }, el("span", { textContent: scale[1](o)[0] }), el("i"), el("span", { textContent: scale[1](o)[1] })) : ""; if (bar) bar.children[1].style.background = `linear-gradient(90deg,${scale[0]})`;
-  return [el("div", { className: "when" }, el("span", {}, el("strong", { textContent: taken(o) }), o.year ? "" : el("em", { textContent: age(o) })), kind.looks.length > 1 ? both : "", other ? "" : only, shut), el("p", { textContent: [wayName(kind.id), kind.metres ? (kind.metres < 1000 ? `${kind.metres} m` : `${kind.metres / 1000} km`) : "", told(kind, o)].filter(Boolean).join(", ") }), other ? "" : el("p", { className: "about", textContent: WAYS[kind.id][1] }), bar, ...choices, el("small", { textContent: kind.credit.replace("{year}", new Date(o.ts ? o.ts * 1000 : Date.now()).getFullYear()) })];
+  return [el("div", { className: "when" }, el("span", {}, el("strong", { textContent: taken(o) }), o.year ? "" : el("em", { textContent: age(o) })), kind.looks.length > 1 ? both : "", other ? "" : only, shut), el("p", { textContent: [wayName(kind.id), kind.metres ? L("un punto è ", "one dot is ") + (kind.metres < 1000 ? `${kind.metres} m` : `${kind.metres / 1000} km`) : "", told(kind, o)].filter(Boolean).join(", ") }), other ? "" : el("p", { className: "about", textContent: WAYS[kind.id][1] }), bar, ...choices, el("small", { textContent: kind.credit.replace("{year}", new Date(o.ts ? o.ts * 1000 : Date.now()).getFullYear()) })];
 }
 export const tiles = (kind, o) => ({ type: "raster", tiles: [kind.tiles || `${location.origin}/api/space/${kind.id}/${o.id}/{z}/{x}/{y}.png`], tileSize: kind.tiles || kind.group === "sharp" ? 256 : 512, minzoom: kind.zooms[0], maxzoom: kind.zooms[1] });

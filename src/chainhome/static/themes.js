@@ -1192,7 +1192,7 @@ const ours = wider(stageOf("ours", L("Intorno a casa", "Around home"), (r, home)
   needs: ["events", "lightning", "cities", "week", "station", "stations", "running", "boards", "cuts", "line", "atlas", "networks", "air", "airStations", "fires", "smoke", "news"],
 });
 const beyond = wider(stageOf("beyond", L("Più lontano", "Further away"), (r, home) => r.open.filter((s) => !nearUs(s, home)), () => EUROPE, L("Nessuna situazione di rilievo in Europa, nei dati raccolti.", "No situation of note in Europe, in the data collected.")), {
-  close: false, title: L("L’Europa in breve", "Europe in short"), none: L("Nessun fatto di rilievo in Europa", "Nothing of note in Europe"),
+  close: false, title: L("L’Europa in breve", "Europe in short"), none: L("Niente di rilievo in Europa", "Nothing of note in Europe"),
   parts: () => [[sirens, L("Ucraina", "Ukraine")], [storms], [bigQuakes], [disasters, L("Emergenze", "Emergencies")], [satnav, "GPS"], [internet, L("Reti Internet", "Internet networks")], [power, L("Rete elettrica", "Power grid")], [forces, L("Voli militari", "Military flights")]],
   needs: ["sirens", "meteoalarm", "events", "emergencies", "cells", "countries", "cloudflare", "blocked", "grid", "military"],
 });

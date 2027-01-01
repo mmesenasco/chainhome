@@ -25,7 +25,7 @@
   <a href="docs/guide.md">Guida tecnica (in inglese)</a>
 </p>
 
-![La pagina Adesso: a sinistra i fatti più importanti, al centro la mappa con pioggia e treni, a destra strade, treni, allerte e fiumi](docs/images/adesso.jpg)
+![La pagina Adesso: a sinistra gli eventi più importanti, al centro la mappa con la pioggia, a destra strade, treni, allerte e fiumi](docs/images/adesso.jpg)
 
 Piove forte sull'Appennino: la Scrivia sta salendo? La A7 è aperta? Il treno per Genova è in ritardo? A Novi è andata via la corrente o solo a casa mia?
 
@@ -33,7 +33,7 @@ Le risposte esistono già, sparse su decine di siti diversi. **Chainhome le mett
 
 ## Perché usarlo
 
-- **Prima ciò che conta.** Al massimo dieci fatti, ordinati per gravità e distanza da casa. Il resto è a un clic.
+- **Prima ciò che conta.** Al massimo dieci eventi, ordinati per gravità e distanza da casa. Il resto è a un clic.
 - **Guarda oltre il confine.** Il maltempo arriva dalla Liguria, le code da Milano: la mappa copre tutto il Nord-Ovest.
 - **Dice che cosa è cambiato.** Nell'ultima ora, o nelle ultime 3, 12 e 24: che cosa è nuovo, che cosa peggiora, che cosa è finito.
 - **Mostra le prove.** Ogni situazione elenca le fonti a favore e contro, con l'ora. Se una fonte tace, lo scrive: il silenzio non vuol dire che va tutto bene.
