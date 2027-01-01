@@ -6,6 +6,7 @@ import time
 import numpy as np
 import pytest
 
+from chainhome import words
 from chainhome.collectors.exposed import SIDE
 from chainhome.collectors.floodmap import FloodMap
 from chainhome.collectors.meteosat import QuickFires, StormCells, heading_home
@@ -119,3 +120,14 @@ def test_water_seen_is_a_situation_of_its_own(config, db):
         {"km2": 12.5, "towns": ["Bassignana"]})]), private=False)
     [case] = floods(View(db, config, NOW))
     assert case.key == "seen" and case.facts["km2"] == 12.5 and case.proofs[0].weight == 3
+
+
+def test_what_is_seen_from_space_has_words_for_the_phone():
+    seen = {"kind": "flood", "sure": 2, "house": 1, "facts": {
+        "seen": True, "km": 9, "km2": 12.5, "towns": "Solero, Bassignana"}}
+    assert words.title(seen, True) == "Campi allagati lungo i fiumi"
+    assert "12 km² visti dal satellite, Solero, Bassignana" in words.detail(seen, True)
+    coming = {"kind": "storm", "sure": 1, "house": 1, "facts": {
+        "flash_km": None, "mm": None, "due": 1798801200}}
+    assert words.title(coming, True) == "Temporale in arrivo"
+    assert words.detail(coming, True) == "Qui intorno alle 12:00, situazione probabile."
