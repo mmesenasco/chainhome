@@ -354,7 +354,7 @@ def test_the_page_has_words_for_everything_the_rules_can_say(tmp_path):
              "hz": 49.9, "ring": "10km", "town": "Tortona", "river": "Scrivia", "what": "accident",
              "road": "A7", "zone": "Z", "risks": ["hydraulic"], "where": "area", "towns": 2,
              "signs": 2, "gone": 7, "mw": 9, "minutes": 12, "length": 2, "from": "Tortona",
-             "to": "Voghera"}
+             "to": "Voghera", "kmh": 40, "km2": 12, "due": 1}
     sources = {x for eyes in s.EYES.values() for x in eyes} | set(re.findall(
         r'Proof\("(\w+)"', rules))
     (tmp_path / "check.mjs").write_text(f"""

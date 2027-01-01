@@ -98,7 +98,7 @@ INGV: any size within 150 km, magnitude 2 or more in Italy. EMSC: 3.5 or more in
 Civil Protection alerts => Allerte della Protezione Civile
 Weather and flood alert of each zone, today and tomorrow. Colour is the level. => Allerta meteo e idraulica di ogni zona, oggi e domani. Il colore è il livello.
 Fires and heat, last day => Incendi e calore, ultimo giorno
-Hot spots seen by two NASA satellites, a few times a day, about 3 hours late. => Punti caldi visti da due satelliti NASA, poche volte al giorno, con circa 3 ore di ritardo.
+Hot spots seen by two NASA satellites, a few times a day, about 3 hours late; large fires also by Meteosat, every ten minutes. => Punti caldi visti da due satelliti NASA, poche volte al giorno, con circa 3 ore di ritardo; i fuochi grandi anche da Meteosat, ogni dieci minuti.
 new => nuovo
 familiar, such as a steelworks => già noto, come un’acciaieria
 Air alerts in Ukraine => Allarmi aerei in Ucraina
@@ -199,6 +199,25 @@ Stations of OMIRL (Liguria) within 80 km. Those of Arpa Lombardia come up to a d
 Landslide zones => Zone a rischio frana
 ISPRA, from the plans of the river basins, within 50 km: yellow and orange low and medium hazard, red high, purple very high. Not what is happening now. => ISPRA, dai piani di bacino, entro 50 km: giallo e arancione rischio basso e medio, rosso elevato, viola molto elevato. Non è ciò che accade adesso.
 Flood zones => Zone allagabili
+Water seen from space => Acqua vista dal satellite
+Radar of Sentinel-1, every other day, some hours late. Bright blue: water in the flood zones of the rivers. Grey: in the fields, such as the rice fields from March to June. => Radar di Sentinel-1, un giorno sì e uno no, con qualche ora di ritardo. Azzurro vivo: acqua nelle zone allagabili dei fiumi. Grigio: nei campi, come le risaie da marzo a giugno.
+Storms and where they go => Temporali e dove vanno
+Outline, direction and speed of each storm cloud, from Meteosat every 15 minutes. A dot marks those with lightning. => Contorno, direzione e velocità di ogni nube temporalesca, da Meteosat ogni 15 minuti. Un punto segna quelle con fulmini.
+Thunderstorm => Temporale
+Storm cloud, no lightning => Nube temporalesca, senza fulmini
+Just born => Appena nato
+Growing => In crescita
+At its height => Nel pieno
+Fading => In esaurimento
+Almost still => Quasi fermo
+Goes => Va
+Here in => Qui tra
+Flashes => Fulmini
+Cloud top => Cima della nube
+It may turn or die out on the way. => Può cambiare strada o spegnersi prima.
+storms => temporali
+storm on its way => temporale in arrivo
+water seen from space => acqua vista dal satellite
 ISPRA, within 50 km: light blue rarely, blue every 100 or 200 years, violet more often. Not what is happening now. => ISPRA, entro 50 km: azzurro di rado, blu ogni 100 o 200 anni, viola più spesso. Non è ciò che accade adesso.
 Wind => Vento
 Ten metres above the ground, from the Italian model ICON-2I, made again every three hours. The grains move with the wind; colours are its strength. Italy and the seas around it. => A dieci metri da terra, dal modello italiano ICON-2I, rifatto ogni tre ore. I tratti si muovono con il vento, i colori ne indicano la forza. Italia e mari intorno.
@@ -822,6 +841,7 @@ const SENTENCES = [
   [/^(Electricity used in Italy|Electricity from the north|Price of electricity in the north): (.*), usually (.*)$/, (m, a, b, c) => `${{ "Electricity used in Italy": "Elettricità consumata in Italia", "Electricity from the north": "Elettricità dai Paesi a nord", "Price of electricity in the north": "Prezzo dell’elettricità al nord" }[a]}: ${b}, di solito ${c}`],
   [/^Italy uses (\d+)% less electricity than (?:expected|forecast)(.*)$/, "L’Italia consuma il $1% di elettricità in meno del previsto$2"], [/^([RSG]\d) (radio blackout|solar radiation storm|geomagnetic storm)$/, (m, a, b) => `${a} ${say(b)}`], [/^European grid frequency (low|high): (.*)$/, (m, a, b) => `Frequenza della rete europea ${say(a)}: ${b}`],
   [/^Power cut at (.*): (\d+) customers$/, "Guasto elettrico a $1: $2 clienti"], [/^(\d+) trains cancelled or at least (\d+) minutes late nearby$/, "$1 treni della zona soppressi o con almeno $2 minuti di ritardo"], [/^Strike, (.*?): (.*)$/, (m, a, b) => `Sciopero, ${say(a)}: ${b}`],
+  [/^(\d+) km\/h towards ([NSEW]+)$/, (m, a, b) => `${a} km/h verso ${POINT[b] || b}`], [/^Fire seen for (\d+) minutes, (\d+) MW$/, "Fuoco visto per $1 minuti, $2 MW"], [/^Thunderstorm heading home, about (\d+) minutes away$/, "Temporale verso casa, tra circa $1 minuti"], [/^Flood seen from space, (.*) km² along the rivers$/, "Campi allagati visti dal satellite, $1 km² lungo i fiumi"],
   [/^New heat source, (?:under 1|(\d+)) MW$/, (m, n) => `Nuova fonte di calore, ${n || "meno di 1"} MW`], [/^Air alert in most of Ukraine$/, "Allarme aereo in gran parte dell’Ucraina"], [/^Air alert in (.*), Ukraine$/, "Allarme aereo in $1, Ucraina"], [/^Heavy rain at (.*): (.*) mm in 24 h$/, "Pioggia forte a $1: $2 mm in 24 ore"],
   [/^(.*): drop seen by (.*)$/, (m, a, b) => `${land(a)}: calo visto da ${b}`], [/^The Internet line of the house was down for (\d+) minutes(.*)$/, "La linea Internet di casa è stata ferma per $1 minuti$2"], [/^(\d+) of (\d+) probes (?:around home|of (.*)) went off together$/, (m, a, b, c) => `${a} sonde su ${b} ${c ? `di ${c}` : "della zona"} spente insieme`],
   [/^Fewer networks answer: (.*)$/, "Rispondono meno reti: $1"], [/^Traffic of the exchange in (.*) fell by half$/, "Dimezzato il traffico del nodo di $1"], [/^(.*) reports a fault: (.*)$/, "$1 segnala un guasto: $2"], [/^(.*) squawks (\d+) \((.*)\)$/, "$1 trasmette il codice $2 ($3)"],
