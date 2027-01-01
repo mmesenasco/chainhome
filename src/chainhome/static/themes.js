@@ -249,15 +249,21 @@ const strikes = {
 };
 
 const LEVEL = [L("sotto le soglie", "below the thresholds"), L("sopra la soglia di attenzione", "above the attention level"), L("sopra la soglia di guardia", "above the warning level"), L("sopra la soglia di pericolo", "above the danger level")];
+// Without official thresholds a level is set against the months that are known.
+export function usualLevel({ value, usual: u }) {
+  if (!u || u.high - u.mean < 0.1) return null;
+  const share = (value - u.mean) / (u.high - u.mean);
+  return { high: share >= 0.9, text: share >= 0.9 ? L("vicino al massimo degli ultimi mesi", "close to the highest of the last months") : share >= 0.45 ? L("più alto del solito", "higher than usual") : value <= u.low + 0.05 ? L("fra i più bassi degli ultimi mesi", "among the lowest of the last months") : L("nella norma", "as usual") };
+}
 const rivers = {
   id: "rivers", name: L("Fiumi", "Rivers"), replay: true, needs: ["stations", "flood", "records"], sources: ["arpa_rivers", "emilia_rivers", "lombardy_rivers", "omirl"], view: (d, home) => around(home, 48),
   build(d, home) {
-    const all = near(list(d.stations).filter((f) => f.properties.kind === "level_m" && f.properties.value != null && now() - f.properties.ts < 6 * HOUR), home, 75);
+    const all = near(list(d.stations).filter((f) => f.properties.kind === "level_m" && f.properties.value != null && now() - f.properties.ts < 6 * HOUR), home, d.wide || 75);
     const mark = (x) => {
-      const p = x.p, levels = (p.thresholds || []).filter((v) => v != null), bare = !levels.length, trend = p.change_1h == null ? null : Math.abs(p.change_1h) < 0.03 ? L("fermo", "steady") : p.change_1h > 0 ? L(`in salita, ${number(p.change_1h * 100)} cm in un’ora`, `rising, ${number(p.change_1h * 100)} cm in an hour`) : L(`in calo, ${number(-p.change_1h * 100)} cm in un’ora`, `falling, ${number(-p.change_1h * 100)} cm in an hour`);
-      return { id: `river-${p.series}`, at: x.at, shape: "drop", tone: bare ? "quiet" : ["theme", "mid", "bad", "bad"][p.over] || "theme", size: p.over > 0 ? 1.3 : bare ? 0.8 : 1, tag: { code: p.name, who: "", move: `${number(p.value, 2)} m${p.over > 0 ? `, ${LEVEL[p.over]}` : ""}`, short: p.name },
-        title: p.river && !p.name.toLowerCase().includes(p.river.toLowerCase()) ? `${p.river}, ${p.name}` : p.name, detail: `${number(p.value, 2)} m, ${bare ? L("senza soglie ufficiali", "no official thresholds") : LEVEL[p.over || 0]}`,
-        rows: [[L("Andamento", "Trend"), trend], [L("Misurato", "Measured"), when(p.ts)]].filter((r) => r[1]), gauge: levels.length === 3 ? { value: p.value, thresholds: levels } : null,
+      const p = x.p, levels = (p.thresholds || []).filter((v) => v != null), bare = !levels.length, held = bare ? usualLevel(p) : null, trend = p.change_1h == null ? null : Math.abs(p.change_1h) < 0.03 ? L("fermo", "steady") : p.change_1h > 0 ? L(`in salita, ${number(p.change_1h * 100)} cm in un’ora`, `rising, ${number(p.change_1h * 100)} cm in an hour`) : L(`in calo, ${number(-p.change_1h * 100)} cm in un’ora`, `falling, ${number(-p.change_1h * 100)} cm in an hour`);
+      return { id: `river-${p.series}`, at: x.at, shape: "drop", tone: held?.high ? "mid" : bare ? "quiet" : ["theme", "mid", "bad", "bad"][p.over] || "theme", size: p.over > 0 ? 1.3 : bare ? 0.8 : 1, tag: { code: p.name, who: "", move: `${number(p.value, 2)} m${p.over > 0 ? `, ${LEVEL[p.over]}` : ""}`, short: p.name },
+        title: p.river && !p.name.toLowerCase().includes(p.river.toLowerCase()) ? `${p.river}, ${p.name}` : p.name, detail: `${number(p.value, 2)} m, ${bare ? held?.text || L("senza soglie ufficiali", "no official thresholds") : LEVEL[p.over || 0]}`,
+        rows: [[L("Andamento", "Trend"), trend], [L("Di solito", "Usually"), held ? L(`${number(p.usual.mean, 2)} m; massimo ${number(p.usual.high, 2)} m dal ${longDay(p.usual.since)}`, `${number(p.usual.mean, 2)} m; highest ${number(p.usual.high, 2)} m since ${longDay(p.usual.since)}`) : null], [L("Misurato", "Measured"), when(p.ts)]].filter((r) => r[1]), gauge: levels.length === 3 ? { value: p.value, thresholds: levels } : null,
         note: p.value < 0 ? L("Lo zero è un segno di riferimento, non il fondo: sotto zero il fiume è solo basso.", "Zero is a reference mark, not the river bed: below zero the river is just low.") : "" };
     };
     const high = all.filter((x) => x.p.over > 0).sort((a, b) => b.p.over - a.p.over || a.d - b.d), known = all.filter((x) => x.p.thresholds?.some((v) => v != null));

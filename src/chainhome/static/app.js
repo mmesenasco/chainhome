@@ -653,7 +653,7 @@ function riverCard(p, values) {
   return { title: p.name, tag: p.over == null ? [RIVER_BARE, "No thresholds published"] : [RIVER[p.over], STAGES[p.over]],
     rows: [["River", p.river], ["Level", m(p.value)], ["Last hour", p.change_1h == null ? null : sign(p.change_1h)],
       ...names.map((n, i) => [`${n} level`, t[i] == null ? null : m(t[i])]),
-      ["Still missing", next >= 0 ? `${(t[next] - p.value).toFixed(2)} m to ${names[next].toLowerCase()}` : null], ["Read", ago(p.ts)]],
+      ["Usually", nested(p.usual) ? `${m(nested(p.usual).mean)}, highest ${m(nested(p.usual).high)}` : null], ["Still missing", next >= 0 ? `${(t[next] - p.value).toFixed(2)} m to ${names[next].toLowerCase()}` : null], ["Read", ago(p.ts)]],
     chart: values?.length > 2 ? levelChart(values, t) : null,
     notes: [p.over == null ? "The zero of a gauge is arbitrary: without thresholds only the change says something." : ""] };
 }

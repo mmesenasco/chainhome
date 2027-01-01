@@ -312,3 +312,16 @@ def test_every_script_can_be_read(script, tmp_path):
     copy.write_text((STATIC / script).read_text("utf-8"), "utf-8")
     done = subprocess.run([NODE, "--check", str(copy)], capture_output=True, text=True)  # noqa: S603
     assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.skipif(not NODE, reason="needs node")
+def test_a_level_without_thresholds_is_set_against_the_months_before(tmp_path):
+    out = run(tmp_path, """
+      const { usualLevel } = await import("./themes.js");
+      const usual = { since: "2026-06-02", low: 0.5, mean: 1, high: 3 };
+      console.log(JSON.stringify([2.9, 2, 1.1, 0.52].map((value) => usualLevel({ value, usual }))
+        .concat(usualLevel({ value: 1 }))));
+    """)
+    assert [x and (x["high"], x["text"]) for x in out] == [
+        (True, "close to the highest of the last months"), (False, "higher than usual"),
+        (False, "as usual"), (False, "among the lowest of the last months"), None]
