@@ -39,7 +39,8 @@ FAMILY = {"emsc": "ingv", "networks": "ioda", "adsb_area": "adsb", "adsb_militar
           "air_piedmont": "air_stations", "air_measured": "air_stations"}
 # Without its first source a situation cannot be seen to end: it stays open, but not for ever.
 EYES = {"quake": ("ingv", "emsc"), "storm": ("lightning",), "flood": ("arpa_rivers",),
-        "fire": ("fires", "local_news"), "power": ("power_cuts",), "line": ("home_line",),
+        "fire": ("fires", "fires_now", "local_news"), "power": ("power_cuts",),
+        "line": ("home_line",),
         "network": ("networks", "atlas"), "trains": ("trains", "rail"), "road": ("roads",),
         "air": ("air_piedmont", "air_measured"), "warning": ("dpc_bulletin",), "grid": ("grid",),
         "gnss": ("adsb_area",), "space": ("noaa_scales",), "tension": ("adsb_military",),
@@ -263,6 +264,10 @@ def storms(v: View) -> list[Case]:
             "title": e["title"], "km": round(e["km"])}))
         level = max(level, e["severity"])
         house = max(house, 1 if e["km"] <= 40 else 0)
+    for e in sorted(v.events("storm_coming", 1800), key=lambda e: e["data"]["due"])[:1]:
+        proofs.append(Proof("storm_cells", "coming", MEASURES, e["ts"], {
+            k: e["data"][k] for k in ("due", "km", "kmh", "to")}))
+        level, house = max(level, 1), max(house, 1)
     if not proofs:
         return []
     start = min([p.ts for p in proofs] + [e["ts"] for e in v.events("lightning", HOUR)])
@@ -285,7 +290,9 @@ def storms(v: View) -> list[Case]:
                   default={})
     return [Case("storm", "home", max(level, 1), house, start, seen, v.lat, v.lon, proofs,
                  {"flash_km": round(min(f[2] for f in flashes)) if flashes else None,
-                  "mm": wettest.get("mm"), "name": wettest.get("name")}, quiet=5400)]
+                  "mm": wettest.get("mm"), "name": wettest.get("name"),
+                  "due": next((p.facts["due"] for p in proofs if p.code == "coming"), None)},
+                 quiet=5400)]
 
 
 SMOG = re.compile(r"polveri|smog|\bpm ?(?:10|2[.,]5)\b|qualità dell.aria", re.I)
@@ -340,6 +347,9 @@ def floods(v: View) -> list[Case]:
         if (a := v.alert()) and a["risks"].get("hydraulic"):
             proofs.append(Proof("dpc_bulletin", "alert", HINTS, a["ts"],
                                 {"level": a["risks"]["hydraulic"]}))
+        for e in v.events("water_seen", 2 * DAY, 60)[-1:]:
+            proofs.append(Proof("flood_seen", "water_seen", STATES, e["ts"], {
+                "km2": e["data"]["km2"], "towns": ", ".join(e["data"]["towns"][:3])}))
         basin = next((b for b in ("Scrivia", "Curone", "Orba") if b in river), None)
         if basin and (mm := v.ahead(basin, "mm", 12)) >= 15:
             proofs.append(Proof("rain_forecast", "rain_upstream", HINTS, v.now, {"mm": mm}))
@@ -352,6 +362,12 @@ def floods(v: View) -> list[Case]:
                         top["lat"], top["lon"], proofs,
                         {"river": river, "name": top["name"], "over": top["over"],
                          "metres": top["value"], "change": top["change"]}, quiet=3 * HOUR))
+    # Water still out of its bed, where no gauge is over its threshold any more, or none stands.
+    for e in v.events("water_seen", 2 * DAY, 60)[-1:] if not out else []:
+        facts = {"km2": e["data"]["km2"], "towns": ", ".join(e["data"]["towns"][:3])}
+        out.append(Case("flood", "seen", 2, 1 if e["km"] <= 15 else 0, e["ts"], e["ts"], e["lat"],
+                        e["lon"], [Proof("flood_seen", "water_seen", STATES, e["ts"], facts)],
+                        {"seen": True, "km": round(e["km"]), **facts}, quiet=2 * DAY))
     return out
 
 
@@ -365,13 +381,32 @@ def plants(lat: float, lon: float, km: float) -> list[str]:
     return [name for (x, y), name in kept if distance_km(lat, lon, y, x) <= km]
 
 
+def live(e: dict[str, Any]) -> Proof:
+    """A fire followed every ten minutes."""
+    d = e["data"]
+    return Proof("fires_now", "burning", MEASURES, e["ts"], {
+        "mw": d["now"], "km": round(e["km"]), "minutes": (e["ts"] - d["first"]) // 60})
+
+
 def fires(v: View) -> list[Case]:
     out = []
     # A place burning in the news and one seen from space are one fire if close in space and time.
     stories = v.stories(("fire",), 1.5 * DAY, 60)
-    for e in v.events("heat", DAY, 60):
+    heat = v.events("heat", DAY, 60)
+    passing = [e for e in heat if e["source"] == "fires"]
+    always = [e for e in heat if e["source"] == "fires_now"]  # the satellite that stands still
+    for e in passing + always:
         mw, at = e["data"]["mw"], (e["lat"], e["lon"])
-        proofs = [Proof("fires", "heat", MEASURES, e["ts"], {"mw": mw, "km": round(e["km"])})]
+        if e in passing:
+            proofs = [Proof("fires", "heat", MEASURES, e["ts"], {"mw": mw, "km": round(e["km"])})]
+            for x in [x for x in always if distance_km(*at, x["lat"], x["lon"]) <= 4]:
+                proofs.append(live(x))
+                mw = max(mw, x["data"]["mw"])
+                always.remove(x)
+        elif e not in always:
+            continue
+        else:
+            proofs = [live(e)]
         told = [x for x in stories if distance_km(*at, x["lat"], x["lon"]) <= 10]
         stories = [x for x in stories if x not in told]
         proofs += [paper(x, MEASURES) for x in told[:3]] + around(v, at, 8)

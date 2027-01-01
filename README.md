@@ -83,6 +83,9 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `lightning` | Lightning over Europe, from Meteosat | 7 min | 5 to 10 minutes late; places within several kilometres, flashes inside clouds included |
 | `clouds` | Infrared picture of the clouds over Europe | 15 min | One every half hour, kept for a day; low clouds and fog do not show |
 | `fires` | Fires and other heat sources over Europe, from two satellites; with the forecast wind, where their smoke would go in the next six hours | 90 min | NASA FIRMS; about 3 hours late, blind under clouds; tells a familiar source from a new one |
+| `fires_now` | Large fires over Europe, followed every ten minutes with their power | 10 min | Meteosat, through EUMETView; about half an hour late, notices only large fires; told only when seen twice |
+| `storm_cells` | Outline, direction, speed and age of each storm cloud over Europe, and whether one with lightning comes towards home | 10 min | Meteosat and NWC SAF, through EUMETView; a new scan every 15 minutes |
+| `flood_seen` | Water on the ground within 50 km, by day, by night and through cloud | 1 h | Copernicus GFM, radar of Sentinel-1, CC BY 4.0; a pass about every other day, some hours late |
 | `sirens` | Air alerts in Ukraine, by region | 3 min | Two **unofficial** services, one in reserve; never use it for safety |
 | `easa_airspace` | EASA bulletins on airspace over conflict zones | 6 h | |
 | `infrastructure` | Submarine cables and landing points, pipelines, platforms, wind farms, military areas at sea, nuclear plants | 7 days | TeleGeography, **non-commercial use only** (CC BY-NC-SA), and EMODnet; no military areas for Italy |
@@ -357,6 +360,11 @@ weather, fires, air alerts, air pollution and mesh nodes, with rings at 50, 150 
 - Windy webcams need your own free key, which stays on the server and is never sent to the page. The
   picture opens from Windy when you ask, is never stored, and links back to Windy as its terms ask.
   Without a key the layer is hidden.
+- Water seen from space is a flood when at least 3 km² of it, and 60% of all that is seen, stands in the official flood
+  zones. Tried on a year of maps and on two real floods: in those of November 2019 and October 2020 the share was 97% or
+  more, in the rice fields of spring at most 46%.
+- A storm seen by Meteosat is told when it has lightning and its outline, moved at its own speed, reaches home within two
+  hours.
 - A thunderstorm becomes an event when lightning is seen within 50 km of home, more serious within
   15 km. It is one event until 45 minutes pass without a flash. Do not use it to decide whether it is safe outdoors.
 - A heat source is "familiar" when it was seen in the same place at least four days apart, as a
@@ -505,6 +513,7 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 | `/api/now/NAME` | Present state of `fires`, `sirens`, `easa_airspace`, `road_flow`, `cameras` or `webcams`, GeoJSON |
 | `/api/replay?hours=` | Paths, GNSS quality, river levels and air alerts of the last hours, to play back |
 | `/api/lightning?hours=` | Places with lightning: time, latitude, longitude, flashes in five minutes |
+| `/api/flood_seen` | The water seen by the last passes of the radar satellite, with its pictures |
 | `/api/clouds` | Satellite pictures of the clouds and where to lay them |
 | `/api/webcams/ID` | Present picture of a Windy webcam |
 | `/api/place?lat=&lon=` | Name of the place at a point |

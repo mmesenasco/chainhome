@@ -9,7 +9,7 @@ const HOUR = 3600;
 // here: most of it is not going on now, and the engine already uses the accidents and the fires.
 const STEPS = [
   ["now/ours", "", 400, true], ["travel/roads", "road", 60, true], ["travel/trains", "train", 60], ["energy/cuts", "power", 60],
-  ["water/rivers", "water", 60, true], ["water/alerts", "weather", 60], ["water/wind", "weather", 60], ["land/fires", "fire", 60, true], ["land/quakes", "quake", 150, true],
+  ["water/rivers", "water", 60, true], ["water/seen", "water", 60], ["water/alerts", "weather", 60], ["water/wind", "weather", 60], ["land/fires", "fire", 60, true], ["land/quakes", "quake", 150, true],
   ["internet/line", "net", 60], ["internet/area", "net", 60],
 ];
 const KIND = { quake: "quake", storm: "weather", flood: "water", fire: "fire", power: "power", line: "net", network: "net", trains: "train", road: "road", air: "air", warning: "weather", grid: "power", gnss: "sky", space: "sky", tension: "sky", aircraft: "sky", disaster: "quake" };
@@ -87,7 +87,7 @@ export function things(layer, data, home) {
 
 // Everything else, in one line each: the answer that each step of the guided paths gives.
 export const BOARD = [
-  { name: L("Intorno a casa", "Around home"), steps: ["water/rain", "water/week", "water/temperatures", "water/wind", "water/rivers", "land/air", "travel/roads", "travel/trains", "energy/cuts", "internet/line", "internet/online", "sky/overhead", "land/quakes", "land/fires", "energy/tariff", "energy/fuels", "news/facts"] },
+  { name: L("Intorno a casa", "Around home"), steps: ["water/rain", "water/week", "water/temperatures", "water/wind", "water/rivers", "water/seen", "land/air", "travel/roads", "travel/trains", "energy/cuts", "internet/line", "internet/online", "sky/overhead", "land/quakes", "land/fires", "energy/tariff", "energy/fuels", "news/facts"] },
   { name: L("Più lontano", "Further away"), steps: ["sky/military", "sea/watch", "europe/sirens", "europe/storms", "energy/power", "internet/internet"] },
 ];
 export const step = (path) => { const s = stageOf(path); return { path, name: path === "news/facts" ? L("Notizie", "News") : path === "internet/internet" ? L("Internet nel mondo", "The Internet in the world") : path === "land/fires" ? L("Incendi", "Fires") : path === "energy/cuts" ? L("Corrente", "Electricity") : path === "europe/storms" ? L("Maltempo in Europa", "Bad weather in Europe") : s.name, needs: s.needs, sources: s.sources || [], view: s.view, build: (data, home) => s.build(data, home) }; };

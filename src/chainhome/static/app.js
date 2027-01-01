@@ -43,7 +43,7 @@ const RAIL = { stopped: TONES.bad, slowed: TONES.mid };
 const CONVOY = shape(`<path d="M1.500 9.500C5 9.500 8 7 14 5.500" stroke="${TONES.ok}" stroke-width="4" fill="none" stroke-dasharray="3.600 .7"/>`);
 const LATE = [TONES.ok, TONES.mid, TONES.bad];
 const HEAT = { fresh: "#FF9F5C", familiar: TONES.quiet }, ALERT = TONES.bad, AIRSPACE = "#d58cff";
-const EXTRA = { sigmet: "#c9a7ff", navarea: "#ff9f6b", travel: "#ff7a8a", telecom: "#7fd6ff", overhead: "#b9c2cf", power_cut: "#ffd84d", meteoalarm: "#ff9a3d", disaster: "#ff5d73", seveso: "#c6ff6b", electricity: "#ffe07a", plant: "#ff9f6b", smoke: "#c3b8ae", thermometer: "#7fd6ea", fuel: "#7fe0c3", air_station: "#6fdca4", wind_station: "#9fd8ff", charging: "#ffd84d", jam: "#ff8a5c" };
+const EXTRA = { sigmet: "#c9a7ff", navarea: "#ff9f6b", travel: "#ff7a8a", telecom: "#7fd6ff", overhead: "#b9c2cf", power_cut: "#ffd84d", meteoalarm: "#ff9a3d", disaster: "#ff5d73", seveso: "#c6ff6b", electricity: "#ffe07a", plant: "#ff9f6b", smoke: "#c3b8ae", storm: "#ffb13d", thermometer: "#7fd6ea", fuel: "#7fe0c3", air_station: "#6fdca4", wind_station: "#9fd8ff", charging: "#ffd84d", jam: "#ff8a5c" };
 const WET = ["#77828d", "#74c2f0", "#4f7dff", SEVERITY[2]]; // dry, rain, much rain, over a threshold
 const MARINE = { cable: "#5f7fa8", surveyed: "#8fd0ff", landing: "#8fd0ff", pipeline: "#c98f5a", platform: "#e0b080", wind: "#7fc7a0", military: "#d06a7c", nuclear: "#d8e06a" };
 // A line of a legend is also a filter: name, colour, and the test that finds its marks on the map.
@@ -66,6 +66,7 @@ const LAYERS = [
   { id: "webcams", label: "Weather and town webcams", about: "Webcams of weather, rivers, ports, mountains and towns within 500 km, provided by windy.com.", icon: WEBCAM, map: ["webcams"] },
   { id: "lightning", label: "Lightning, last hour", about: "Seen by the Meteosat satellite, within several kilometres.", icon: BOLT, map: ["lightning"], kind: (k) => k === "lightning",
     legend: [["last 10 minutes", FLASH[0], band("age", -9999, 600)], ["last half hour", FLASH[1], band("age", 600, 1800)], ["older", FLASH[2], band("age", 1800, 1e6)]] },
+  { id: "storm", label: "Storms and where they go", about: "Outline, direction and speed of each storm cloud, from Meteosat every 15 minutes. A dot marks those with lightning.", icon: square(EXTRA.storm), map: ["x-storm", "x-storm-dot"], kind: (k) => k === "storm_coming" },
   { id: "clouds", label: "High clouds", about: "Infrared picture from Meteosat. Low clouds and fog do not show.", icon: square("#cfd6de"), map: [] },
   { id: "aircraft", label: "Military and rescue", about: "Military over Europe; state, rescue and police within 460 km of home.", icon: plane("#d5dade"), map: ["trails", "aircraft"],
     legend: [["surveillance", "#4cc9ba", has("role", "recon", "awacs")], ["tanker", "#b79cff", has("role", "tanker")], ["combat", "#ff9fb2", has("role", "combat")], ["transport", "#d5dade", has("role", "transport")],
@@ -77,7 +78,7 @@ const LAYERS = [
   { id: "gnss", label: "Poor GNSS quality", about: "Squares where several aircraft had poor satellite navigation: can be jamming.", icon: square("#b0444a"), map: ["gnss"] },
   { id: "quake", label: "Earthquakes", about: "INGV: any size within 150 km, magnitude 2 or more in Italy. EMSC: 3.5 or more in the rest of Europe. Also shakes felt by the nearest seismograph, whatever made them.", icon: dot(TONES.quiet), kind: (k) => !OTHER_KINDS.has(k) },
   { id: "alert", label: "Civil Protection alerts", about: "Weather and flood alert of each zone, today and tomorrow. Colour is the level.", icon: dot(SEVERITY[1]), kind: (k) => k === "weather_alert" || k === "heavy_rain" },
-  { id: "fires", label: "Fires and heat, last day", about: "Hot spots seen by two NASA satellites, a few times a day, about 3 hours late.", icon: drawing("flame", HEAT.fresh), map: ["fires"], kind: (k) => k === "heat",
+  { id: "fires", label: "Fires and heat, last day", about: "Hot spots seen by two NASA satellites, a few times a day, about 3 hours late; large fires also by Meteosat, every ten minutes.", icon: drawing("flame", HEAT.fresh), map: ["fires"], kind: (k) => k === "heat",
     legend: [["new", HEAT.fresh, ["!", ["to-boolean", ["get", "familiar"]]]], ["familiar, such as a steelworks", HEAT.familiar, ["to-boolean", ["get", "familiar"]]]] },
   { id: "sirens", label: "Air alerts in Ukraine", about: "Stronger red: whole region. Faint: part of it, or on alert for more than a month.", icon: square(ALERT), map: ["sirens", "sirens-edge"], kind: (k) => k === "air_alert" },
   { id: "airspace", label: "Airspace warnings", about: "EASA bulletins on where it is dangerous to fly.", icon: ring(AIRSPACE), map: ["airspace"], kind: (k) => k === "airspace_warning" },
@@ -113,6 +114,7 @@ const LAYERS = [
   { id: "thermometer", label: "Thermometers", about: "Stations of Liguria (OMIRL) and Piedmont (Arpa, an hour late) around home: degrees, or centimetres of snow where they measure only that.", icon: dot(EXTRA.thermometer), map: ["x-thermometer", "x-thermometer-dot", "thermometer-label"] },
   { id: "smoke", label: "Smoke, where it would go", about: "For each new heat source of the last 12 hours within 150 km: where the forecast wind would carry smoke in the next six hours. Not a measure: something may not be burning.", icon: square(EXTRA.smoke), map: ["x-smoke", "x-smoke-dot"] },
   { id: "slides", label: "Landslide zones", about: "ISPRA, from the plans of the river basins, within 50 km: yellow and orange low and medium hazard, red high, purple very high. Not what is happening now.", icon: square("#e2553c"), map: ["slides"] },
+  { id: "flood_seen", label: "Water seen from space", about: "Radar of Sentinel-1, every other day, some hours late. Bright blue: water in the flood zones of the rivers. Grey: in the fields, such as the rice fields from March to June.", icon: square("#28c8ff"), map: ["flood_seen"], kind: (k) => k === "water_seen" },
   { id: "flood", label: "Flood zones", about: "ISPRA, within 50 km: light blue rarely, blue every 100 or 200 years, violet more often. Not what is happening now.", icon: square("#3882f6"), map: ["flood"] },
   { id: "wind", label: "Wind", about: "Ten metres above the ground, from the Italian model ICON-2I, made again every three hours. The grains move with the wind; colours are its strength. Italy and the seas around it.", icon: square("#38bdb2"), map: [] },
   { id: "gauges", label: "Rain in 24 hours", about: "Rain gauges of Arpa Piemonte, about an hour and a half late, against the amounts beyond which the region expects damage.", icon: dot(WET[1]), map: ["gauges", "gauge-labels"],
@@ -131,25 +133,25 @@ const LAYERS = [
 const GROUPS = [
   { id: "sky", label: "Sky", layers: ["aircraft", "overhead", "circling", "emergency", "gnss", "airspace", "sigmet"] },
   { id: "sea", label: "Sea", layers: ["ships", "traffic", "navarea", "cables", "energy", "ranges"] },
-  { id: "meteo", label: "Weather", layers: ["radar", "lightning", "clouds", "weather", "wind", "wind_station", "thermometer", "gauges", "air", "air_station", "meteoalarm"] },
+  { id: "meteo", label: "Weather", layers: ["radar", "lightning", "storm", "clouds", "weather", "wind", "wind_station", "thermometer", "gauges", "air", "air_station", "meteoalarm"] },
   { id: "roads", label: "Roads and railways", layers: ["roads", "jam", "flow", "rail", "running", "trains", "strikes"] },
   { id: "cameras", label: "Cameras", layers: ["cameras", "webcams"] },
-  { id: "hazards", label: "Fires, floods, earthquakes", layers: ["fires", "smoke", "seveso", "rivers", "flood", "slides", "alert", "quake", "disaster"] },
+  { id: "hazards", label: "Fires, floods, earthquakes", layers: ["fires", "smoke", "seveso", "rivers", "flood_seen", "flood", "slides", "alert", "quake", "disaster"] },
   { id: "conflict", label: "Conflict", layers: ["sirens", "travel", "news"] },
   { id: "power", label: "Energy", layers: ["electricity", "plant", "power_cut", "grid", "fuel", "charging", "nuclear"] },
   { id: "networks", label: "Networks", layers: ["line", "probes", "telecom", "online", "outage", "cyber", "space", "mesh"] },
 ];
-const SHORT = { radar: "radar", roads: "incidents", rail: "railways", running: "trains", trains: "stations", strikes: "strikes", flow: "traffic speed", cameras: "roads", webcams: "weather and towns", lightning: "lightning", clouds: "clouds", aircraft: "military and rescue",
+const SHORT = { radar: "radar", roads: "incidents", rail: "railways", running: "trains", trains: "stations", strikes: "strikes", flow: "traffic speed", cameras: "roads", webcams: "weather and towns", lightning: "lightning", storm: "storms", clouds: "clouds", aircraft: "military and rescue",
   ships: "of interest", traffic: "other ships", gnss: "GNSS", quake: "earthquakes", alert: "Civil Protection", fires: "fires", sirens: "air alerts", airspace: "airspace", grid: "power grid", outage: "internet", circling: "circling",
-  emergency: "emergencies", space: "space weather", news: "news", rivers: "rivers", weather: "cities", wind: "wind", thermometer: "thermometers", smoke: "smoke", gauges: "rain gauges", air: "air pollution", cables: "cables", energy: "pipelines, wind", ranges: "military areas", nuclear: "nuclear", mesh: "mesh", line: "our line", probes: "probes", online: "services", cyber: "security", sigmet: "weather aloft", navarea: "warnings to ships", travel: "travel", telecom: "data centres and masts", overhead: "airliners", power_cut: "power cuts", plant: "power plants", meteoalarm: "warnings in Europe", disaster: "large emergencies", seveso: "dangerous plants", electricity: "electricity", fuel: "fuel", air_station: "air stations", charging: "charging points", jam: "queues", wind_station: "wind stations", slides: "landslide zones", flood: "flood zones" };
+  emergency: "emergencies", space: "space weather", news: "news", rivers: "rivers", weather: "cities", wind: "wind", thermometer: "thermometers", smoke: "smoke", gauges: "rain gauges", air: "air pollution", cables: "cables", energy: "pipelines, wind", ranges: "military areas", nuclear: "nuclear", mesh: "mesh", line: "our line", probes: "probes", online: "services", cyber: "security", sigmet: "weather aloft", navarea: "warnings to ships", travel: "travel", telecom: "data centres and masts", overhead: "airliners", power_cut: "power cuts", plant: "power plants", meteoalarm: "warnings in Europe", disaster: "large emergencies", seveso: "dangerous plants", electricity: "electricity", fuel: "fuel", air_station: "air stations", charging: "charging points", jam: "queues", wind_station: "wind stations", slides: "landslide zones", flood: "flood zones", flood_seen: "water seen from space" };
 // Presets: which layers, and where to look. What the reader then changes is kept with each preset.
 const VIEWS = {
   alert: { label: "Alert", title: "Only what is out of the ordinary: warnings, accidents, faults and readings beyond their limits", place: "home", odd: true,
-    on: ["roads", "jam", "rail", "running", "trains", "strikes", "flow", "rivers", "gauges", "wind_station", "air_station", "alert", "lightning", "meteoalarm", "disaster", "fires", "smoke", "quake", "power_cut", "grid", "electricity", "fuel", "line", "probes", "online", "outage", "cyber", "space", "emergency", "circling"] },
+    on: ["roads", "jam", "rail", "running", "trains", "strikes", "flow", "rivers", "gauges", "wind_station", "air_station", "alert", "lightning", "storm", "flood_seen", "meteoalarm", "disaster", "fires", "smoke", "quake", "power_cut", "grid", "electricity", "fuel", "line", "probes", "online", "outage", "cyber", "space", "emergency", "circling"] },
   transport: { label: "Transport", title: "Aircraft, trains, ships, roads and their cameras", place: "home",
     on: ["aircraft", "overhead", "circling", "emergency", "running", "trains", "rail", "strikes", "roads", "jam", "flow", "cameras", "ships", "traffic"] },
   weather: { label: "Weather", title: "Rain, storms, wind, rivers and warnings", place: "region",
-    on: ["radar", "lightning", "clouds", "weather", "thermometer", "wind_station", "gauges", "rivers", "alert", "meteoalarm", "sigmet", "webcams"] },
+    on: ["radar", "lightning", "storm", "clouds", "weather", "thermometer", "wind_station", "gauges", "rivers", "alert", "meteoalarm", "sigmet", "webcams"] },
   wind: { label: "Wind", title: "The wind over Italy, now and in the next twelve hours", place: "region",
     on: ["wind", "wind_station", "smoke"] },
   energy: { label: "Energy", title: "Electricity in Italy, power cuts and fuel prices", place: "italy",
@@ -164,7 +166,7 @@ const near = (f, reach) => Boolean(f.geometry) && km(home, f.geometry.coordinate
 const ODD = {
   rivers: ({ properties: p }) => p.over >= 2, gauges: ({ properties: p }) => p.level > 0, fires: ({ properties: p }) => !p.familiar,
   flow: ({ properties: p }) => p.ratio < 0.6 && p.flow > 0, trains: ({ properties: p }) => p.state === 2,
-  probes: ({ properties: p }) => p.state === 2 || p.level > 0, lightning: (f) => near(f, 150),
+  storm: ({ properties: p }) => p.home != null && p.flashes > 0, probes: ({ properties: p }) => p.state === 2 || p.level > 0, lightning: (f) => near(f, 150),
   plant: ({ properties: p }) => p.forced && p.gone >= 300, power_cut: ({ properties: p }) => p.fault && p.customers >= 10, meteoalarm: () => true, disaster: () => true,
   air_station: ({ properties: p }) => p.peaks.length > 0 || p.level >= 4, wind_station: ({ properties: p }) => p.strong, smoke: ({ properties: p }) => p.home != null,
   jam: ({ properties: p }) => p.minutes >= 5 || ["accident", "closed", "flood", "hazard"].includes(p.what), electricity: () => strained(), fuel: ({ properties: p }) => Boolean(p.why),
@@ -179,11 +181,20 @@ const ODD_EVENTS = {
 const unusual = (f) => (ODD_EVENTS[f.properties.kind] || (() => f.properties.severity >= 1))(f);
 const tagged = (id, features) => (ODD[id] ? features.map((f) => ({ ...f, properties: { ...f.properties, odd: Boolean(ODD[id](f)) } })) : features);
 // No past is kept for these: while the clock is moved back they are hidden rather than wrong.
-const LIVE_ONLY = new Set(["flow", "jam", "running", "trains", "cameras", "webcams", "traffic", "weather", "air", "mesh", "probes", "sigmet", "navarea", "travel", "telecom", "overhead", "power_cut", "meteoalarm", "disaster", "seveso", "gauges", "electricity", "plant", "fuel", "air_station", "wind_station", "thermometer", "smoke", "charging"]);
+const LIVE_ONLY = new Set(["flow", "jam", "running", "trains", "cameras", "webcams", "traffic", "weather", "air", "mesh", "probes", "sigmet", "navarea", "travel", "telecom", "overhead", "power_cut", "meteoalarm", "disaster", "seveso", "gauges", "electricity", "plant", "fuel", "air_station", "wind_station", "thermometer", "smoke", "storm", "flood_seen", "charging"]);
 const OTHER_KINDS = new Set(["weather_alert", "internet_outage", "aircraft_emergency", "aircraft_circling", "aircraft_nearby", "space_weather", "grid_frequency", "power_missing", "power_odd", "plant_down", "fuel_jump", "air_peak", "strong_wind", "news_violence",
-  "heat", "air_alert", "airspace_warning", "lightning", "road", "rail", "strike", "train_delays", "line_down", "network_drop", "service_down", "cyber_alert", "route_anomaly", "power_cut", "heavy_rain", "disaster"]);
+  "heat", "air_alert", "airspace_warning", "lightning", "road", "rail", "strike", "train_delays", "line_down", "network_drop", "service_down", "cyber_alert", "route_anomaly", "power_cut", "heavy_rain", "disaster", "storm_coming", "water_seen"]);
 // These have a layer of their own: no second mark on the map.
-const DRAWN_ELSEWHERE = new Set(["internet_outage", "aircraft_nearby", "heat", "air_alert", "airspace_warning", "lightning", "road", "rail", "strike", "train_delays", "power_cut", "disaster", "power_missing", "plant_down", "fuel_jump", "air_peak", "strong_wind"]);
+const DRAWN_ELSEWHERE = new Set(["internet_outage", "aircraft_nearby", "heat", "air_alert", "airspace_warning", "lightning", "road", "rail", "strike", "train_delays", "power_cut", "disaster", "power_missing", "plant_down", "fuel_jump", "air_peak", "strong_wind", "storm_coming", "water_seen"]);
+// Meteosat looks every ten minutes: what it sees twice and the other satellites have not seen yet is added to theirs.
+const hot = async () => {
+  const [doc, quick] = await Promise.all([get("/api/now/fires"), get("/api/now/fires_now")]), far = (a, b) => km(a.geometry.coordinates, b.geometry.coordinates);
+  return { features: [...doc.features, ...quick.features.filter((q) => !q.properties.familiar && q.properties.scans > 1 && !doc.features.some((f) => far(f, q) < 4))] };
+};
+const storms = (doc) => ({ features: doc.features.filter((f) => now() - f.properties.ts < 3600).flatMap((f) => {
+  const { ring, ...rest } = f.properties, properties = { ...rest, layer: "storm" };
+  return [{ type: "Feature", properties: { ...properties, outline: true }, geometry: { type: "Polygon", coordinates: [ring] } }, ...(rest.flashes ? [{ type: "Feature", properties, geometry: f.geometry }] : [])];
+}) });
 // Plants of which only the town is known: one ring for each town, never a dot in its square.
 function plants(doc) {
   const exact = doc.features.filter((f) => f.properties.exact), towns = new Map();
@@ -413,7 +424,7 @@ const marineCard = (p, more) => ({ title: p.name, tag: [MARINE[p.kind], thing(p)
 // ---- what happened around one point ----
 const RADII = [10, 25, 50, 100, 200];
 const KIND_NAMES = { aircraft: "aircraft", ship: "ship", gnss: "satellite navigation", weather_alert: "weather alert", internet_outage: "internet",
-  space_weather: "space weather", grid_frequency: "power grid", power_missing: "electricity in Italy", plant_down: "power plant", power_odd: "electricity in Italy", fuel_jump: "fuel", air_peak: "air", strong_wind: "wind", power_cut: "power cut", heavy_rain: "heavy rain", ground_shake: "seismograph", disaster: "large emergency", line_down: "our line", network_drop: "internet", route_anomaly: "Internet routes", service_down: "online service", cyber_alert: "security", news_violence: "news, unverified", aircraft_emergency: "aircraft emergency", aircraft_circling: "circling", heat: "seen by satellite", air_alert: "air alert", airspace_warning: "airspace", lightning: "lightning", road: "road", rail: "railway", train_delays: "trains", river: "river" };
+  space_weather: "space weather", grid_frequency: "power grid", power_missing: "electricity in Italy", plant_down: "power plant", power_odd: "electricity in Italy", fuel_jump: "fuel", air_peak: "air", strong_wind: "wind", storm_coming: "storm on its way", water_seen: "water seen from space", power_cut: "power cut", heavy_rain: "heavy rain", ground_shake: "seismograph", disaster: "large emergency", line_down: "our line", network_drop: "internet", route_anomaly: "Internet routes", service_down: "online service", cyber_alert: "security", news_violence: "news, unverified", aircraft_emergency: "aircraft emergency", aircraft_circling: "circling", heat: "seen by satellite", air_alert: "air alert", airspace_warning: "airspace", lightning: "lightning", road: "road", rail: "railway", train_delays: "trains", river: "river" };
 function openHere(at, keep) {
   const point = Array.isArray(at) ? at : [at.lng, at.lat], radius = state.here;
   const list = el("div", { className: "here" }, el("p", { textContent: "Looking…" }));
@@ -691,6 +702,7 @@ function extraCard(p) {
   if (p.layer === "plant") return { title: p.name, tag: [EXTRA.plant, p.forced ? "Stop not planned" : "Planned stop"], rows: [["Missing", `${p.gone} MW of ${p.nominal}`], ["Plant", p.town], ["Since", time(p.since)], ["Expected end", time(p.until)]], notes: ["Told by the owner to ENTSO-E, which does not always give the reason."] };
   if (p.layer === "thermometer") return { title: p.name, tag: [p.temp == null ? EXTRA.thermometer : warmth(p.temp), p.temp == null ? "Snow gauge" : `${p.temp.toFixed(1)}°`], rows: [["Humidity", p.humidity == null ? null : `${p.humidity}%`], ["Pressure", p.pressure == null ? null : `${Math.round(p.pressure)} hPa`], ["Snow", p.snow >= 1 ? `${p.snow} cm` : null], ["Height", p.alt ? `${p.alt} m` : null], ["At", time(p.ts)]] };
   if (p.layer === "smoke") return { title: "Where smoke would go", tag: [EXTRA.smoke, p.calm ? "Little wind: it would stay there" : `${p.gone} km in ${p.hours} h`], rows: [["Heat source", `${p.km} km from home, ${p.mw} MW`], ["Seen", time(p.ts)], ["At home", p.home == null ? "not expected" : p.home < 30 ? "at once" : `after ${Math.round(p.home / 30) / 2} h`]], notes: ["Worked out from the forecast wind near the ground. Higher up it can be stronger and turned, and what the satellite sees may not make smoke."] };
+  if (p.layer === "storm") return { title: p.flashes ? "Thunderstorm" : "Storm cloud, no lightning", tag: [EXTRA.storm, { born: "Just born", growing: "Growing", mature: "At its height", fading: "Fading" }[p.phase]], rows: [["Goes", p.kmh >= 8 ? `${p.kmh} km/h towards ${compass(p.to)}` : "Almost still"], ["Here in", p.home == null ? null : `${p.home} min`], ["Flashes", p.flashes || null], ["Cloud top", `${p.top}°`], ["Seen", time(p.ts)]], notes: ["It may turn or die out on the way."] };
   if (p.layer === "charging") return { title: p.name || p.operator, tag: [EXTRA.charging, p.kw >= 50 ? `Fast charging, ${p.kw} kW` : "Charging point"], rows: [["Plugs", nested(p.plugs).map(([n, kw, q]) => `${q} × ${n}${kw ? ` ${kw} kW` : ""}`).join(", ")], ["Operator", p.operator], ["Price", p.price || "not given"], ["Address", [p.address, p.town].filter(Boolean).join(", ")], ["Last seen", String(new Date(p.seen * 1000).getFullYear())]], notes: ["A list written by volunteers: check in the operator’s app."] };
   if (p.layer === "wind_station") return { title: p.name, tag: [EXTRA.wind_station, "Wind, measured"], rows: [["Wind", `${p.kmh} km/h${p.from == null ? "" : ` from ${compass(p.from)}`}`], ["Gust", p.gust ? `${p.gust} km/h` : null], ["Height", p.alt ? `${p.alt} m` : null], ["Measured", ago(p.ts)]] };
   if (p.layer === "disaster") return { title: p.name, tag: [EXTRA.disaster, p.from], rows: [["Where", p.where], ["Since", ago(p.ts)]], links: p.url ? [["Report", p.url]] : [] };
@@ -773,7 +785,7 @@ function addLayers() {
   map.addSource("air", { type: "image", url: "/static/blank.png", coordinates: [[5, 46], [6, 46], [6, 45], [5, 45]] });
   map.addSource("clouds", { type: "image", url: "/static/blank.png", coordinates: [[5, 46], [6, 46], [6, 45], [5, 45]] });
   add({ id: "clouds", type: "raster", source: "clouds", layout: { visibility: "none" }, paint: { "raster-opacity": 0.75, "raster-fade-duration": 0 } }, "borders");
-  for (const id of ["flood", "slides"]) {
+  for (const id of ["flood", "slides", "flood_seen"]) {
     map.addSource(id, { type: "image", url: "/static/blank.png", coordinates: [[5, 46], [6, 46], [6, 45], [5, 45]] });
     add({ id, type: "raster", source: id, layout: { visibility: "none" }, paint: { "raster-opacity": 0.55, "raster-fade-duration": 0 } }, "borders");
   }
@@ -1082,8 +1094,8 @@ function drawCounts() {
   }
 }
 // "0" must mean "looked and found nothing", never "has not looked yet".
-const SOURCES = { radar: "arpa_radar", aircraft: ["adsb_area", "adsb_military"], circling: "adsb_area", fires: "fires", sirens: "sirens", airspace: "easa_airspace", lightning: "lightning", clouds: "clouds", roads: "roads", rail: "rail", running: "trains", trains: "trains", strikes: "strikes", flow: "road_flow", cameras: ["cameras", "my_webcams"], webcams: "webcams", ships: "openwaters_ais", traffic: "openwaters_ais", gnss: "adsb_area",
-  quake: ["ingv", "emsc"], alert: "dpc_bulletin", grid: "grid", outage: "ioda", space: "noaa_scales", news: "gdelt", rivers: ["arpa_rivers", "omirl", "emilia_rivers", "lombardy_rivers"], weather: "weather", wind: "wind", gauges: "arpa_rain", air: "air", cables: "infrastructure", energy: "infrastructure", ranges: "infrastructure", nuclear: "infrastructure", mesh: "meshmonitor", emergency: "adsb_area", line: ["home_line", "networks", "cf_radar"], probes: ["atlas", "exchanges"], online: "services", cyber: "cyber", sigmet: "sigmet", navarea: "navarea", travel: "travel_advice", telecom: "telecom", overhead: "overhead", power_cut: "power_cuts", meteoalarm: "meteoalarm", disaster: "emergencies", seveso: "seveso", electricity: "entsoe", plant: "plants", fuel: "fuel", air_station: ["air_measured", "air_piedmont"], charging: "charging", thermometer: ["thermometers", "arpa_stations"], smoke: ["fires", "wind"], jam: "tomtom", wind_station: "wind_measured", slides: "slide_zones", flood: "flood_zones" };
+const SOURCES = { radar: "arpa_radar", aircraft: ["adsb_area", "adsb_military"], circling: "adsb_area", fires: ["fires", "fires_now"], sirens: "sirens", airspace: "easa_airspace", lightning: "lightning", storm: "storm_cells", clouds: "clouds", roads: "roads", rail: "rail", running: "trains", trains: "trains", strikes: "strikes", flow: "road_flow", cameras: ["cameras", "my_webcams"], webcams: "webcams", ships: "openwaters_ais", traffic: "openwaters_ais", gnss: "adsb_area",
+  quake: ["ingv", "emsc"], alert: "dpc_bulletin", grid: "grid", outage: "ioda", space: "noaa_scales", news: "gdelt", rivers: ["arpa_rivers", "omirl", "emilia_rivers", "lombardy_rivers"], weather: "weather", wind: "wind", gauges: "arpa_rain", air: "air", cables: "infrastructure", energy: "infrastructure", ranges: "infrastructure", nuclear: "infrastructure", mesh: "meshmonitor", emergency: "adsb_area", line: ["home_line", "networks", "cf_radar"], probes: ["atlas", "exchanges"], online: "services", cyber: "cyber", sigmet: "sigmet", navarea: "navarea", travel: "travel_advice", telecom: "telecom", overhead: "overhead", power_cut: "power_cuts", meteoalarm: "meteoalarm", disaster: "emergencies", seveso: "seveso", electricity: "entsoe", plant: "plants", fuel: "fuel", air_station: ["air_measured", "air_piedmont"], charging: "charging", thermometer: ["thermometers", "arpa_stations"], smoke: ["fires", "wind"], jam: "tomtom", wind_station: "wind_measured", slides: "slide_zones", flood: "flood_zones", flood_seen: "flood_seen" };
 const every = (s) => (s < 5400 ? `${Math.round(s / 60)} min` : s < 2 * 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`);
 // How old the data are. The date of the last earthquake or notice says nothing, so there it is when the source was asked.
 function drawAge(layer, list) {
@@ -1137,7 +1149,7 @@ async function refresh() {
       get("/api/status"), get(`/api/events?since=${since}&limit=5000`), get(`/api/tracks?since=${t - LIVE}&source=adsb_military`),
       get(`/api/trails?since=${since}&source=adsb_military`), get(`/api/cells?since=${since}`), get("/api/stations"), get("/api/ships"), get(`/api/tracks?since=${t - 6 * 3600}&source=meshmonitor`), get("/api/cities"),
       get(`/api/tracks?since=${t - LIVE}&source=adsb_area`), get(`/api/trails?since=${since}&source=adsb_area`),
-      get("/api/now/fires"), get("/api/now/sirens"), get("/api/now/easa_airspace"), get("/api/lightning"), get("/api/now/road_flow"), get("/api/now/cameras"), get("/api/now/webcams"), get("/api/now/my_webcams"), get("/api/now/trains"), get("/api/trains"), get("/api/now/atlas"), get("/api/now/networks"), get("/api/now/exchanges"), get("/api/now/home_line"), get("/api/now/sigmet"), get("/api/now/navarea"), get("/api/now/travel_advice"), get("/api/now/telecom"), get("/api/now/overhead"), get("/api/now/power_cuts"), get("/api/now/meteoalarm"), get("/api/now/emergencies"), get("/static/seveso.json").then(plants), get("/api/now/entsoe").then(flows), get("/api/now/plants").then((doc) => ({ features: doc.features.filter((f) => f.properties.town && f.properties.state === "now") })), get("/api/now/fuel"), get("/api/now/air_measured"), get("/api/now/wind_measured"), get("/api/now/thermometers"), get("/api/now/arpa_stations"), get("/api/smoke"), get("/api/now/air_piedmont"), get("/api/now/charging"), queues()]);
+      hot(), get("/api/now/sirens"), get("/api/now/easa_airspace"), get("/api/lightning"), get("/api/now/road_flow"), get("/api/now/cameras"), get("/api/now/webcams"), get("/api/now/my_webcams"), get("/api/now/trains"), get("/api/trains"), get("/api/now/atlas"), get("/api/now/networks"), get("/api/now/exchanges"), get("/api/now/home_line"), get("/api/now/sigmet"), get("/api/now/navarea"), get("/api/now/travel_advice"), get("/api/now/telecom"), get("/api/now/overhead"), get("/api/now/power_cuts"), get("/api/now/meteoalarm"), get("/api/now/emergencies"), get("/static/seveso.json").then(plants), get("/api/now/entsoe").then(flows), get("/api/now/plants").then((doc) => ({ features: doc.features.filter((f) => f.properties.town && f.properties.state === "now") })), get("/api/now/fuel"), get("/api/now/air_measured"), get("/api/now/wind_measured"), get("/api/now/thermometers"), get("/api/now/arpa_stations"), get("/api/smoke"), get("/api/now/storm_cells").then(storms), get("/api/now/air_piedmont"), get("/api/now/charging"), queues()]);
     const cameras = { features: [...roadCameras.features, ...ownWebcams.features] };
     cities.features.forEach((f, i) => { f.properties.order = km(home, f.geometry.coordinates); });
     if (run !== loading || state.at) return; // a newer request has started, or the clock was moved back
@@ -1162,7 +1174,7 @@ async function refresh() {
       if (ODD[id]) oddCounts[id] = features.filter((f) => f.properties.odd).length;
       map.getSource(id).setData(fc(features));
     }
-    for (const id of ["plant", "power_cut", "meteoalarm", "disaster", "fuel", "air_station", "wind_station", "smoke"]) oddCounts[id] = extra.flatMap((d) => d.features).filter((f) => f.properties.layer === id && ODD[id](f)).length;
+    for (const id of ["plant", "power_cut", "meteoalarm", "disaster", "fuel", "air_station", "wind_station", "smoke", "storm"]) oddCounts[id] = extra.flatMap((d) => d.features).filter((f) => f.properties.layer === id && ODD[id](f)).length;
     drawSirens(sirens.features.map((f) => f.properties).filter((p) => t - p.ts <= 1800));
     state.rivers = rivers;
     state.planes = aircraft;
@@ -1350,10 +1362,10 @@ async function drawWeek() {
 // ---- where water can reach and the ground can slide: two pictures, read when first wanted ----
 const zoned = new Set();
 function drawZones() {
-  for (const id of ["flood", "slides"]) {
+  for (const id of ["flood", "slides", "flood_seen"]) {
     if (!shown(id) || zoned.has(id)) continue;
     zoned.add(id);
-    get(`/api/${id}`).then((doc) => { if (doc.active) map.getSource(id).updateImage({ url: doc.url, coordinates: doc.corners }); else zoned.delete(id); }).catch((error) => { zoned.delete(id); console.warn(error); });
+    get(`/api/${id}`).then((doc) => { if (doc.active && (doc.url || doc.days?.length)) map.getSource(id).updateImage({ url: doc.url || doc.days.at(-1).url, coordinates: doc.corners }); else zoned.delete(id); }).catch((error) => { zoned.delete(id); console.warn(error); });
   }
 }
 let wind = null;

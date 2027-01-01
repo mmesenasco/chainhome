@@ -62,7 +62,7 @@ def test_every_stage_names_real_sources_and_is_used():
     script = (STATIC / "feed.js").read_text("utf-8")
     known = {c.name for c in ALL}
     stages = re.findall(r"needs: \[([^]]*)\], sources: \[([^]]*)\]", text)
-    assert len(stages) == 49  # one makes the three of the news, one those of "Now"
+    assert len(stages) == 50  # one makes the three of the news, one those of "Now"
     urls = script[script.index("URLS = {"):script.index("export const FIXED")]
     for needs, sources in stages:
         assert set(re.findall(r'"(\w+)"', sources)) <= known, sources
