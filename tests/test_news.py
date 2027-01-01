@@ -73,7 +73,8 @@ def test_the_same_story_is_told_once(config, db):
     stories = merge(first + other)
     assert [len(s["more"]) for s in stories] == [1, 0, 0]
     batch = LocalNews(config, db, None).build(first + other, NOW)
-    assert [t.data["town"] for t in batch.snapshot] == ["Tortona", "Tortona"]  # Sanremo is far
+    # Sanremo is far: only what is serious is told from there.
+    assert sorted(t.data["town"] for t in batch.snapshot) == ["Sanremo", "Tortona", "Tortona"]
     assert batch.snapshot[0].data["more"][0]["paper"] == "B"
 
 
@@ -97,3 +98,14 @@ def test_feeds_are_checked():
     assert _feeds("") == ()
     with pytest.raises(ValueError, match="NEWS_FEEDS"):
         _feeds("http://a.it")
+
+
+def test_from_other_provinces_only_serious_stories_with_a_place(config, db):
+    far = parse_feed(feed(("Sanremo, concerto in piazza", 200, "Eventi", ""),
+                          ("Incidente nella notte, due feriti", 100, "Cronaca", "")),
+                     "SanremoNews", "paper.it", TOWNS, NOW)
+    near = parse_feed(feed(("Incidente nella notte, tre feriti", 100, "Cronaca", "")),
+                      "Radio Gold", "paper.it", TOWNS, NOW)
+    source = LocalNews(config, db, None)
+    assert not source.build(far, NOW).snapshot  # a concert; and nobody knows where
+    assert len(source.build(near, NOW).snapshot) == 1

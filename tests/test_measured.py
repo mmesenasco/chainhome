@@ -54,7 +54,7 @@ def test_wind_of_two_regions(config, db):
         {**here, "shortCode": "A", "name": "Ridge", "value": 70.0, "increment": 180, "alt": 900},
         {**here, "shortCode": "B", "name": "Old", "value": 9.0, "increment": 1,
          "refDate": "2023-04-19T14:40:00"},
-        {**here, "shortCode": "C", "name": "Far", "value": 9.0, "increment": 1, "lat": 43.0}],
+        {**here, "shortCode": "C", "name": "Far", "value": 9.0, "increment": 1, "lat": 42.0}],
         NOW)
     assert [r["id"] for r in rows] == ["A"]
     rows.append({"id": "L1", "name": "Plain", "lat": 45.0, "lon": 9.0, "ts": NOW - 600,

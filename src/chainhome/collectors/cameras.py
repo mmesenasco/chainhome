@@ -46,11 +46,94 @@ def italian(doc: dict[str, Any], now: int) -> list[Track]:
     return out
 
 
+# The other motorways of the north-west, run by companies that share one kind of site: a short clip
+# for each camera, made again every few minutes. Their pages give a name and often a kilometre, no
+# position: these come from the junctions of the national table, good to a couple of kilometres.
+SITES = {
+    "a4": ("https://www.satapweb.it", "SATAP"), "a5": ("https://www.sav-a5.it", "SAV"),
+    "a6": ("https://www.autostradadeifiori.it", "Autostrada dei Fiori"),
+    "a32": ("https://www.sitaf.it", "SITAF"), "a21": ("https://www.autoviapadana.it",
+                                                     "Autovia Padana"),
+}
+OTHERS = [line.split("|") for line in """
+a4/1147|A4 Torino|45.132|7.730
+a4/1109|A4 Volpiano, km 8|45.171|7.808
+a4/1130|A4 Chivasso est, km 18|45.222|7.920
+a4/1102|A4 Rondissone, km 24|45.239|7.962
+a4/1121|A4 Borgo d'Ale, km 36|45.325|8.076
+a4/1124|A4 Carisio, km 56|45.438|8.230
+a4/1126|A4 Villarboit, km 63|45.452|8.345
+a4/1113|A4 Biandrate, km 72|45.467|8.476
+a4/1117|A4 Novara ovest, km 82|45.468|8.587
+a4/1119|A4 Novara est, km 90|45.468|8.680
+a4/1107|A4 Marcallo, km 104|45.489|8.864
+a4/1148|A4 Milano, km 121|45.513|9.071
+a5/896|A5 Pont-Saint-Martin|45.595|7.786
+a5/878|A5 Verrès|45.669|7.684
+a5/832|A5 Châtillon|45.748|7.622
+a5/879|A5 Nus|45.742|7.481
+a5/884|A5 Aosta, funivia di Pila|45.733|7.320
+a5/885|A5 Aosta sud|45.730|7.317
+a6/443|A6 Torino, km 13|44.853|7.748
+a6/476|A6 Marene, km 42|44.588|7.783
+a6/477|A6 Fossano, km 49|44.531|7.792
+a6/806|A6 Carrù, km 57|44.463|7.834
+a6/397|A6 Niella Tanaro, km 71|44.405|7.936
+a6/411|A6 Ceva, km 85|44.372|8.065
+a6/399|A6 Montezemolo, km 94|44.380|8.140
+a6/820|A6 Roccavignale, km 95|44.375|8.155
+a6/479|A6 Millesimo, km 97|44.364|8.200
+a6/419|A6 Altare, km 112|44.336|8.350
+a6/403|A6 Quiliano, km 115|44.325|8.385
+a6/433|A6 Savona Zinola, km 123|44.290|8.441
+a32/1006|A32 Rosta, galleria La Perosa|45.085|7.460
+a32/1009|A32 Avigliana centro|45.092|7.418
+a32/1001|A32 Avigliana, verso Torino|45.095|7.392
+a32/1002|A32 Avigliana, verso Bardonecchia|45.095|7.391
+a32/1008|A32 Susa, galleria Prapontin|45.137|7.095
+a32/1003|A32 Salbertrand, verso Torino|45.059|6.867
+a32/1004|A32 Salbertrand, verso Bardonecchia|45.058|6.866
+a32/1007|A32 Oulx|45.040|6.821
+a32/1010|A32 Bardonecchia, svincolo|45.079|6.713
+a32/1000|A32 Bardonecchia|45.078|6.712
+a32/1005|A32 Traforo del Frejus|45.083|6.711
+a21/1264|A21 Caorso|45.057|9.891
+a21/1266|A21 bivio per Fiorenzuola|45.063|9.947
+""".strip().split("\n")]
+
+
 class Cameras(Collector):
     name = "cameras"
     interval = 1800
     max_data_age = 2 * 3600
-    attribution = "Autostrade per l'Italia"
+    attribution = ("Autostrade per l'Italia, SATAP, SAV, Autostrada dei Fiori, SITAF, "
+                   "Autovia Padana")
+
+    async def others(self, now: int) -> tuple[list[Track], int]:
+        """Only the age of each clip is asked, never the clip."""
+        found, silent = [], 0
+        for key, name, lat, lon in OTHERS:
+            road, number = key.split("/")
+            site, operator = SITES[road]
+            folder = "" if road == "a32" else f"{road}/"
+            clip = f"{site}/wp-content/uploads/webcam/{folder}{number}.mp4"
+            try:
+                async with self.session.head(
+                        clip, timeout=aiohttp.ClientTimeout(total=15)) as response:
+                    made = response.headers.get("Last-Modified")
+                    ok = response.status == 200 and made
+            except (aiohttp.ClientError, TimeoutError):
+                ok = None
+            if not ok:
+                silent += 1
+                continue
+            ts = int(parsedate_to_datetime(made).timestamp())
+            if now - ts <= STILL:
+                found.append(Track(f"{road}-{number}", ts, float(lat), float(lon), {
+                    "name": name, "video": clip, "operator": operator, "rough": True,
+                    "page": f"{site}/webcam/"}))
+            await asyncio.sleep(0.1)
+        return found, silent
 
     async def collect(self) -> Batch:
         now = int(time.time())
@@ -59,8 +142,11 @@ class Cameras(Collector):
         found = italian(doc, now)
         if not found:
             raise ValueError(f"no working camera of {len(doc['webcams'])} listed")
-        return Batch(snapshot=found, data_ts=now,
-                     note=f"{len(found)} working of {len(doc['webcams'])} listed")
+        more, silent = await self.others(now)
+        note = f"{len(found)} working of {len(doc['webcams'])} listed, {len(more)} of the others"
+        if silent:
+            note += f"; PARTIAL, {silent} do not answer"
+        return Batch(snapshot=found + more, data_ts=now, note=note)
 
 
 WINDY = "https://api.windy.com/webcams/api/v3/webcams"

@@ -3,6 +3,7 @@
 import asyncio
 import json
 from datetime import datetime
+from email.utils import formatdate
 
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
@@ -40,13 +41,37 @@ def test_the_list_becomes_a_map(config, db, monkeypatch):
     async def get(url, **kwargs):
         return 200, json.dumps({"webcams": listed}).encode(), {}
 
+    class Head:
+        """A site where one clip is fresh, one is old, and the others are gone."""
+
+        def __init__(self, url):
+            self.status = 200 if url.endswith(("a4/1147.mp4", "webcam/1000.mp4")) else 404
+            self.headers = {"Last-Modified": formatdate(NOW - (300 if "a4" in url else 9000))}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return None
+
+    class Session:
+        def head(self, url, timeout=None):
+            return Head(url)
+
+    async def at_once(_):
+        return None
+    monkeypatch.setattr("chainhome.collectors.cameras.asyncio.sleep", at_once)
+    monkeypatch.setattr(source, "session", Session())
     monkeypatch.setattr(source, "get", get)
     batch = asyncio.run(source.collect())
-    assert batch.note == "1 working of 2 listed"
+    assert batch.note.startswith("1 working of 2 listed, 1 of the others; PARTIAL")
+    assert batch.snapshot[1].entity == "a4-1147" and batch.snapshot[1].data["operator"] == "SATAP"
     db.store("cameras", batch, private=False)
     (page, _), (_, doc) = ask(config, db, "/", "/api/now/cameras")
-    assert doc["features"][0]["geometry"]["coordinates"] == [8.8, 44.85]
-    assert "media-src https://video.autostrade.it;" in page.headers["Content-Security-Policy"]
+    places = [f["geometry"]["coordinates"] for f in doc["features"]]
+    assert sorted(places) == [[7.73, 45.132], [8.8, 44.85]]
+    policy = page.headers["Content-Security-Policy"]
+    assert "media-src https://video.autostrade.it https://www.satapweb.it" in policy
     listed.pop(0)
     with pytest.raises(ValueError, match="no working camera of 1 listed"):
         asyncio.run(source.collect())

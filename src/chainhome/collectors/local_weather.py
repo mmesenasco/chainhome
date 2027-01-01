@@ -33,7 +33,7 @@ OMIRL = "https://omirl.regione.liguria.it/Omirl/rest/stations"
 # What to ask, under which name to keep it, and what a working instrument can read.
 SHEETS = {"Termo": ("temp", -40, 50), "Igro": ("humidity", 1, 100),
           "Press": ("pressure", 900, 1080), "Neve": ("snow", 0, 900)}
-REACH = 80  # km
+REACH = 220  # km: the whole of Liguria
 
 
 class Week(Collector):

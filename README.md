@@ -41,10 +41,10 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `forecasts` | Rain or a storm within the hour, rain in the day, a wave down the Scrivia: written before, judged after | 2.5 min | Worked out here; needs the radar of Arpa Piemonte |
 | `week` | The next 48 hours and seven days at home: temperature, rain, snow, fog, wind, sun | 60 min | One request an hour to Open-Meteo |
 | `thermometers` | Temperature, humidity, pressure and lying snow measured in Liguria and on the Apennines | 20 min | OMIRL |
-| `arpa_stations` | Temperature, humidity, wind and snow measured in Piedmont within 60 km | 1 h, up to 94 small files one after the other | Arpa Piemonte, CC BY 4.0; about an hour late. Its API has the same readings four hours late |
+| `arpa_stations` | Temperature, humidity, wind and snow measured in Piedmont: all the stations within 60 km, and some hundred spread over the rest of the region | 1 h, up to 264 small files one after the other | Arpa Piemonte, CC BY 4.0; about an hour late. Its API has the same readings four hours late |
 | `tomtom` | Queues with the minutes they cost, accidents and closed roads within 49 km, the speed of the roads, and how long the usual trips take now | While a page shows it, every 5 min | Off until you set a free key. The [terms](https://docs.tomtom.com/legal/terms-and-conditions) forbid storing the answers or sharing one copy between people: nothing is kept, and the engine does not use it |
 | `road_flow` | Speed and flow at about 110 points in Piemonte | 10 min | 5T; learns the usual speed of each point in a day |
-| `cameras` | About 1,000 public road cameras on the motorways of Autostrade per l'Italia | 30 min | Only the list. A clip or picture opens from the operator when you ask, and is never stored |
+| `cameras` | About 1,000 public road cameras: the motorways of Autostrade per l'Italia, and 43 on the A4, A5, A6, A21 and A32 in the north-west | 30 min | Only the list, and the age of the clips; the position of the 43 comes from the nearest junction. A clip or picture opens from the operator when you ask, and is never stored |
 | `webcams` | Webcams of weather, rivers, ports, mountains and towns within 500 km | 1 day | Off until you set a Windy key; at most about 1,000 for each circle of 60, 250 and 500 km, the most popular first; up to 63 requests a day |
 | `my_webcams` | The webcams you wrote in the settings, and how old their picture is | 1 h | Off until you write one; only the age of each picture is asked |
 | `emsc` | Earthquakes of magnitude 3.5 or more in Europe, without those INGV already tells | 15 min | EMSC |
@@ -62,16 +62,16 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `rain_forecast` | Rain and gusts of the next 24 hours at home, and rain over the valleys upstream of Tortona | every 3 h | ICON-2I RUC of ItaliaMeteo, CC BY 4.0; only the rows around home are downloaded |
 | `wind` | Wind at ten metres over the whole of Italy, every hour for the next twelve, for the animated map | every 3 h | ICON-2I RUC of ItaliaMeteo, CC BY 4.0; about 240 MB a day |
 | `air_measured` | Air as stations measure it: nitrogen dioxide, ozone, sulphur dioxide, benzene, ammonia, dust. With eight weeks of past values | 30 min | Arpa Lombardia, open data. |
-| `air_piedmont` | Air measured in Piedmont, Tortona included, with hydrogen fluoride and chloride at Spinetta Marengo; ten years of past days | 2 h | Regione Piemonte, Aria Ambiente: the service behind the public page, undocumented, may change. The values of a day come out the day after |
+| `air_piedmont` | Air measured in Piedmont, in the whole region, with hydrogen fluoride and chloride at Spinetta Marengo; ten years of past days for the stations within 60 km | 2 h | Regione Piemonte, Aria Ambiente: the service behind the public page, undocumented, may change. The values of a day come out the day after |
 | `arpa_archive` | Every day of rain since 1988 and of the rivers since 1995, around home | 30 min until all is read, then once a day | Arpa Piemonte, CC BY 4.0. The rivers are published once a year |
 | `pollen` | Pollen at home, now and for the next days | 6 h | CAMS, by Open-Meteo |
 | `charging` | Charging points within 40 km, with plugs, power and, where written, price | 7 days | Open Charge Map, open export, CC BY 4.0; about 50 MB each time |
-| `wind_measured` | Wind as stations measure it, within 80 km | 15 min | OMIRL (Liguria); Arpa Lombardia every 3 h, up to a day late, kept for the past only |
+| `wind_measured` | Wind as stations measure it, in the whole of Liguria | 15 min | OMIRL (Liguria); Arpa Lombardia every 3 h, up to a day late, kept for the past only |
 | `flood_zones` | Zones that a flood can reach, within 50 km | 30 days | ISPRA IdroGEO, CC BY 4.0; whether home is in one is worked out here and sent to nobody |
 | `slide_zones` | Where the ground can slide, within 50 km | 30 days | ISPRA IdroGEO, CC BY 4.0 |
 | `meteoalarm` | Countries of Europe with an orange or red weather warning | 2 h | MeteoAlarm, CC BY 4.0 |
 | `emergencies` | Orange and red disasters of the world, and maps asked of Copernicus | 1 h | GDACS; Copernicus Emergency Management Service |
-| `local_news` | Headlines of seven local papers, placed on the town they are about | 30 min | Headline, link and time only, kept for three days; what a paper says, not a checked fact |
+| `local_news` | Headlines of seven local papers, placed on the town they are about; from fifteen papers of the other provinces of the north-west only accidents, fires, bad weather and rescues | 30 min | Headline, link and time only, kept for three days; what a paper says, not a checked fact |
 | `home_line` | Whether the Internet line of the house works, its answer time, and whether well-known sites answer | 1 min | Opens a connection to three public resolvers (Cloudflare, Google, Quad9) and, every 5 min, to nine sites; sends nothing |
 | `atlas` | RIPE Atlas probes within 300 km: on or off, by operator, and their ping to two root servers within 60 km | 10 min | Places rounded to about 1 km; a drop is at least 3 probes and 30% together |
 | `networks` | Operators and provinces: networks announced and answering, against the day before | 20 min | IODA; a small fault does not show |

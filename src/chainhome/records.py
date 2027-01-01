@@ -87,7 +87,7 @@ def quakes(db: Database, config: Config) -> dict[str, Any] | None:
 
 def dust(db: Database, now: int) -> dict[str, Any] | None:
     """Days of the year above the limit for PM10, 50 µg/m³: the law allows 35."""
-    kept = json.loads(db.get_state("piedmont.stations") or "null")
+    kept = json.loads(db.get_state("piedmont.region") or "null")
     if not kept:
         return None
     start = int(datetime(_day(now).year, 1, 1, tzinfo=UTC).timestamp())
