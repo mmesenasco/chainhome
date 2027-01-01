@@ -86,7 +86,9 @@ export const SHOWN = [
   { id: "cuts", name: L("Guasti elettrici", "Power cuts"), steps: ["energy/cuts"], sign: "power" },
   { id: "quakes", name: L("Terremoti", "Earthquakes"), steps: ["land/quakes"], sign: "quake" },
   { id: "fires", name: L("Incendi", "Fires"), steps: ["land/fires"], sign: "fire" },
-].map((l) => ({ ...l, needs: [...new Set(l.steps.flatMap((p) => stageOf(p).needs))].filter((k) => k !== "normal") }));
+  { id: "pumps", name: L("Distributori", "Fuel stations"), steps: ["energy/fuels"], sign: "pumps", needs: ["pumps"] },
+  { id: "probes", name: L("Sonde Internet", "Internet probes"), steps: ["internet/area"], sign: "net", needs: ["atlas"] },
+].map((l) => ({ ...l, needs: l.needs || [...new Set(l.steps.flatMap((p) => stageOf(p).needs))].filter((k) => k !== "normal") }));
 export function things(layer, data, home) {
   const out = new Map();
   for (const path of layer.steps) {

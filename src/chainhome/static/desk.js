@@ -27,9 +27,10 @@ const SIGN = {
   place: "M12 21l-6-9a7 7 0 1 1 12 0zM12 9v.1", clock: "M12 7v6l4 2M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18", temp: "M12 3v10M9 14a4 4 0 1 0 6 0V3H9z",
   cameras: "M3 7h12v10H3zM15 11l6-3v8l-6-3", trains: "M6 3h12v14H6zM6 11h12M8 17l-2 4M16 17l2 4", stations: "M12 3v10M9 14a4 4 0 1 0 6 0V3H9z", ships: "M3 14h18l-3 6H6zM12 14V4M7 9h10", planes: "M12 2v20M3 13l9-4 9 4M8 21h8",
   rain: "M6 13a4 4 0 0 1 1-8 5 5 0 0 1 10 1 3.5 3.5 0 0 1 1 7zM8 17v3M12 17v4M16 17v3", wind: "M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3", fogs: "M4 7h16M7 12h13M4 17h12",
+  pumps: "M5 21V4h9v17M3 21h13M7 8h5M14 11h3v6a2 2 0 0 0 4 0V8l-3-3",
   events: "M9 6h11M9 12h11M9 18h11M4 6v.1M4 12v.1M4 18v.1", show: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5", ground: "M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14",
 };
-const SIGNS = { rain: SIGN.rain, temps: SIGN.temp, stations: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0", wind: SIGN.wind, gusts: "M12 3l6 9h-4v9h-4v-9H6z", storms: SIGN.weather, fogs: SIGN.fogs, rivers: SIGN.water, quakes: SIGN.quake, fires: SIGN.fire, trains: SIGN.trains, halts: SIGN.place, planes: SIGN.planes, ships: SIGN.ships, cameras: SIGN.cameras, cuts: SIGN.power, works: SIGN.clock };
+const SIGNS = { rain: SIGN.rain, temps: SIGN.temp, stations: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0", wind: SIGN.wind, gusts: "M12 3l6 9h-4v9h-4v-9H6z", storms: SIGN.weather, fogs: SIGN.fogs, rivers: SIGN.water, quakes: SIGN.quake, fires: SIGN.fire, trains: SIGN.trains, halts: SIGN.place, planes: SIGN.planes, ships: SIGN.ships, cameras: SIGN.cameras, cuts: SIGN.power, works: SIGN.clock, pumps: SIGN.pumps, probes: SIGN.net };
 
 // ---- data: each address once a minute at most, the lists that hardly change much less ----
 const SLOW = { space: 120, cameras: 600, webcams: 600, mine: 600, charging: 3600, pumps: 1800, news: 300, records: 1800, normal: 600, meteoalarm: 600, week: 900, power: 900, prices: 900, services7: 900, events: 55 }, memory = new Map();
@@ -170,7 +171,7 @@ function paint() {
   marks = new Map(); tally = new Map();
   const put = (m, sign, toned = false) => {
     if (!m.at || m.shape === "house" || ids.has(m.id) || marks.has(m.id)) return;
-    const on = chosen?.id === m.id ? "1" : "", ink = toned && TONE[m.tone] ? TONE[m.tone] : THING;
+    const on = chosen?.id === m.id ? "1" : "", ink = toned && (TONE[m.tone] || /^#/.test(m.tone || "")) ? colour(m.tone) : THING;
     marks.set(m.id, { mark: m }); others.push({ ...m, toned });
     if (m.run) { runs.push(m.run); return; }
     features.push(MOVING.includes(m.shape) ? feature(m, `way|${m.shape}|${ink}|${on}`, 5, 0.85) : m.shape === "arrow" ? feature(m, `way|arrow|${ink}|${on}`, 6 - m.size, m.size * 0.8) : sign && m.shape !== "dot" ? feature(m, `thing|${sign}|${ink}|${on}`, 5) : feature(m, `dot||${ink}|${on}`, 6, toned && ink === THING ? 0.75 : 0.9));
@@ -180,9 +181,12 @@ function paint() {
   for (const x of asked && found ? found.things : []) put(x.mark, ["cameras", "ships"].includes(x.layer) ? x.layer : "");
   for (const layer of moment ? [] : SHOWN.filter((l) => shown.has(l.id) && extra[l.id])) for (const m of extra[layer.id]) {
     const row_ = rowOf(layer.id, m);
-    if (!has(row_) || (["storms", "cuts", "quakes", "fires"].includes(layer.id) && !inside(m.at))) continue;
+    if (!has(row_) || (["storms", "cuts", "quakes", "fires", "probes"].includes(layer.id) && !inside(m.at))) continue;
     tally.set(row_, (tally.get(row_) || 0) + 1);
     if (layer.id === "stations" && few && !closeUp() && !few.has(m.id)) continue;
+    // Fuel: green for the cheap ones; the two prices only from close by, or they would hide the map.
+    if (layer.id === "pumps") { put({ ...m, tone: m.tone === "ok" ? "#6fcf97" : m.tone, tag: closeUp() ? m.tag : null, shape: closeUp() ? "square" : "dot" }, "pumps", true); continue; }
+    if (layer.id === "probes") { put({ ...m, shape: "square" }, "net", true); continue; }
     put(layer.id === "cuts" && m.tone !== "bad" ? { ...m, tag: null } : m, layer.sign ?? (["cameras", "ships"].includes(layer.id) ? layer.id : ""), layer.sign != null);
   }
   upClose = closeUp(); drawChoice();
@@ -206,7 +210,7 @@ function paint() {
   // Names only under the pointer, the list already has them; but numbers are there to be read.
   // The point one clicked says what it is; the house does when the pointer is on it.
   const own = [{ id: "home", at: home, color: "#edf1f3", tag: null, full: { code: L("Casa", "Home"), who: "", move: "" } }, ...(view?.kind === "point" && !view.home ? [{ id: "point", at: view.at, color: "#edf1f3", tag: { code: L("Punto scelto", "Chosen point"), who: "", move: "" } }] : [])];
-  map.tags.set([...own, ...(alone ? [alone] : []), ...[...here.map((f) => f.mark), ...others].map((m) => ({ id: m.id, at: m.at, color: m.toned && TONE[m.tone] ? TONE[m.tone] : m.id.startsWith("temp-") && /^#/.test(m.tone) ? m.tone : "#edf1f3", tag: m.id.startsWith("temp-") || m.id.startsWith("wind-") || m.id === view?.eye?.id || (m.toned && m.tag) ? m.tag : null, full: { code: short(m.title, 46), who: short(m.detail || "", 60), move: "" } }))]);
+  map.tags.set([...own, ...(alone ? [alone] : []), ...[...here.map((f) => f.mark), ...others].map((m) => ({ id: m.id, at: m.at, color: m.toned && (TONE[m.tone] || /^#/.test(m.tone || "")) ? colour(m.tone) : m.id.startsWith("temp-") && /^#/.test(m.tone) ? m.tone : "#edf1f3", tag: m.id.startsWith("temp-") || m.id.startsWith("wind-") || m.id === view?.eye?.id || (m.toned && m.tag) ? m.tag : null, full: { code: short(m.title, 46), who: short(m.detail || "", 60), move: "" } }))]);
 }
 // Under the marks: the picture of the step that is open, or the fog and the rain of the last hour, moving.
 function underlay(doc) {
@@ -283,7 +287,7 @@ async function openMap(tiles) {
   map.addSource("mist", { type: "image", ...BLANK }); map.addLayer({ id: "mist", type: "raster", source: "mist", paint: { "raster-opacity": 0, "raster-fade-duration": 0 } }, "picture");
   map.addSource("temps", { type: "geojson", data: fc([]) });
   map.addLayer({ id: "temps", type: "symbol", source: "temps", layout: { "text-field": ["get", "text"], "text-font": ["Noto Sans Bold"], "text-size": 15, "text-offset": [0, 1.25], "text-allow-overlap": true, "text-ignore-placement": true }, paint: { "text-color": ["get", "color"], "text-halo-color": "#0b0d0f", "text-halo-width": 1.8 } }, "marks");
-  map.on("zoomend", () => { if (few && closeUp() !== upClose) paint(); });
+  map.on("zoomend", () => { if ((few || shown.has("pumps")) && closeUp() !== upClose) paint(); });
   map.ready = true;
 }
 // A train is a line, not a mark: the one whose head is under the pointer.
