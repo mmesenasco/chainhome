@@ -153,10 +153,13 @@ The desk, at `/desk`, is for who knows what to look for. It shows the whole nort
   carried on along their way for at most two minutes between two readings.
 - On the far left a narrow bar opens and closes two columns. "Events" has the events, ten at most, the gravest and the
   nearest first; below, what came in during the last 24 hours. Its second tab is "What changed".
-- "Show" chooses what is on the map, in four groups: weather, water and land, transport, electricity. Each thing has its
+- "Show" chooses what is on the map, in four groups: weather, water and land, transport, energy and
+  telecoms. Each thing has its
   switch and says how many there are; "only these" leaves one group alone. At first it shows rain, temperatures,
   storms, earthquakes, fires and power cuts; trains, aircraft and ships are there for who asks for them. The events of
   the list always stay on the map. Below 1480 pixels the column lies over the events instead of beside them.
+- "Fuel stations" has those within 25 km of home, in green the cheaper ones; the two prices, petrol and diesel, appear from
+  close by. "Internet probes" has the RIPE Atlas probes that are connected or went off in the last half hour.
 - What is open and what is shown is kept in the browser.
 - "Wind, moving" draws the forecast of this hour (ICON-2I) as grains that move, with colours for its strength; over the
   rain or a picture from space only the grains. "Wind stations" has what is measured.

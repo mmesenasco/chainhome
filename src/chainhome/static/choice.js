@@ -1,4 +1,4 @@
-// What one wants to see on the map of the desk: seventeen things in four groups, each on or off. The
+// What one wants to see on the map of the desk: nineteen things in four groups, each on or off. The
 // facts of the list are always drawn, whatever is chosen here.
 import { L } from "./themes.js";
 import { el, icon } from "./card.js";
@@ -7,14 +7,15 @@ import { el, icon } from "./card.js";
 export const GROUPS = [
   { id: "weather", name: L("Meteo", "Weather"), rows: [["rain", L("Pioggia, dal radar", "Rain, from the radar")], ["temps", L("Temperature in città", "Temperatures in the towns")], ["stations", L("Stazioni meteo", "Weather stations")], ["wind", L("Vento, animato", "Wind, moving"), "breeze"], ["gusts", L("Stazioni del vento", "Wind stations"), "wind"], ["storms", L("Temporali", "Storms")], ["fogs", L("Nebbia", "Fog")]] },
   { id: "land", name: L("Acqua e terra", "Water and land"), rows: [["rivers", L("Fiumi", "Rivers")], ["quakes", L("Terremoti", "Earthquakes")], ["fires", L("Incendi", "Fires")]] },
-  { id: "travel", name: L("Trasporti", "Transport"), rows: [["trains", L("Treni", "Trains")], ["halts", L("Stazioni ferroviarie", "Railway stations"), "trains"], ["planes", L("Aerei", "Aircraft")], ["ships", L("Navi", "Ships")], ["cameras", L("Telecamere", "Cameras")]] },
-  { id: "power", name: L("Energia elettrica", "Electricity"), rows: [["cuts", L("Guasti", "Faults")], ["works", L("Lavori programmati", "Planned works"), "cuts"]] },
+  { id: "travel", name: L("Trasporti", "Transport"), rows: [["trains", L("Treni", "Trains")], ["halts", L("Stazioni ferroviarie", "Railway stations"), "trains"], ["planes", L("Aerei", "Aircraft")], ["ships", L("Navi", "Ships")], ["cameras", L("Telecamere", "Cameras")], ["pumps", L("Distributori di benzina", "Fuel stations")]] },
+  { id: "power", name: L("Energia e TLC", "Energy and telecoms"), rows: [["cuts", L("Guasti elettrici", "Power cuts")], ["works", L("Lavori elettrici", "Planned electrical works"), "cuts"], ["probes", L("Sonde Internet", "Internet probes")]] },
 ].map((g) => ({ ...g, rows: g.rows.map(([id, name, of = id]) => ({ id, name, of })) }));
 export const ROWS = GROUPS.flatMap((g) => g.rows);
 // At first what tells of trouble; what goes by all day is there for who asks for it.
 export const START = ["rain", "temps", "storms", "cuts", "quakes", "fires"];
-// The row a mark belongs to. Steelworks, always hot, are no fires.
-export const rowOf = (layer, m) => (layer === "wind" ? "gusts" : layer === "cuts" && m.tone === "quiet" ? "works" : layer === "trains" && !m.run ? "halts" : layer === "fires" && m.tone === "quiet" ? "" : layer);
+// The row a mark belongs to. Steelworks, always hot, are no fires; a probe that has been off for long
+// says nothing of now.
+export const rowOf = (layer, m) => (layer === "wind" ? "gusts" : layer === "cuts" && m.tone === "quiet" ? "works" : layer === "trains" && !m.run ? "halts" : (layer === "fires" && m.tone === "quiet") || (layer === "probes" && (m.tone === "quiet" || !m.id.startsWith("probe-"))) ? "" : layer);
 export const layersOf = (on) => new Set(ROWS.filter((r) => on.has(r.id)).map((r) => r.of));
 export const clean = (ids) => new Set((Array.isArray(ids) ? ids : START).filter((id) => ROWS.some((r) => r.id === id)));
 

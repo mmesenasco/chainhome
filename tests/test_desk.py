@@ -339,14 +339,17 @@ def test_what_can_be_shown_on_the_map(tmp_path):
         start: [...c.clean(null)], kept: [...c.clean(["trains", "gone"])], none: [...c.clean([])],
         layers: [...c.layersOf(new Set(["works", "halts"]))],
         rows: [["cuts", { tone: "quiet" }], ["cuts", { tone: "bad" }], ["trains", {}],
-          ["trains", { run: {} }], ["fires", { tone: "quiet" }], ["wind", {}]]
+          ["trains", { run: {} }], ["fires", { tone: "quiet" }], ["wind", {}],
+          ["probes", { id: "probe-1", tone: "ok" }], ["probes", { id: "probe-2", tone: "quiet" }],
+          ["probes", { id: "net-AL", tone: "ok" }]]
           .map((x) => c.rowOf(...x)) }));
     """)
     assert (out["twice"], out["unknown"], out["left"]) == (0, [], [])
     assert not {"trains", "planes", "ships"} & set(out["start"])  # only for who asks for them
     assert (out["kept"], out["none"]) == (["trains"], [])
     assert sorted(out["layers"]) == ["cuts", "trains"]
-    assert out["rows"] == ["works", "cuts", "halts", "trains", "", "gusts"]
+    assert out["rows"] == ["works", "cuts", "halts", "trains", "", "gusts",
+                           "probes", "", ""]
 
 
 def test_what_is_listed_is_called_an_event():
