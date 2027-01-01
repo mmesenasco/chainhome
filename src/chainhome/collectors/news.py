@@ -25,7 +25,25 @@ from ..geo import distance_km
 from ..roads import plain
 
 KEEP = 3 * 86400
-REACH = 60  # km from home
+REACH, FAR = 60, 200  # km from home: every story, and only what is serious
+SERIOUS = ("crash", "fire", "weather", "rescue")
+REGION = (  # one or two papers for each of the other provinces of the north-west
+    ("TorinoToday", "https://www.torinotoday.it/rss"),
+    ("TargatoCn", "https://www.targatocn.it/rss.xml"),
+    ("AostaSera", "https://aostasera.it/feed/"),
+    ("NewsBiella", "https://www.newsbiella.it/rss.xml"),
+    ("InfoVercelli24", "https://www.infovercelli24.it/rss.xml"),
+    ("NovaraToday", "https://www.novaratoday.it/rss"),
+    ("VerbanoNews", "https://www.verbanonews.it/feed/"),
+    ("La Voce di Asti", "https://www.lavocediasti.it/rss.xml"),
+    ("Genova24", "https://www.genova24.it/feed/"),
+    ("IVG", "https://www.ivg.it/feed/"),
+    ("SanremoNews", "https://www.sanremonews.it/rss.xml"),
+    ("Città della Spezia", "https://www.cittadellaspezia.com/feed/"),
+    ("MilanoToday", "https://www.milanotoday.it/rss"),
+    ("VareseNews", "https://www.varesenews.it/feed/"),
+    ("PiacenzaSera", "https://www.piacenzasera.it/feed/"),
+)
 MOST_BYTES = 3_000_000
 TOPICS = (  # the first that matches wins
     ("politics", r"\bpolitica\b|\bcuba\b|trump|governo|\bsindac[oa] \w+ attacca|\blega\b|\bpd\b|"
@@ -208,7 +226,8 @@ class LocalNews(Collector):
         kept = json.loads(self.db.get_state("news.items") or "[]")
         marks = json.loads(self.db.get_state("news.marks") or "{}")
         fresh, problems = [], []
-        for paper, url in c.news_feeds:
+        feeds = [*c.news_feeds, *(REGION if c.profile == "tortona" else ())]
+        for paper, url in feeds:
             asked = {k: v for k, v in zip(("If-None-Match", "If-Modified-Since"),
                                           marks.get(url, ()), strict=False) if v}
             try:
@@ -219,10 +238,10 @@ class LocalNews(Collector):
                 marks[url] = [headers.get("ETag"), headers.get("Last-Modified")]
             except Exception as exc:  # one paper must not stop the others
                 problems.append(f"{paper}: {type(exc).__name__}")
-        if len(problems) == len(c.news_feeds):
+        if len(problems) == len(feeds):
             raise RuntimeError("; ".join(problems))
         seen = {x["url"]: x for x in kept if x["ts"] > now - KEEP} | {x["url"]: x for x in fresh}
-        items = sorted(seen.values(), key=lambda x: -x["ts"])[:600]
+        items = sorted(seen.values(), key=lambda x: -x["ts"])[:900]
         batch = self.build(items, now)
         self.db.set_state("news.items", json.dumps(items, ensure_ascii=False))
         self.db.set_state("news.marks", json.dumps(marks))
@@ -235,8 +254,11 @@ class LocalNews(Collector):
         batch = Batch(snapshot=[], data_ts=max((x["ts"] for x in items), default=now))
         for s in merge(items):
             town = s["town"]
-            if town and distance_km(c.lat, c.lon, town[1], town[2]) > REACH:
+            away = distance_km(c.lat, c.lon, town[1], town[2]) if town else 0
+            if away > FAR or (away > REACH and s["topic"] not in SERIOUS):
                 continue
+            if not town and s["paper"] in {name for name, _ in REGION}:
+                continue  # somewhere in another province: not here
             if not town and s["topic"] in ("other", "event", "politics", "sport", "memory"):
                 continue  # without a town it is probably news from elsewhere
             data = {k: s[k] for k in ("title", "url", "paper", "topic")}
@@ -245,6 +267,6 @@ class LocalNews(Collector):
             uid = hashlib.sha256(s["url"].encode()).hexdigest()[:16]
             at = town[1:] if town else (c.lat, c.lon)
             batch.snapshot.append(Track(uid, s["ts"], *at, data))
-        batch.note = f"{len(items)} headlines of {len(c.news_feeds)} papers, " \
-                     f"{len(batch.snapshot)} stories within {REACH} km"
+        batch.note = f"{len(items)} headlines, " \
+                     f"{len(batch.snapshot)} stories kept"
         return batch

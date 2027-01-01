@@ -142,15 +142,15 @@ export function stream(data, home, reach = 190, most = 30) {
     if (p.kind === "lightning" && d < reach) add(p.ts, "weather", L("Temporale vicino", "Thunderstorm nearby"), { at });
   }
   for (const f of list(data.cuts)) { const p = f.properties; if (p.fault && f.geometry && km(home, spot(f)) < 90 && p.customers >= 20) add(p.since, "power", L(`Guasto elettrico a ${p.name}`, `Power cut at ${p.name}`), { line: L(`${number(p.customers)} utenze`, `${number(p.customers)} customers`), at: spot(f) }); }
-  for (const f of list(data.news)) { const p = f.properties; add(f.properties.ts, "paper", p.title, { line: p.paper, url: p.url }); }
+  for (const f of list(data.news)) { const p = f.properties; if (!p.town || inside(spot(f))) add(f.properties.ts, "paper", p.title, { line: [p.paper, p.town].filter(Boolean).join(", "), url: p.url }); }
   const seen = new Set();
   return out.sort((a, b) => b.ts - a.ts).filter((x) => { const k = x.title + (x.line || ""); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, most);
 }
 
 // ---- cameras ----
 // Around the region, one picture for each place; the first looks at the gravest fact, if a camera can.
-const WATCH = [["Tortona", 8.829, 44.837], ["Genova", 8.9, 44.42], [L("Milano", "Milan"), 9.14, 45.39], ["Alessandria", 8.62, 44.91], ["Savona", 8.47, 44.32], ["Piacenza", 9.69, 45.04], [L("Passo dei Giovi", "Giovi pass"), 8.95, 44.57], ["Novara", 8.63, 45.45], ["Ovada", 8.65, 44.64], ["Rapallo", 9.23, 44.35]];
-export function watched(cameras, facts, most = 8) {
+const WATCH = [["Tortona", 8.829, 44.837], ["Genova", 8.9, 44.42], [L("Torino", "Turin"), 7.73, 45.132], [L("Milano", "Milan"), 9.14, 45.39], ["Alessandria", 8.62, 44.91], ["Savona", 8.47, 44.32], ["Aosta", 7.317, 45.73], ["Bardonecchia", 6.867, 45.059], ["Carrù", 7.834, 44.463], ["Piacenza", 9.69, 45.04], [L("Passo dei Giovi", "Giovi pass"), 8.95, 44.57], ["Novara", 8.63, 45.45], ["Ovada", 8.65, 44.64], ["Rapallo", 9.23, 44.35]];
+export function watched(cameras, facts, most = 10) {
   const out = [], free = (at, reach) => cameras.filter((c) => !out.some((x) => x.m.id === c.id)).map((m) => ({ m, d: km(at, m.at) })).filter((x) => x.d <= reach).sort((a, b) => a.d - b.d)[0];
   for (const f of facts.filter((x) => x.kind === "road" && x.tone === "bad").slice(0, 2)) { const c = free(f.at, 6); if (c) out.push({ m: c.m, name: f.title, fact: f }); }
   for (const [name, lon, lat] of WATCH) { if (out.length >= most) break; const c = free([lon, lat], 12); if (c) out.push({ m: c.m, name }); }

@@ -24,7 +24,7 @@ from .measured import AIR, NAMES
 
 log = logging.getLogger("chainhome")
 API = "https://aria.ambiente.piemonte.it/ariaweb"
-REACH = 60  # km
+REACH, FAR = 60, 220  # km: with the past of ten years, and only from now on
 WEEK = 7 * 86400
 YEARS = 10
 CHUNK = 60  # days of the past in each request
@@ -57,7 +57,7 @@ class AirPiedmont(Collector):
 
     async def stations(self) -> dict[str, dict[str, Any]]:
         """Which stations are at work nearby, and what each measures. Asked once a week."""
-        kept = json.loads(self.db.get_state("piedmont.stations") or "null")
+        kept = json.loads(self.db.get_state("piedmont.region") or "null")
         if kept and time.time() - kept["ts"] < WEEK:
             return kept["stations"]
         now = int(time.time() * 1000)
@@ -69,7 +69,7 @@ class AirPiedmont(Collector):
             if r.get("latitudine") is None:
                 continue
             km = distance_km(self.config.lat, self.config.lon, r["latitudine"], r["longitudine"])
-            if km <= REACH:
+            if km <= FAR:
                 near[f"{s['codice_istat_comune']}.{s['progr_punto_com']}"] = {
                     "name": r["denominazione"].strip(), "lat": r["latitudine"],
                     "lon": r["longitudine"], "km": round(km, 1), "codes": []}
@@ -88,7 +88,7 @@ class AirPiedmont(Collector):
                     await asyncio.sleep(0.2)
         found = {k: s for k, s in near.items() if s["codes"]}
         if found:
-            self.db.set_state("piedmont.stations", json.dumps(
+            self.db.set_state("piedmont.region", json.dumps(
                 {"ts": int(time.time()), "stations": found}))
         return found
 
@@ -157,7 +157,7 @@ class AirPiedmont(Collector):
         batch = self.build(stations, found, today)
         self.db.store(self.name, batch, private=self.private)
         try:
-            await self.past(stations, today)
+            await self.past({k: s for k, s in stations.items() if s.get("km", 0) <= REACH}, today)
         except (RateLimited, aiohttp.ClientError, TimeoutError, ValueError) as exc:
             log.warning("air_piedmont: the past stops for now, %s", type(exc).__name__)
         return batch

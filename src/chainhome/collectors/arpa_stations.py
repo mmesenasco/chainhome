@@ -1,8 +1,9 @@
 """Thermometers, humidity, wind and lying snow of Arpa Piemonte, as its own map shows them.
 
 The official API (utility.arpa.piemonte.it/api_realtime) has the same readings four hours late;
-the file of each station is written once an hour and is one hour late. So only the stations near
-home are asked, once an hour, one after the other, and those furthest away are left out.
+the file of each station is written once an hour and is one hour late. So the stations are asked
+once an hour, one after the other: all those near home, and further away as many as are needed to
+cover the region without crowding, for each kind of instrument.
 """
 
 from __future__ import annotations
@@ -26,8 +27,9 @@ KINDS: dict[str, tuple[str, float, float, float]] = {
 }
 LISTS = {"terma": ("terma",), "igro": ("igro",), "nivo": ("nivo",),
          "velv": ("velv", "velr", "dirv")}
-REACH = 60  # km
-MOST = 90  # files in an hour
+REACH, FAR = 60, 220  # km: all the stations, and some of them
+APART = {"terma": 11, "igro": 40, "nivo": 18, "velv": 16}  # km between two of the far ones
+MOST = 260  # files in an hour
 LATE = 4 * 3600
 THIN, THAW = 5, 3  # cm, degrees: so little snow does not lie in air so mild
 
@@ -47,6 +49,15 @@ def last(doc: dict[str, Any], kind: str, now: int) -> tuple[int, float] | None:
     return None
 
 
+def spread(rows: list[tuple[float, str, float, float]], apart: float) -> list[str]:
+    """Every station near home, then the others only where there is none yet within `apart` km."""
+    kept: list[tuple[str, float, float]] = []
+    for km, sensor, lat, lon in sorted(rows):
+        if km <= REACH or all(distance_km(lat, lon, a, b) >= apart for _, a, b in kept):
+            kept.append((sensor, lat, lon))
+    return [s for s, _, _ in kept]
+
+
 class ArpaStations(Collector):
     name = "arpa_stations"
     interval = 3600
@@ -60,14 +71,17 @@ class ArpaStations(Collector):
         sites: dict[str, dict[str, Any]] = {}
         for listed, kinds in LISTS.items():
             _, body, _ = await self.get(f"{BASE}/{listed}/{listed}.geojson")
+            rows = []
             for f in json.loads(body)["features"]:
                 p, (lon, lat) = f["properties"], f["geometry"]["coordinates"][:2]
                 km = distance_km(self.config.lat, self.config.lon, lat, lon)
-                if km > REACH or not str(p["sensor"]).isalnum():
+                if km > FAR or not str(p["sensor"]).isalnum():
                     continue
                 sites[p["sensor"]] = {"name": p["name"].title(), "alt": p.get("quote"),
                                       "at": (lat, lon)}
-                wanted += [(km, kind, p["sensor"]) for kind in kinds]
+                rows.append((km, p["sensor"], lat, lon))
+            chosen, far = set(spread(rows, APART[listed])), {s: km for km, s, _, _ in rows}
+            wanted += [(far[s], kind, s) for s in chosen for kind in kinds]
         wanted.sort()
         now, found, problems = int(time.time()), {}, 0
         for _, kind, sensor in wanted[:MOST]:

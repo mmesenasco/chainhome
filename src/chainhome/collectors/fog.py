@@ -43,7 +43,8 @@ COLOURS = [(1, (150, 160, 176)), (2, (255, 214, 120))]
 DULL = re.compile(r"area di servizio|area di parcheggio|tangenziale|raccordo|allacciamento|"
                   r"diramazione|barriera|cavalcavia|galleria|^p le ")
 SMALL = re.compile(r"\b(Di|Del|Della|Dei|Da|In|E|Al|A)\b")
-MOTORWAYS = ("A7", "A21", "A26", "A4", "A1", "A10", "A6", "A5")
+MOTORWAYS = ("A7", "A21", "A26", "A4", "A1", "A10", "A6", "A5",
+             "A8", "A9", "A12", "A32", "A33", "A55")
 
 
 def sun(ts: int, lat: float, lon: float) -> float:
@@ -265,11 +266,11 @@ class Fog(_Picture):
         return sorted(out, key=lambda r: r["away"])
 
     def line(self, points: dict[str, list[float]]) -> list[tuple[str, float, float]]:
-        """The junctions of a motorway one after the other, within 120 km from home."""
+        """The junctions of a motorway one after the other, within 200 km from home."""
         c = self.config
         left = [(SMALL.sub(lambda m: m[0].lower(), name.title()), a, b)
                 for name, (a, b) in points.items()
-                if not DULL.search(name) and distance_km(c.lat, c.lon, a, b) <= 120]
+                if not DULL.search(name) and distance_km(c.lat, c.lon, a, b) <= 200]
         if not left:
             return []
         far = max(left, key=lambda p: distance_km(c.lat, c.lon, *p[1:]))

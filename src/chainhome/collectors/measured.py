@@ -41,7 +41,7 @@ AIR: dict[str, tuple[str, tuple[int, ...] | None, float]] = {
 NAMES = {"no2": "Nitrogen dioxide", "o3": "Ozone", "so2": "Sulphur dioxide", "pm10": "PM10",
          "pm2_5": "PM2.5", "benzene": "Benzene", "nh3": "Ammonia", "co": "Carbon monoxide"}
 DAILY = ("pm10", "pm2_5")  # often one value a day, published the day after
-REACH = {"air": 80, "wind": 80}  # km
+REACH = {"air": 150, "wind": 220, "late wind": 80}  # km
 LATE = 36 * 3600
 GALE = 62  # km/h, force 8
 
@@ -205,7 +205,7 @@ class WindMeasured(_Lombardy):
         if now - int(self.db.get_state("wind_measured.asked") or 0) < 3 * 3600:
             return []
         sensors = {i: s for i, s in (await self.sensors(
-            "nf78-nj6b", "tipologia", REACH["wind"])).items()
+            "nf78-nj6b", "tipologia", REACH["late wind"])).items()
             if s["what"] in ("Velocità Vento", "Direzione Vento")}
         if not sensors:
             return []

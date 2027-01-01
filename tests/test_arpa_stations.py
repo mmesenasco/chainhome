@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from chainhome.collectors.arpa_stations import KINDS, ArpaStations, last
+from chainhome.collectors.arpa_stations import KINDS, ArpaStations, last, spread
 
 NOW = int(datetime(2026, 12, 30, 12, 15, tzinfo=UTC).timestamp())
 
@@ -38,7 +38,7 @@ def test_only_the_stations_near_home_are_asked(config, db, monkeypatch):
         asked.append(url.rsplit("/", 2)[1:])
         kind, name = asked[-1][0], asked[-1][1].removesuffix(".geojson")
         if name == kind:
-            doc = {"features": [site("006157900", config.lat + 0.1), site("far", 46.5),
+            doc = {"features": [site("006157900", config.lat + 0.1), site("far", 47.5),
                                 site("../x", config.lat)]}
         elif kind == "igro":
             raise TimeoutError
@@ -56,6 +56,12 @@ def test_only_the_stations_near_home_are_asked(config, db, monkeypatch):
     assert seen.data == {"layer": "thermometer", "name": "Sardigliano", "alt": 320.0, "temp": 4.6,
                          "kmh": 16.6, "gust": 16.6, "from": 4.6}
     assert "PARTIAL, 1 files" in batch.note
+
+
+def test_far_stations_are_spread_out():
+    near = [(5.0 + i, f"n{i}", 44.9, 8.9 + i / 1000) for i in range(3)]  # crowded, but near home
+    far = [(90.0, "a", 45.5, 8.0), (91.0, "b", 45.51, 8.0), (150.0, "c", 44.4, 7.5)]
+    assert spread(near + far, 12) == ["n0", "n1", "n2", "a", "c"]
 
 
 def test_no_reading_is_told(config, db):

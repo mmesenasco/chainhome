@@ -32,7 +32,7 @@ def station(code, value, lat=44.6, when="2026-12-29T16:00:00"):
 
 def test_thermometers(config, db):
     batch = Thermometers(config, db, None).build({
-        "Termo": [station("BUSAL", 1.26), station("FAR", 9, lat=43.8), station("BAD", -99),
+        "Termo": [station("BUSAL", 1.26), station("FAR", 9, lat=42.5), station("BAD", -99),
                   station("OLD", 3, when="2026-12-28T16:00:00")],
         "Igro": [station("BUSAL", 92)], "Neve": [station("CAPAN", 34)]}, NOW)
     seen = {t.entity: t.data for t in batch.snapshot}

@@ -209,3 +209,18 @@ def test_what_was_recorded_around_a_point(config, db):
                                               {"what": what})]), private=False)
     [(_, body)] = ask(config, db, "/api/past?lat=44.9&lon=8.86&kind=road")
     assert [x["what"] for x in body["found"]] == ["accident"]
+
+
+@pytest.mark.skipif(not NODE, reason="needs node")
+def test_a_station_with_wind_alone_does_not_hide_the_thermometers(tmp_path):
+    out = run(tmp_path, """
+      const { things, SHOWN } = await import("./facts.js");
+      const seen = (entity, km, more) => ({ type: "Feature", geometry: at(km),
+        properties: { entity, name: entity, ts: now - 600, ...more } });
+      const piedmont = fc(seen("warm", 10, { temp: 4 }), seen("windy", 20, { kmh: 30 }),
+        seen("far", 130, { temp: -2 }));
+      const layer = SHOWN.find((l) => l.id === "stations");
+      const ids = (wide) => things(layer, { piedmont, wide }, home).map((m) => m.id);
+      console.log(JSON.stringify([ids(undefined), ids(170)]));
+    """)
+    assert out == [["temp-warm"], ["temp-warm", "temp-far"]]
