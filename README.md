@@ -168,6 +168,8 @@ At `/desk`, a new view for who knows what to look for; it grows beside the map w
   detail (visible, infrared, strength of the plants, moisture and burns, temperature of the ground, radar). The label
   starts with the date, and says how much of the area around home was seen and how much of it under cloud. The page
   opens the best recent pass, not simply the last one; the others are one click away. Pictures are never stored.
+  "Compare" lays an earlier picture of the same kind on the left half: the line between the two is dragged, or moved
+  with the arrows, and either date can be changed.
 - The search (key `/`) understands plain words: "cameras A7", "late trains", "Genoa". The names of places are asked
   to OpenStreetMap only when Enter is pressed.
 - The bars at the bottom say how many facts the list had at each of the last 24 hours: a click shows that hour again.
