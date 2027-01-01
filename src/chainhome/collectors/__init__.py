@@ -38,6 +38,7 @@ from .local_weather import HomeStation, Thermometers, Week
 from .measured import AirMeasured, WindMeasured
 from .meshmonitor import MeshMonitor
 from .meteosat import QuickFires, StormCells
+from .national import NationalStations
 from .news import LocalNews
 from .noaa import NoaaScales
 from .omirl import Omirl
@@ -71,6 +72,7 @@ ALL = [
     Emsc, Sigmet, Navarea, TravelAdvice,
     PowerCuts, Entsoe, PowerPrices, Plants, Fuel, Seismograph, ArpaRain, RainForecast, Wind,
     ArpaArchive, AirPiedmont, Pollen, Charging,
+    NationalStations,
     AirMeasured, WindMeasured, FloodZones, SlideZones, FloodMap, Fog, Scenes, MeteoAlarm,
     Emergencies,
     Lightning, StormCells, Clouds, Fires, QuickFires, Sirens, Easa,

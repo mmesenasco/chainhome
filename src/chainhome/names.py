@@ -19,6 +19,8 @@ NAMES: dict[str, tuple[str, str, str]] = {
     "cameras": ("travel", "Telecamere delle strade", "Road cameras"),
     "week": ("weather", "Previsioni per casa", "Forecast for home"),
     "weather": ("weather", "Tempo nelle città", "Weather in the cities"),
+    "national_stations": ("weather", "Stazioni meteo, tutte le reti",
+                          "Weather stations, every network"),
     "arpa_stations": ("weather", "Stazioni meteo del Piemonte", "Weather stations of Piedmont"),
     "thermometers": ("weather", "Termometri e neve", "Thermometers and snow"),
     "rain_forecast": ("weather", "Pioggia prevista ora per ora", "Rain expected hour by hour"),

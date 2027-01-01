@@ -289,3 +289,26 @@ def test_the_words_of_the_changes(tmp_path):
     assert out[1][:3] == ["Neve o ghiaccio: A5, A32", "2 strade", "mid"]
     assert out[2] == ["Treni in ritardo", "da 9 a 2", "ok", "migliora"]
     assert out[3][1] == "da 0,8 a 1,2 m, sopra la prima soglia"
+
+
+@pytest.mark.skipif(not NODE, reason="needs node")
+def test_from_afar_some_stations_are_enough(tmp_path):
+    out = run(tmp_path, """
+      const { sparse } = await import("./facts.js");
+      const one = (id, lat) => ({ id, at: [home[0], home[1] + lat] });
+      console.log(JSON.stringify([...sparse([one("temp-mnw-a", 0.5), one("temp-x-b", 0.52),
+        one("temp-x-c", 0.55), one("temp-mnw-d", 0.1), one("temp-x-e", 0.11), one("temp-x-f", 1)],
+        home)].sort()));
+    """)
+    # Near home all of them; further away the official one wins over the amateur next to it.
+    assert out == ["temp-mnw-d", "temp-x-b", "temp-x-e", "temp-x-f"]
+
+
+@pytest.mark.skipif(not NODE, reason="needs node")
+@pytest.mark.parametrize("script", sorted(p.name for p in STATIC.glob("*.js")))
+def test_every_script_can_be_read(script, tmp_path):
+    """A name declared twice stops the whole page, and no other test opens it."""
+    copy = tmp_path / f"{script}.mjs"
+    copy.write_text((STATIC / script).read_text("utf-8"), "utf-8")
+    done = subprocess.run([NODE, "--check", str(copy)], capture_output=True, text=True)  # noqa: S603
+    assert done.returncode == 0, done.stderr

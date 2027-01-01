@@ -14,7 +14,7 @@ import { changesList, changesTile } from "./changes.js";
 import { eyes } from "./eyes.js";
 import { nav } from "./nav.js";
 import { NORTH_WEST, PANELS, ago, glide, inside, more, panel, stream, tell as said, watched } from "./panels.js";
-import { MOST, NEEDS, SHOWN, answer, counts, facts, find, rough, situationsAt, step, things, understand, why } from "./facts.js";
+import { MOST, NEEDS, SHOWN, answer, counts, facts, find, rough, situationsAt, sparse, step, things, understand, why } from "./facts.js";
 
 const $ = (id) => document.getElementById(id), now = () => Date.now() / 1000, fc = (features) => ({ type: "FeatureCollection", features });
 const calm = matchMedia("(prefers-reduced-motion: reduce)"), phone = matchMedia("(max-width: 860px)"), say = speak(LOCALE === "it-IT");
@@ -163,7 +163,8 @@ function feature(m, image, order, size = 1) {
   if (!map.hasImage(image)) map.addImage(image, drawing(image), { pixelRatio: 2 });
   return { type: "Feature", geometry: { type: "Point", coordinates: m.at }, properties: { id: m.id, icon: image, size, turn: m.turn || 0, moving: MOVING.includes(m.shape) && image.startsWith("way"), label: "", order } };
 }
-let marks = new Map();
+let marks = new Map(), upClose = false, few = null; // the stations that are shown from afar
+const closeUp = () => map.getZoom() >= 8.8;
 const colour = (tone) => (TONE[tone] || (/^#/.test(tone || "") ? tone : "#8f9ba2"));
 function paint() {
   if (!map?.ready) return;
@@ -174,14 +175,16 @@ function paint() {
     const on = chosen?.id === m.id ? "1" : "", ink = toned && TONE[m.tone] ? TONE[m.tone] : THING;
     marks.set(m.id, { mark: m }); others.push({ ...m, toned });
     if (m.run) { runs.push(m.run); return; }
-    features.push(MOVING.includes(m.shape) ? feature(m, `way|${m.shape}|${ink}|${on}`, 5, 0.85) : sign && m.shape !== "dot" ? feature(m, `thing|${sign}|${ink}|${on}`, 5) : feature(m, `dot||${ink}|${on}`, 6, toned && ink === THING ? 0.75 : 0.9));
+    features.push(MOVING.includes(m.shape) ? feature(m, `way|${m.shape}|${ink}|${on}`, 5, 0.85) : m.shape === "arrow" ? feature(m, `way|arrow|${ink}|${on}`, 6 - m.size, m.size * 0.8) : sign && m.shape !== "dot" ? feature(m, `thing|${sign}|${ink}|${on}`, 5) : feature(m, `dot||${ink}|${on}`, 6, toned && ink === THING ? 0.75 : 0.9));
   };
   for (const m of doc?.marks || []) put(m, m.media ? "cameras" : "", true);
   for (const x of asked && found ? found.things : []) put(x.mark, ["cameras", "ships"].includes(x.layer) ? x.layer : "");
   for (const layer of moment ? [] : SHOWN.filter((l) => shown.has(l.id) && extra[l.id])) for (const m of extra[layer.id]) {
     if (lens.id === "all" && ((!["trains", "planes", "ships"].includes(layer.id) && !inside(m.at)) || (layer.id === "cuts" && m.tone === "quiet") || (layer.id === "trains" && !m.run) || (layer.id === "fires" && m.tone === "quiet"))) continue; // planned works, stations, steelworks
+    if (layer.id === "stations" && few && !closeUp() && !few.has(m.id)) continue;
     put(lens.id === "all" && layer.id === "cuts" && m.tone !== "bad" ? { ...m, tag: null } : m, layer.sign ?? (["cameras", "ships"].includes(layer.id) ? layer.id : ""), layer.sign != null);
   }
+  upClose = closeUp();
   for (const f of here) { marks.set(f.id, { mark: f.mark, fact: f }); features.push(feature(f.mark, `fact|${f.kind}|${TONE[f.tone]}|${chosen?.id === f.id ? "1" : ""}`, f.tone === "bad" ? 0 : f.tone === "mid" ? 1 : 2)); }
   if (chosen?.m.at && !marks.has(chosen.id)) { marks.set(chosen.id, { mark: chosen.m }); features.push(feature(chosen.m, `dot||${THING}|1`, 0)); }
   if (view?.kind === "point") features.push(feature({ id: "point", at: view.at }, `dot||${THING}|1`, 0, 1.2));
@@ -251,6 +254,7 @@ async function openMap(tiles) {
   map.setPaintProperty("rings", "line-color", "#ffffff"); map.setPaintProperty("rings", "line-width", 1.2); map.setPaintProperty("rings", "line-opacity", 0.7);
   map.addSource("temps", { type: "geojson", data: fc([]) });
   map.addLayer({ id: "temps", type: "symbol", source: "temps", layout: { "text-field": ["get", "text"], "text-font": ["Noto Sans Bold"], "text-size": 15, "text-offset": [0, 1.25], "text-allow-overlap": true, "text-ignore-placement": true }, paint: { "text-color": ["get", "color"], "text-halo-color": "#0b0d0f", "text-halo-width": 1.8 } }, "marks");
+  map.on("zoomend", () => { if (few && closeUp() !== upClose) paint(); });
   map.ready = true;
 }
 // A train is a line, not a mark: the one whose head is under the pointer.
@@ -363,6 +367,7 @@ async function fill() {
     mine.under ? gather(step(mine.under).needs).then((d) => { if (lens === mine) under = answer(step(mine.under), d, home).doc; }) : null].filter(Boolean));
   if (lens !== mine) return;
   for (const l of SHOWN) if (made[l.id]) extra[l.id] = made[l.id]; else delete extra[l.id];
+  few = extra.stations ? sparse(extra.stations, home) : null;
   paint();
 }
 // ---- what lies under the marks ----

@@ -8,7 +8,7 @@ export const apart = (d) => (d < 1 ? L("a meno di 1 km", "less than 1 km away") 
 export const roadCode = (text) => /\b(A|SS|SP|SR)\s?(\d{1,3})\b/i.exec(text || "")?.slice(1).join("").toUpperCase() || "";
 
 // The data that this needs: loaded when the first card is opened.
-export const NEEDS_AROUND = ["thermometers", "piedmont", "cities", "windStations"];
+export const NEEDS_AROUND = ["weatherNet", "thermometers", "piedmont", "cities", "windStations"];
 
 // The cameras that may show the place. One on the same road comes first: another, even if nearer, looks elsewhere.
 export function cameras(marks, at, about, most = 3) {
@@ -18,7 +18,7 @@ export function cameras(marks, at, about, most = 3) {
 // The nearest measures, each with its place: nothing is worked out in between.
 export function weather(data, at, now) {
   const near = (docs, ok, reach) => docs.flatMap(list).filter((f) => now - f.properties.ts < 3 * HOUR && ok(f.properties)).map((f) => ({ p: f.properties, d: km(at, spot(f)) })).filter((x) => x.d <= reach).sort((a, b) => a.d - b.d)[0];
-  const warm = near([data.thermometers, data.piedmont, data.cities], (p) => p.temp != null, 25), windy = near([data.windStations, data.cities], (p) => (p.kmh ?? p.wind) != null, 30), rows = [];
+  const warm = near([data.weatherNet, data.thermometers, data.piedmont, data.cities], (p) => p.temp != null, 25), windy = near([data.weatherNet, data.windStations, data.cities], (p) => (p.kmh ?? p.wind) != null, 30), rows = [];
   const where = (x) => `${x.p.name}, ${apart(x.d)}, ${when(x.p.ts)}`;
   if (warm) rows.push([L("Temperatura", "Temperature"), `${number(warm.p.temp, 1)}° (${where(warm)})`]);
   if (windy) rows.push([L("Vento", "Wind"), `${number(windy.p.kmh ?? windy.p.wind)} km/h (${where(windy)})`]);
