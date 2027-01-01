@@ -325,3 +325,16 @@ def test_a_level_without_thresholds_is_set_against_the_months_before(tmp_path):
     assert [x and (x["high"], x["text"]) for x in out] == [
         (True, "vicino al massimo degli ultimi mesi"), (False, "più alto del solito"),
         (False, "nella norma"), (False, "fra i più bassi degli ultimi mesi"), None]
+
+
+def test_what_can_be_put_away_exists():
+    script = (STATIC / "desk.js").read_text("utf-8")
+    layers = (STATIC / "facts.js").read_text("utf-8").split("export const SHOWN = [")[1]
+    known = set(re.findall(r'\{ id: "([a-z]+)"', layers.split("].map")[0]))
+    lenses = script.split("const LENSES = [")[1].split("\n];")[0]
+    for line in lenses.strip().splitlines():
+        drawn = set(re.findall(r'"([a-z]+)"', re.search(r"layers: \[([^\]]*)\]", line)[1]))
+        assert drawn <= known, line
+        if off := re.search(r"off: \[([^\]]*)\]", line):
+            assert set(re.findall(r'"([a-z]+)"', off[1])) <= drawn, line
+    assert 'off: ["trains", "planes", "ships"]' in lenses  # only if asked for

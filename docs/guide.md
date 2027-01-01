@@ -152,6 +152,9 @@ The desk, at `/desk`, is for who knows what to look for. It shows the whole nort
 - The map moves: the rain of the last hour, the trains along their lines, the aircraft carried on along their way for
   at most two minutes between two readings, the notices of the motorways, the temperatures of the cities. The buttons
   above it look at one subject at a time: weather, wind, fog, travel, rivers, sky, energy, cameras.
+- "On the map", below those buttons, puts away and brings back single things. Trains, aircraft and ships are put away
+  from the start in "All" and can be brought back with a click; "Travel" and "Sky" show them as before. The choice is
+  kept for each view, in the browser. The facts of the list always stay on the map.
 - On the left the facts, ten at most, the gravest and the nearest first; below, what came in during the last 24 hours.
 - On the right a tile for each subject, with its figure and a small drawing. Colour says only how serious it is. A tile
   without data is left out; each opens its marks and its charts.
