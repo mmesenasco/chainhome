@@ -323,5 +323,5 @@ def test_a_level_without_thresholds_is_set_against_the_months_before(tmp_path):
         .concat(usualLevel({ value: 1 }))));
     """)
     assert [x and (x["high"], x["text"]) for x in out] == [
-        (True, "close to the highest of the last months"), (False, "higher than usual"),
-        (False, "as usual"), (False, "among the lowest of the last months"), None]
+        (True, "vicino al massimo degli ultimi mesi"), (False, "più alto del solito"),
+        (False, "nella norma"), (False, "fra i più bassi degli ultimi mesi"), None]
