@@ -23,25 +23,8 @@ const place = (id, classes, minzoom, maxzoom, size, color, filter = true, name =
   paint: { "text-color": color, "text-halo-color": NIGHT, ...HALO },
 });
 
-// The colours of the guided view, by day and by night.
-export function light(map, day) {
-  const c = LIGHT[day ? "day" : "night"];
-  const colours = {
-    background: { "background-color": c.land }, wood: { "fill-color": c.wood }, water: { "fill-color": c.water },
-    town: { "fill-color": c.town, "fill-opacity": c.townFill * 0.4 }, waterway: { "line-color": c.river },
-    hills: { "hillshade-shadow-color": c.shadow, "hillshade-highlight-color": c.shine, "hillshade-accent-color": c.accent },
-    "roads-minor": { "line-color": c.minor }, "roads-main": { "line-color": c.main }, motorways: { "line-color": c.motor },
-    railways: { "line-color": c.rail }, borders: { "line-color": c.border }, admin: { "line-color": c.border },
-    villages: { "text-color": c.dim }, towns: { "text-color": c.dim }, cities: { "text-color": c.text }, countries: { "text-color": c.dim },
-  };
-  for (const [layer, all] of Object.entries(colours)) {
-    if (layer in { villages: 1, towns: 1, cities: 1, countries: 1 }) all["text-halo-color"] = c.halo;
-    for (const [property, value] of Object.entries(all)) map.setPaintProperty(layer, property, value);
-  }
-}
-
-export function basemap(tiles, day) {
-  const C = LIGHT[day ? "day" : "night"];
+export function basemap(tiles) {
+  const C = LIGHT.plain;
   return {
     version: 8,
     glyphs: `${tiles}/fonts/{fontstack}/{range}.pbf`,

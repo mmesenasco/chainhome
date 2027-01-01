@@ -1,7 +1,7 @@
 // Small charts for both pages, and the arrows of the electricity that crosses the border.
 const NS = "http://www.w3.org/2000/svg";
-export const BLUE = "#4f8fe8", AMBER = "#d98a1f", GREEN = "#3fa66b", GREY = "#8fa3bf";
-const INK = "#eef4fc", DIM = "#b4c4da", GRID = "rgb(143 163 191 / .22)", W = 320;
+export const BLUE = "#4f8fe8", AMBER = "#d98a1f", GREEN = "#3fa66b", GREY = "#8b979e";
+const INK = "#edf1f3", DIM = "#a3aeb4", GRID = "rgb(139 151 158 / .24)", W = 320;
 const svg = (name, props, ...inside) => { const e = document.createElementNS(NS, name); for (const [k, v] of Object.entries(props)) e.setAttribute(k, v); e.append(...inside); return e; };
 const div = (className, ...inside) => { const e = document.createElement("div"); e.className = className; e.append(...inside); return e; };
 const words = (x, y, text, anchor = "start", fill = DIM) => svg("text", { x, y, fill, "font-size": 11, "text-anchor": anchor }, text);
@@ -40,7 +40,7 @@ export function lineChart({ title, lines, say, stamp, gap = 7200, months = false
   for (const [t, name] of ticks(t0, t1, months, locale)) root.append(words(x(t), H - 4, name, "middle"));
   for (const l of lines) root.append(svg("path", { d: l.values.map(([t, v], i) => `${i && t - l.values[i - 1][0] <= gap ? "L" : "M"}${x(t).toFixed(1)} ${y(v).toFixed(1)}`).join(""), fill: "none", stroke: l.colour, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", ...(l.dash ? { "stroke-dasharray": "4 4" } : {}) }));
   const [end] = lines;
-  for (const l of lines) if (!l.dash) root.append(svg("circle", { cx: x(l.values.at(-1)[0]), cy: y(l.values.at(-1)[1]), r: 4, fill: l.colour, stroke: "#17243a", "stroke-width": 2 }));
+  for (const l of lines) if (!l.dash) root.append(svg("circle", { cx: x(l.values.at(-1)[0]), cy: y(l.values.at(-1)[1]), r: 4, fill: l.colour, stroke: "#171c1f", "stroke-width": 2 }));
   return frame(title, H, lines.map((l) => [l.name, l.colour, l.dash]), root, (px) => {
     const t = t0 + (px - left) / (W - left - 6) * (t1 - t0), close = (l) => l.values.reduce((a, b) => (Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a)), main = close(end);
     return { x: x(main[0]), text: `${stamp(main[0])}: ${lines.map((l) => [l, close(l)]).filter(([, p]) => Math.abs(p[0] - main[0]) <= gap).map(([l, p]) => `${l.name} ${say(p[1])}`).join(", ")}` };

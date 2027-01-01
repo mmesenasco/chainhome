@@ -1,5 +1,6 @@
 // The page of the settings: home, trips, stations, sources. Keys are never shown nor asked here.
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
+import { nav } from "./nav.js";
 import { choice, dayNow, look, style } from "./relief.js";
 import { speak } from "./situations.js";
 
@@ -156,7 +157,7 @@ function looks() {
 }
 function draw() {
   document.documentElement.lang = LOCALE.slice(0, 2); document.title = `${L("Impostazioni", "Settings")}, Chainhome`;
-  $("bar").replaceChildren(el("a", { className: "brand", href: "/" }, icon("M2 12h20M4 12L7 3l3 9-3 9zM13.500 12l3-9 3 9-3 9z", 28), "Chainhome"), ...[["/", L("Pagina principale", "Home page")], ["/status", L("Fonti", "Sources")], ["/expert", L("Modalità esperto", "Expert view")]].map(([href, textContent]) => el("a", { className: "plain", href, textContent })));
+  $("bar").replaceChildren(el("a", { className: "brand", href: "/" }, icon("M2 12h20M4 12L7 3l3 9-3 9zM13.500 12l3-9 3 9-3 9z", 28), "Chainhome"), nav("/settings"));
   $("page").replaceChildren(el("h1", { textContent: L("Impostazioni", "Settings") }), ...(now.editable ? [] : [el("section", {}, el("p", { textContent: L("Le modifiche sono chiuse da CHAINHOME_SETTINGS=false.", "Changes are closed by CHAINHOME_SETTINGS=false.") }))]),
     place(), journeys(), platforms(), rings(), trials(), springs(), keys(), looks(), el("p", { className: "dim", textContent: `Chainhome ${now.version}` }));
 }

@@ -20,6 +20,7 @@ from aiohttp import web
 from . import (
     __version__,
     alerts,
+    changes,
     drills,
     forecasts,
     health,
@@ -680,6 +681,15 @@ def _space(request: web.Request) -> dict[str, Any] | None:
     return json.loads(request.app[DB].get_state("scenes") or "null")
 
 
+async def api_changes(request: web.Request) -> web.Response:
+    """What is new, over, worse or better in the north-west compared with some hours ago."""
+    hours = _int(request, "hours", 3, 1, 24)
+    if hours not in changes.HOURS:
+        raise web.HTTPBadRequest(text=f"hours: one of {', '.join(map(str, changes.HOURS))}")
+    return web.json_response(changes.changes(
+        request.app[DB], request.app[CONFIG], int(time.time()), hours))
+
+
 async def api_space(request: web.Request) -> web.Response:
     """The ways to look at the ground from space, and when each picture was taken."""
     state = _space(request)
@@ -1130,6 +1140,7 @@ def build_app(
         web.get(r"/api/wind/{ts:\d+}.bin", api_wind_hour),
         web.get("/api/{key:flood|slides}", api_zones),
         web.get("/api/flood_seen", api_flood_seen), web.get("/api/space", api_space),
+        web.get("/api/changes", api_changes),
         web.get(r"/api/space/{kind:\w+}/{look:[\w-]+}/{z:\d+}/{x:\d+}/{y:\d+}.png",
                 api_space_tile),
         web.get("/api/fog", api_fog), web.get("/api/fog.png", api_fog_picture),

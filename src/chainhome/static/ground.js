@@ -10,6 +10,7 @@ const GROUPS = [
   { id: "sharp", name: L("Da vicino", "Close up"), about: L("Un passaggio ogni pochi giorni, 10-100 m", "A pass every few days, 10-100 m") },
 ];
 const WAYS = {
+  clear: [L("Foto senza nubi", "Photograph without clouds"), L("Mosaico di un anno intero: per vedere i luoghi, non il momento", "Made of a whole year: to see places, not a moment")],
   region: [L("Carta della Regione", "Map of the Region"), L("Strade, case e boschi, solo Piemonte", "Roads, houses and woods, Piedmont only")],
   now: [L("Visibile", "Visible"), L("Nubi e terreno; di notte le luci delle città sono un disegno fisso", "Clouds and ground; at night the city lights are a fixed drawing")],
   now_heat: [L("Termico", "Thermal"), L("Chiaro è freddo: le nubi alte", "Light is cold: the high clouds")],
@@ -77,4 +78,4 @@ export function stamp(kind, o, { pick, close, bare, toggle, other, compare, pick
   const bar = scale ? el("div", { className: "scale-bar" }, el("span", { textContent: scale[1](o)[0] }), el("i"), el("span", { textContent: scale[1](o)[1] })) : ""; if (bar) bar.children[1].style.background = `linear-gradient(90deg,${scale[0]})`;
   return [el("div", { className: "when" }, el("span", {}, el("strong", { textContent: taken(o) }), o.year ? "" : el("em", { textContent: age(o) })), kind.looks.length > 1 ? both : "", other ? "" : only, shut), el("p", { textContent: [wayName(kind.id), kind.metres ? (kind.metres < 1000 ? `${kind.metres} m` : `${kind.metres / 1000} km`) : "", told(kind, o)].filter(Boolean).join(", ") }), other ? "" : el("p", { className: "about", textContent: WAYS[kind.id][1] }), bar, ...choices, el("small", { textContent: kind.credit.replace("{year}", new Date(o.ts ? o.ts * 1000 : Date.now()).getFullYear()) })];
 }
-export const tiles = (kind, o) => ({ type: "raster", tiles: [`${location.origin}/api/space/${kind.id}/${o.id}/{z}/{x}/{y}.png`], tileSize: kind.group === "sharp" ? 256 : 512, minzoom: kind.zooms[0], maxzoom: kind.zooms[1] });
+export const tiles = (kind, o) => ({ type: "raster", tiles: [kind.tiles || `${location.origin}/api/space/${kind.id}/${o.id}/{z}/{x}/{y}.png`], tileSize: kind.tiles || kind.group === "sharp" ? 256 : 512, minzoom: kind.zooms[0], maxzoom: kind.zooms[1] });
