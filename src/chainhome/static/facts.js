@@ -95,6 +95,13 @@ export function things(layer, data, home) {
   return [...out.values()];
 }
 
+// From afar a thousand stations would hide the map: some are enough, all those close to home and the
+// official ones first. Gives the ids of those to keep.
+export function sparse(marks, home, apart = 17, all = 25) {
+  const kept = [], ids = new Set();
+  for (const m of [...marks].sort((a, b) => /-mnw-/.test(a.id) - /-mnw-/.test(b.id))) if (km(home, m.at) <= all || kept.every((k) => km(k, m.at) >= apart)) { kept.push(m.at); ids.add(m.id); }
+  return ids;
+}
 // Everything else, in one line each: the answer that each step of the guided paths gives.
 export const step = (path) => { const s = stageOf(path); return { path, name: path === "news/facts" ? L("Notizie", "News") : path === "internet/internet" ? L("Internet nel mondo", "The Internet in the world") : path === "land/fires" ? L("Incendi", "Fires") : path === "energy/cuts" ? L("Corrente", "Electricity") : path === "europe/storms" ? L("Maltempo in Europa", "Bad weather in Europe") : s.name, needs: s.needs, sources: s.sources || [], view: s.view, build: (data, home) => s.build(data, home) }; };
 export function answer(one, data, home) {

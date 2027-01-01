@@ -385,7 +385,7 @@ NOW = ("fires", "fires_now", "storm_cells", "fog", "sirens", "easa_airspace", "r
        "overhead", "power_cuts", "rain_forecast", "meteoalarm", "emergencies", "my_webcams",
        "week", "home_station", "thermometers", "arpa_stations", "wind", "entsoe",
        "power_prices", "plants", "fuel", "air_measured", "wind_measured", "air_piedmont",
-       "pollen", "charging")
+       "pollen", "charging", "national_stations")
 
 
 async def api_now(request: web.Request) -> web.Response:
@@ -393,10 +393,29 @@ async def api_now(request: web.Request) -> web.Response:
     source = request.match_info["source"]
     if source not in NOW:
         raise web.HTTPNotFound(text=f"one of {', '.join(NOW)}")
+    rows = request.app[DB].rows("SELECT * FROM snapshot WHERE source=?", (source,))
+    if source in ("arpa_stations", "thermometers", "wind_measured"):
+        rows = _not_told_twice(request.app[DB], rows)
     return web.json_response({"type": "FeatureCollection", "features": [
         _feature(r, json.loads(r["data"]) | {"entity": r["entity"], "ts": r["ts"]})
-        for r in request.app[DB].rows("SELECT * FROM snapshot WHERE source=?", (source,))
-    ]})
+        for r in rows]})
+
+
+def _not_told_twice(db: Database, rows: list[Any]) -> list[Any]:
+    """Leaves out the stations that the national source tells as well, and as completely."""
+    since, cells = int(time.time()) - 5400, {}
+    for r in db.rows("SELECT * FROM snapshot WHERE source='national_stations' AND ts>?", (since,)):
+        cells.setdefault((round(r["lat"], 1), round(r["lon"], 1)), []).append(
+            (r["lat"], r["lon"], json.loads(r["data"]).keys()))
+
+    def told(r: Any) -> bool:
+        mine = json.loads(r["data"])
+        needs = {k for k in ("temp", "kmh", "snow") if mine.get(k) is not None}
+        a, b = round(r["lat"], 1), round(r["lon"], 1)
+        return any(needs <= has and distance_km(r["lat"], r["lon"], lat, lon) < 1
+                   for i in (-.1, 0, .1) for j in (-.1, 0, .1)
+                   for lat, lon, has in cells.get((round(a + i, 1), round(b + j, 1)), []))
+    return [r for r in rows if not told(r)]
 
 
 async def api_normal(request: web.Request) -> web.Response:

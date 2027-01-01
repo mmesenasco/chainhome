@@ -257,12 +257,12 @@ def storms(v: View) -> list[Case]:
                             {"km": round(close), "many": sum(f[1] for f in flashes)}))
         level, house = (2, 2) if close <= 10 else (1, 1)
     for e in sorted(v.events("heavy_rain", 6 * HOUR, 40), key=lambda e: -e["severity"])[:3]:
-        proofs.append(Proof("arpa_rain", "heavy_rain", STATES, e["ts"], {
+        proofs.append(Proof(e["source"], "heavy_rain", STATES, e["ts"], {
             "name": e["data"]["name"], "mm": e["data"]["mm"], "km": round(e["km"])}))
         level = max(level, e["severity"])
         house = max(house, min(e["severity"], 2) if e["km"] <= 15 else 1)
     for e in sorted(v.events("strong_wind", 2 * HOUR, 60), key=lambda e: -e["severity"])[:2]:
-        proofs.append(Proof("wind_measured", "strong_wind", STATES, e["ts"], {
+        proofs.append(Proof(e["source"], "strong_wind", STATES, e["ts"], {
             "title": e["title"], "km": round(e["km"])}))
         level = max(level, e["severity"])
         house = max(house, 1 if e["km"] <= 40 else 0)
@@ -343,7 +343,7 @@ def floods(v: View) -> list[Case]:
                         STATES if g["over"] else HINTS, g["ts"],
                         {"name": g["name"], "metres": g["value"], "over": g["over"],
                          "change": g["change"]}) for g in found[:4]]
-        proofs += [Proof("arpa_rain", "heavy_rain", MEASURES, e["ts"], {
+        proofs += [Proof(e["source"], "heavy_rain", MEASURES, e["ts"], {
             "name": e["data"]["name"], "mm": e["data"]["mm"], "km": round(e["km"])})
             for e in rain[:2]]
         if (a := v.alert()) and a["risks"].get("hydraulic"):
@@ -477,9 +477,8 @@ def power(v: View) -> list[Case]:
             proofs.append(Proof("atlas", "probes_off", MEASURES, e["ts"]))
     proofs += [Proof("grid", "frequency", MEASURES, e["ts"]) for e in
                v.events("grid_frequency", HOUR)[:1]]
-    proofs += [Proof(s, "weather", CONTEXT, e["ts"]) for s, kind in (
-        ("lightning", "lightning"), ("wind_measured", "strong_wind")) for e in
-        v.events(kind, 4 * HOUR, 60)[:1]]
+    proofs += [Proof(e["source"], "weather", CONTEXT, e["ts"]) for kind in (
+        "lightning", "strong_wind") for e in v.events(kind, 4 * HOUR, 60)[:1]]
     level = 3 if total >= 10_000 else 2 if total >= 1000 else 1
     house = 2 if door >= 100 else 1 if door or total >= 1000 else 0
     ends = [x["until"] for x in cuts if x["until"]]
