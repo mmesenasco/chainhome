@@ -158,6 +158,8 @@ The desk, at `/desk`, is for who knows what to look for. It shows the whole nort
   storms, earthquakes, fires and power cuts; trains, aircraft and ships are there for who asks for them. The events of
   the list always stay on the map. Below 1480 pixels the column lies over the events instead of beside them.
 - What is open and what is shown is kept in the browser.
+- "Wind, moving" draws the forecast of this hour (ICON-2I) as grains that move, with colours for its strength; over the
+  rain or a picture from space only the grains. "Wind stations" has what is measured.
 - On the right a tile for each subject, with its figure and a small drawing. Colour says only how serious it is. A tile
   without data is left out; each opens its marks and its charts.
 - "What changed" compares now with 1, 3, 12 or 24 hours ago within 200 km: what is new or worse, and what is over or
@@ -169,7 +171,7 @@ The desk, at `/desk`, is for who knows what to look for. It shows the whole nort
   north-west, what the map shows, the nearest to home, a town, or a motorway in order of kilometre. A place can be
   added by name. First come those next to an accident. The choice stays in the browser.
 - At the top, how many seconds ago the page read its data.
-- A click on an event opens its card: why it is listed, the nearest camera on the same road, the weather measured near
+- A click on an event opens its card, and marks on the map the camera the card shows: why it is listed, the nearest camera on the same road, the weather measured near
   there, the other events close by, and what was already recorded at that place in the last thirty days (`/api/past`).
 - A click anywhere on the map tells what is there, and leaves a sight on the chosen point; a click on the sight closes it.
   A click on the house tells the same of home.
@@ -178,7 +180,8 @@ The desk, at `/desk`, is for who knows what to look for. It shows the whole nort
   thermal by night, lights of the towns); Sentinel-2, Landsat and Sentinel-1 one every few days, with 10 to 100 m of
   detail (visible, infrared, strength of the plants, moisture and burns, temperature of the ground, radar). The label
   starts with the date, and says how much of the area around home was seen and how much of it under cloud. The page
-  opens the best recent pass, not simply the last one; the others are one click away. Pictures are never stored.
+  opens the best recent pass, not simply the last one; the others are one click away. Closing its window leaves the
+  picture, with a small label that opens it again; "Dark map" takes it away. Pictures are never stored.
   "Compare" lays an earlier picture of the same kind on the left half: the line between the two is dragged, or moved
   with the arrows, and either date can be changed.
 - The search (key `/`) understands plain words: "cameras A7", "late trains", "Genoa". The names of places are asked

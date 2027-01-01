@@ -333,19 +333,20 @@ def test_what_can_be_shown_on_the_map(tmp_path):
       const c = await import("./choice.js"), { SHOWN } = await import("./facts.js");
       const known = SHOWN.map((l) => l.id), ids = c.ROWS.map((r) => r.id);
       console.log(JSON.stringify({ twice: ids.length - new Set(ids).size,
-        unknown: c.ROWS.filter((r) => !known.includes(r.of) && !["rain", "temps"].includes(r.id)),
+        unknown: c.ROWS.filter((r) =>
+          !known.includes(r.of) && !["rain", "temps", "wind"].includes(r.id)),
         left: known.filter((k) => !c.ROWS.some((r) => r.of === k)),
         start: [...c.clean(null)], kept: [...c.clean(["trains", "gone"])], none: [...c.clean([])],
         layers: [...c.layersOf(new Set(["works", "halts"]))],
         rows: [["cuts", { tone: "quiet" }], ["cuts", { tone: "bad" }], ["trains", {}],
-          ["trains", { run: {} }], ["fires", { tone: "quiet" }]]
+          ["trains", { run: {} }], ["fires", { tone: "quiet" }], ["wind", {}]]
           .map((x) => c.rowOf(...x)) }));
     """)
     assert (out["twice"], out["unknown"], out["left"]) == (0, [], [])
     assert not {"trains", "planes", "ships"} & set(out["start"])  # only for who asks for them
     assert (out["kept"], out["none"]) == (["trains"], [])
     assert sorted(out["layers"]) == ["cuts", "trains"]
-    assert out["rows"] == ["works", "cuts", "halts", "trains", ""]
+    assert out["rows"] == ["works", "cuts", "halts", "trains", "", "gusts"]
 
 
 def test_what_is_listed_is_called_an_event():

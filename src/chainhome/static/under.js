@@ -2,7 +2,7 @@
 // date, and the second map of the comparison.
 import { L } from "./themes.js";
 import { el } from "./card.js";
-import { best, brief, earlier, menu, stamp, tiles, wayName } from "./ground.js";
+import { best, brief, earlier, menu, slim, stamp, tiles, wayName } from "./ground.js";
 
 const keep = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private window */ } };
 const kept = (key) => { try { return JSON.parse(localStorage.getItem(key)) || ""; } catch { return ""; } };
@@ -12,9 +12,10 @@ const CLEAR = { id: "clear", group: "paper", metres: 10, zooms: [0, 14], credit:
 // `o`: library, map(), style() and dress(map) for the second map, load() for the list, nodes
 // {button, ways, stamp, before} (without a button the menu is always there, and the page shows or
 // hides what holds it), key, above (the layer over the picture), roads, marks(layer),
-// small and calm (media queries), wide() to show the whole region, changed().
+// small and calm (media queries), wide() to show the whole region, changed();
+// opened() and closed() tell a page that has a column for the menu what was done with the label.
 export function background(o) {
-  const floor = { space: null, kind: null, look: null, follow: true, bare: false, open: false, other: null, split: 50 }, { button, ways, stamp: box, before } = o.nodes;
+  const floor = { space: null, kind: null, look: null, follow: true, bare: false, open: false, slim: true, other: null, split: 50 }, { button, ways, stamp: box, before } = o.nodes;
   let drawn = "", twin = null, hidden = false;
   const lie = (map, kind, look) => {
     if (map.getLayer("floor")) { map.removeLayer("floor"); map.removeSource("floor"); }
@@ -54,9 +55,9 @@ export function background(o) {
     twin.key = key; lie(twin.map, kind, other);
   }
   const redraw = () => { lay(); ground(); o.changed?.(); };
-  function choose(id, { stay = false } = {}) {
+  function choose(id, { stay = false, shut = false } = {}) {
     const k = kinds().find((x) => x.id === id) || null;
-    Object.assign(floor, { kind: k, look: k && best(k), follow: true, open: false, other: null }); keep(o.key, id); redraw(); if (k && !stay) near(k);
+    Object.assign(floor, { kind: k, look: k && best(k), follow: true, open: false, slim: shut, other: null, bare: false }); keep(o.key, id); redraw(); if (k && !stay) near(k); if (!shut) o.picked?.();
   }
   const kinds = () => [...(floor.space?.kinds || []).filter((k) => k.group === "paper"), CLEAR, ...(floor.space?.kinds || []).filter((k) => k.group !== "paper")];
   function ground() {
@@ -67,11 +68,15 @@ export function background(o) {
     }
     if (floor.open || !button) { const top = ways.scrollTop, focus = ways.contains(document.activeElement); ways.replaceChildren(...menu({ kinds: kinds() }, kind?.id || "", (id) => choose(id))); ways.scrollTop = top; if (focus) ways.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true }); }
     box.hidden = !kind; if (!kind) return;
+    box.classList.toggle("slim", floor.slim);
+    if (floor.slim) { box.replaceChildren(slim(kind, look, () => { fold(false); o.opened?.(); })); return; }
     const at = box.querySelector(".looks")?.scrollLeft || 0;
     box.replaceChildren(...stamp(kind, look, { other: floor.other, compare: () => { floor.other = floor.other ? null : earlier(kind, look); redraw(); }, pickOther: (id) => { floor.other = kind.looks.find((x) => x.id === id); redraw(); },
-      bare: floor.bare, toggle: () => { floor.bare = !floor.bare; redraw(); }, close: () => choose(""), pick: (id) => { floor.look = kind.looks.find((x) => x.id === id); floor.follow = floor.look === best(kind); redraw(); } }));
+      bare: floor.bare, toggle: () => { floor.bare = !floor.bare; redraw(); }, close: () => { fold(true); o.closed?.(); }, pick: (id) => { floor.look = kind.looks.find((x) => x.id === id); floor.follow = floor.look === best(kind); redraw(); } }));
     if (at) box.querySelector(".looks").scrollLeft = at; else { const on = box.querySelector('.looks [aria-pressed="true"]'); if (on && on.offsetLeft > 200) box.querySelector(".looks").scrollLeft = on.offsetLeft - 120; }
   }
+  // With the window shut the picture stays, but nothing is compared and the marks are back.
+  function fold(on) { if (floor.slim === on) return; floor.slim = on; if (on) { floor.other = null; floor.bare = false; } redraw(); }
   // A picture of ten metres says nothing from afar: the map goes to the area around home.
   function near(kind) {
     const map = o.map(), [south, west, north, east] = floor.space?.box || [], ms = o.calm.matches ? 0 : 900;
@@ -80,9 +85,9 @@ export function background(o) {
   }
   async function refresh() {
     const first = !floor.space, space = await o.load(); floor.space = space?.active ? space : floor.space || { kinds: [], bounds: [-180, -85, 180, 85] };
-    if (first) { const id = kept(o.key); if (id && kinds().some((k) => k.id === id && best(k))) { choose(id, { stay: o.stay?.() }); return; } }
+    if (first) { const id = kept(o.key); if (id && kinds().some((k) => k.id === id && best(k))) { choose(id, { stay: o.stay?.(), shut: true }); return; } }
     if (floor.kind) { const k = kinds().find((x) => x.id === floor.kind.id) || floor.kind; floor.kind = k; floor.look = (!floor.follow && k.looks.find((x) => x.id === floor.look?.id)) || best(k); if (floor.other) floor.other = k.looks.find((x) => x.id === floor.other.id) || null; }
     lay(); ground();
   }
-  return { refresh, choose, get on() { return Boolean(floor.kind); }, get id() { return floor.kind?.id || ""; }, shut: () => { if (floor.open) { floor.open = false; ground(); return true; } return false; } };
+  return { refresh, choose, fold, get on() { return Boolean(floor.kind); }, get id() { return floor.kind?.id || ""; }, shut: () => { if (floor.open) { floor.open = false; ground(); return true; } return false; } };
 }
