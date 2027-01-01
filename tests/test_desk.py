@@ -19,9 +19,10 @@ Object.defineProperty(globalThis, "navigator",
 const made = () => ({ style: {}, dataset: {}, setAttribute() {}, append() {}, replaceChildren() {},
   addEventListener() {}, classList: { add() {}, toggle() {} } });
 globalThis.document = { createElement: made, createElementNS: made };
-const { BOARD, NEEDS, counts, facts, find, rough, situationsAt, step, understand, why } =
+const { NEEDS, counts, facts, find, rough, situationsAt, step, understand, why } =
   await import("./facts.js");
 const { cameras, past, weather } = await import("./around.js");
+const { PANELS, glide, stream, tell, watched } = await import("./panels.js");
 const now = Math.floor(Date.now() / 1000), home = [8.86, 44.9];
 const at = (km) => ({ type: "Point", coordinates: [8.86, 44.9 + km / 111.2] });
 const notice = (uid, km, what, road, more = {}) => ({
@@ -156,13 +157,48 @@ def test_what_is_around_a_fact(tmp_path):
 
 
 @pytest.mark.skipif(not NODE, reason="needs node")
-def test_every_line_of_the_board_exists(tmp_path):
+def test_every_panel_opens_a_step(tmp_path):
     out = run(tmp_path, """
-      const paths = BOARD.flatMap((g) => g.steps);
+      const paths = PANELS;
       console.log(JSON.stringify(paths.map((p) => [p, step(p).name, step(p).needs.length])));
     """)
     assert len({p for p, _, _ in out}) == len(out) > 15
     assert all(name and needs for _, name, needs in out)
+
+
+@pytest.mark.skipif(not NODE, reason="needs node")
+def test_panels_say_what_the_north_west_is_doing(tmp_path):
+    out = run(tmp_path, """
+      const cut = (name, lon, lat, customers, ago = 600) => ({ type: "Feature",
+        geometry: { type: "Point", coordinates: [lon, lat] },
+        properties: { entity: name, name, fault: true, customers, since: now - ago } });
+      const cuts = fc(cut("Novi", 8.79, 44.76, 620), cut("Bari", 16.9, 41.1, 9000),
+        cut("Asti", 8.2, 44.9, 40, 300), cut("Vecchio", 8.8, 44.8, 90, 90000));
+      const got = { doc: { items: [] }, brief: "", tone: "" };
+      const roads = [
+        { id: "a", at: [8.9, 44.6], since: now - 60, tone: "mid",
+          title: "Nebbia, A7 Milano-Genova" },
+        { id: "b", at: [7.4, 45.7], since: now - 50, title: "Veicolo fermo, A5" },
+        { id: "c", at: [10.4, 43.8], since: now - 40, title: "Coda, A11 Pisa", tone: "bad" }];
+      const north = glide([8, 45], { ts: 0, gs: 360, track: 0 }, 60);
+      const old = glide([8, 45], { ts: 0, gs: 360, track: 0 }, 9000);
+      const eye = (id, lon, lat) => ({ id, at: [lon, lat] });
+      const wall = watched([eye("t", 8.83, 44.84), eye("g", 8.9, 44.42), eye("x", 8.95, 45.2)],
+        [{ kind: "road", tone: "bad", at: [8.95, 45.2], title: "Incidente, A7" }]);
+      console.log(JSON.stringify({ cuts: tell("energy/cuts", { cuts }, home, got),
+        fog: tell("travel/fog", { roads }, home, got).value, none: tell("sea/watch", {}, home,
+          { doc: null, brief: "nessun dato" }).mute,
+        stream: stream({ roads, cuts }, home).map((x) => x.title),
+        km: [(north[1] - 45) * 111.2, (old[1] - 45) * 111.2],
+        wall: wall.map((w) => [w.m.id, w.name]) }));
+    """)
+    assert out["cuts"]["value"] == "750" and out["cuts"]["tone"] == "mid"
+    assert out["fog"] == "1" and out["none"]
+    assert out["stream"] == ["Nebbia, A7 Milano-Genova", "Guasto elettrico a Asti",
+                             "Guasto elettrico a Novi"]
+    near, far = out["km"]
+    assert 11 < near < 11.3 and 22 < far < 22.5  # never more than two minutes ahead
+    assert out["wall"] == [["x", "Incidente, A7"], ["t", "Tortona"], ["g", "Genova"]]
 
 
 def test_what_was_recorded_around_a_point(config, db):

@@ -9,7 +9,8 @@ import { content, el, enrich, icon, media } from "./card.js";
 import { FIXED, URLS, wet } from "./feed.js";
 import { L, LOCALE, clock, km, setClock, when } from "./themes.js";
 import { speak } from "./situations.js";
-import { BOARD, MOST, NEEDS, SHOWN, answer, counts, facts, find, rough, situationsAt, step, things, understand, why } from "./facts.js";
+import { NORTH_WEST, PANELS, ago, glide, inside, more, panel, stream, tell as said, watched } from "./panels.js";
+import { MOST, NEEDS, SHOWN, answer, counts, facts, find, rough, situationsAt, step, things, understand, why } from "./facts.js";
 
 const $ = (id) => document.getElementById(id), now = () => Date.now() / 1000, fc = (features) => ({ type: "FeatureCollection", features });
 const calm = matchMedia("(prefers-reduced-motion: reduce)"), phone = matchMedia("(max-width: 860px)"), say = speak(LOCALE === "it-IT");
@@ -36,11 +37,24 @@ const gather = async (keys) => Object.fromEntries(await Promise.all([...new Set(
 // ---- what this browser remembers ----
 const keep = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private window */ } };
 const kept = (key, other) => { try { return JSON.parse(localStorage.getItem(key)) ?? other; } catch { return other; } };
-const shown = new Set(kept("chainhome-shown", []).filter((id) => SHOWN.some((l) => l.id === id)));
+// One looks at everything, or through a lens: which things are drawn, and which picture lies under them.
+const LENSES = [
+  { id: "all", name: L("Tutto", "All"), layers: ["trains", "planes", "ships", "storms", "cuts", "quakes", "fires"], radar: true, temps: true },
+  { id: "weather", name: L("Meteo", "Weather"), layers: ["stations", "storms"], radar: true, temps: true },
+  { id: "wind", name: L("Vento", "Wind"), layers: ["wind"], winds: true },
+  { id: "fog", name: L("Nebbia", "Fog"), layers: ["fogs"], under: "travel/fog" },
+  { id: "travel", name: L("Viaggi", "Travel"), layers: ["trains", "cameras"] },
+  { id: "water", name: L("Fiumi", "Rivers"), layers: ["rivers"], radar: true },
+  { id: "sky", name: L("Cielo", "Sky"), layers: ["planes"] },
+  { id: "power", name: L("Energia", "Energy"), layers: ["cuts"] },
+  { id: "eyes", name: L("Telecamere", "Cameras"), layers: ["cameras"] },
+];
+let lens = LENSES.find((l) => l.id === kept("chainhome-lens", "all")) || LENSES[0];
+const shown = new Set(lens.layers);
 
 // `view` is what the card shows: a mark, a fact, a point of the map or one of the steps of the board.
 let map, home, data = {}, extra = {}, all = [], answers = new Map(), view = null, trail = [], whole = false, moment = null, recorded = null, status = null, turn = 0;
-let refit = false, asked = null, found = null, places = null;
+let refit = false, drawn = [], loop = { frames: [], corners: null, at: 0 }, under = null, read = 0, asked = null, found = null, places = null;
 const listed = () => (asked ? found?.facts || [] : whole ? all : all.slice(0, MOST));
 const same = (a, b) => a && b && a.kind === b.kind && a.id === b.id;
 const distance = (d) => (d < 1 ? L("qui", "here") : `${Math.round(d).toLocaleString(LOCALE)} km`);
@@ -56,7 +70,7 @@ function topBar() {
   input.oninput = () => { clearTimeout(wait); wait = setTimeout(() => search(input.value), 220); };
   input.onkeydown = (e) => { if (e.key === "Enter") { clearTimeout(wait); search(input.value).then(() => { if (asked?.rest.length && !found.facts.length && !found.things.length) lookUp(); }); } if (e.key === "Escape") { e.stopPropagation(); input.value = ""; search(""); input.blur(); } };
   $("bar").replaceChildren(el("a", { className: "brand", href: "/", textContent: "Chainhome", title: L("Pagina principale", "Home page") }), el("label", { className: "ask" }, icon("M17 17l5 5M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0", 17), input),
-    el("a", { className: "old", href: "/expert", textContent: L("Mappa con tutti i livelli", "Map with every layer") }), el("a", { className: "sources", href: "/status" }), el("time", { textContent: clock(now()) }));
+    el("a", { className: "old", href: "/expert", textContent: L("Tutti i livelli", "Every layer") }), el("a", { className: "sources", href: "/status" }), el("span", { className: "live" }, el("i"), el("time", { textContent: clock(now()) }), el("small", { textContent: "" })));
 }
 
 // ---- the list ----
@@ -67,12 +81,19 @@ function row({ id, tone = "", title, line, end, sign, go, here }) {
   r.onclick = go;
   return r;
 }
-const factRow = (f) => row({ id: f.id, tone: f.tone, title: f.title, line: f.line, end: distance(f.km), here: same(view, { kind: "mark", id: f.id }), go: () => open({ kind: "mark", id: f.id, m: f.mark, fact: f }, { move: true }) });
+const factRow = (f) => row({ id: f.id, tone: f.tone, title: f.title, line: short(f.line || "", 90), end: distance(f.km), here: same(view, { kind: "mark", id: f.id }), go: () => open({ kind: "mark", id: f.id, m: f.mark, fact: f }, { move: true }) });
 function boardRow(path) {
   const one = step(path), got = answers.get(path), r = el("button", { className: `line ${got?.tone || ""}` }, el("span", { textContent: one.name }), el("em", { textContent: got ? got.brief : "…" }));
   r.dataset.id = path; r.style.setProperty("--tone", TONE[got?.tone] || "transparent");
   if (same(view, { kind: "step", id: path })) r.setAttribute("aria-current", "true");
   r.onclick = () => open({ kind: "step", id: path }, { move: true });
+  return r;
+}
+function streamRow(x) {
+  const r = el(x.url ? "a" : "button", { className: `event ${x.tone === "bad" ? "bad" : ""}` }, el("time", { textContent: clock(x.ts) }), el("span", {}, el("b", { textContent: x.title }), x.line ? el("small", { textContent: short(x.line, 80) }) : ""));
+  r.dataset.id = `s-${x.ts}-${x.title}`;
+  if (x.url) Object.assign(r, { href: x.url, target: "_blank", rel: "noopener noreferrer" });
+  else r.onclick = () => (x.mark ? open({ kind: "mark", id: x.mark.id, m: x.mark, fact: all.find((f) => f.id === x.mark.id) }, { move: true }) : x.at && open({ kind: "point", id: x.at.join(), at: x.at }, { move: true }));
   return r;
 }
 function list() {
@@ -90,7 +111,7 @@ function front(body) {
   if (!all.length) body.append(el("p", { className: "calm", textContent: !turn ? L("Raccolgo i dati…", "Collecting the data…") : moment ? L("In quest’ora la lista era vuota.", "At this hour the list was empty.") : data.events || data.situations ? L("Niente da segnalare intorno a casa, nei dati raccolti.", "Nothing to report around home, in the data collected.") : L("I dati non arrivano. Riprovo tra un minuto.", "The data does not arrive. Trying again in a minute.") }));
   if (moment) { body.append(el("p", { textContent: L("Del passato si conoscono strade, fiumi, terremoti, incendi e situazioni.", "Of the past only roads, rivers, earthquakes, fires and situations are known.") })); return; }
   if (blind.length) body.append(el("p", { textContent: L(`Ora non rispondono: ${blind.map(say.source).join(", ")}. Di loro qui non si sa nulla.`, `Not answering now: ${blind.map(say.source).join(", ")}. Nothing is known here from them.`) }));
-  for (const group of BOARD) body.append(el("h2", { textContent: group.name }), ...group.steps.map(boardRow));
+  body.append(el("h2", { textContent: L("Ultime 24 ore, in ordine di arrivo", "Last 24 hours, as they came") }), ...stream(data, home, 190, phone.matches ? 8 : 40).map(streamRow));
 }
 
 // ---- the question ----
@@ -153,27 +174,39 @@ function paint() {
   };
   for (const m of doc?.marks || []) put(m, m.media ? "cameras" : "", true);
   for (const x of asked && found ? found.things : []) put(x.mark, ["cameras", "ships"].includes(x.layer) ? x.layer : "");
-  for (const layer of moment ? [] : SHOWN.filter((l) => shown.has(l.id) && extra[l.id])) for (const m of extra[layer.id]) put(m, ["cameras", "ships"].includes(layer.id) ? layer.id : "");
+  for (const layer of moment ? [] : SHOWN.filter((l) => shown.has(l.id) && extra[l.id])) for (const m of extra[layer.id]) {
+    if (lens.id === "all" && ((!["trains", "planes", "ships"].includes(layer.id) && !inside(m.at)) || (layer.id === "cuts" && m.tone === "quiet") || (layer.id === "trains" && !m.run) || (layer.id === "fires" && m.tone === "quiet"))) continue; // planned works, stations, steelworks
+    put(lens.id === "all" && layer.id === "cuts" && m.tone !== "bad" ? { ...m, tag: null } : m, layer.sign ?? (["cameras", "ships"].includes(layer.id) ? layer.id : ""), layer.sign != null);
+  }
   for (const f of here) { marks.set(f.id, { mark: f.mark, fact: f }); features.push(feature(f.mark, `fact|${f.kind}|${TONE[f.tone]}|${chosen?.id === f.id ? "1" : ""}`, f.tone === "bad" ? 0 : f.tone === "mid" ? 1 : 2)); }
   if (chosen?.m.at && !marks.has(chosen.id)) { marks.set(chosen.id, { mark: chosen.m }); features.push(feature(chosen.m, `dot||${THING}|1`, 0)); }
   if (view?.kind === "point") features.push(feature({ id: "point", at: view.at }, `dot||${THING}|1`, 0, 1.2));
   // No name on the house: it would cover the facts close by.
   features.push({ type: "Feature", geometry: { type: "Point", coordinates: home }, properties: { id: "home", icon: home_(), size: 0.8, turn: 0, moving: false, label: "", order: 9 } });
-  map.getSource("marks").setData(fc(features));
+  drawn = features; map.getSource("marks").setData(fc(features));
+  map.getSource("temps").setData(fc((lens.temps || lens.winds) && !doc && !moment ? temps() : []));
   // The stretch of road the fact is about, and thin threads to what it is tied to. Two points alone
   // would be a line across the fields: no road goes like that.
   const lines = [chosen?.m, ...(doc?.marks || [])].filter((m) => m?.path?.length > 2).map((m) => ({ type: "Feature", geometry: { type: "LineString", coordinates: m.path }, properties: { color: m === chosen?.m ? "#edf1f3" : colour(m.tone) } }));
   map.getSource("lines").setData(fc(lines));
   map.getSource("rings").setData(fc((chosen?.ties || []).map((to) => ({ type: "Feature", geometry: { type: "LineString", coordinates: [chosen.m.at, to] }, properties: {} }))));
   map.getSource("shade").setData(fc((doc?.shade || []).map((f) => ({ ...f, properties: { color: colour(f.properties.tone) } }))));
-  const shot = doc?.picture?.frames?.at(-1), url = shot?.url || "";
-  if (map.shot !== url) { map.shot = url; map.getSource("picture").updateImage(shot ? { url, coordinates: doc.picture.corners } : BLANK); }
-  map.setPaintProperty("picture", "raster-opacity", shot ? doc.picture.opacity : 0);
+  underlay(doc);
   map.running = runs; trains();
   rails(runs.length > 0);
   // Names only under the pointer, the list already has them; but numbers are there to be read.
-  map.tags.set([...here.map((f) => f.mark), ...others].map((m) => ({ id: m.id, at: m.at, color: m.toned && TONE[m.tone] ? TONE[m.tone] : "#edf1f3", tag: m.id.startsWith("temp-") || (m.toned && m.tag) ? m.tag : null, full: { code: short(m.title, 46), who: short(m.detail || "", 60), move: "" } })));
+  map.tags.set([...here.map((f) => f.mark), ...others].map((m) => ({ id: m.id, at: m.at, color: m.toned && TONE[m.tone] ? TONE[m.tone] : m.id.startsWith("temp-") && /^#/.test(m.tone) ? m.tone : "#edf1f3", tag: m.id.startsWith("temp-") || m.id.startsWith("wind-") || (m.toned && m.tag) ? m.tag : null, full: { code: short(m.title, 46), who: short(m.detail || "", 60), move: "" } })));
 }
+// Under the marks: the picture of the step that is open, or of the lens, or the rain of the last hour, moving.
+function underlay(doc) {
+  const p = doc?.picture || (moment ? null : under?.picture) || null, rain = !p && !moment && !doc && lens.radar && loop.frames.length;
+  const shot = p?.frames?.at(-1) || (rain ? loop.frames[loop.at % loop.frames.length] : null), url = shot?.url || "";
+  if (map.shot !== url) { map.shot = url; map.getSource("picture").updateImage(shot ? { url, coordinates: p?.corners || loop.corners } : BLANK); }
+  map.setPaintProperty("picture", "raster-opacity", p ? p.opacity : rain ? 0.72 : 0);
+  const note = $("rain"); note.hidden = !rain; if (rain) note.textContent = L(`Radar della pioggia, ${clock(shot.ts)}`, `Rain radar, ${clock(shot.ts)}`);
+}
+const temps = () => (extra.cities?.features || []).filter((f) => f.geometry && inside(f.geometry.coordinates) && (lens.winds ? f.properties.wind : f.properties.temp) != null && (lens.id === "all" || km(home, f.geometry.coordinates) > 70) && Date.now() / 1000 - f.properties.ts < 3 * 3600).map((f) => ({ type: "Feature", geometry: f.geometry, properties: lens.winds ? { text: `${Math.round(f.properties.wind)} km/h`, color: f.properties.wind >= 75 ? TONE.bad : f.properties.wind >= 50 ? TONE.mid : "#edf1f3" } : { text: `${Math.round(f.properties.temp)}°`.replace("-", "−"), color: warmth(f.properties.temp) } }));
+const warmth = (t) => (t <= 0 ? "#8fb4ff" : t <= 10 ? "#7fd6ea" : t <= 20 ? "#7bdc9e" : t <= 30 ? "#ffc55c" : "#ff7a66");
 const home_ = () => { const id = `way|house|${THING}|`; if (!map.hasImage(id)) map.addImage(id, drawing(id), { pixelRatio: 2 }); return id; };
 const short = (text, n) => (text.length > n ? `${text.slice(0, n).replace(/[\s,.;:]+\S*$/, "")}…` : text);
 // Here a colour says only how serious something is: a train on time has none.
@@ -183,7 +216,11 @@ function rails(on) {
   if (on) railways ||= fetch("/api/rails?20261227").then((r) => r.json()).then((f) => map.getSource("rails").setData(f)).catch(() => { railways = null; });
   for (const id of ["rails-edge", "rails", "rails-ties"]) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
 }
-function frame(more = [], slow = false) { // home and what is listed, but never so wide that home is lost
+function frame(more = [], slow = false) { // the whole north-west; what was searched, when something was
+  if (!map?.ready) return;
+  if (!more.length) { // never so far that the trains are no longer drawn
+    const view_ = map.cameraForBounds(NORTH_WEST, { padding: phone.matches ? 6 : { top: 46, left: 10, right: 10, bottom: 10 } });
+    map.easeTo({ ...view_, zoom: Math.max(6.55, view_.zoom), duration: slow && !calm.matches ? 700 : 0 }); return; }
   if (!map?.ready) return;
   const points = [home, ...more, ...listed().filter((f) => f.km <= 70).map((f) => f.at)], side = (k, f) => f(...points.map((p) => p[k])), least = [0.45, 0.3];
   const low = [0, 1].map((k) => Math.min(side(k, Math.min), home[k] - least[k])), high = [0, 1].map((k) => Math.max(side(k, Math.max), home[k] + least[k]));
@@ -200,7 +237,7 @@ async function openMap(tiles) {
   map.setPaintProperty("rails", "line-width", ["interpolate", ["linear"], ["zoom"], 6, 1, 12, 3]); map.setPaintProperty("rails-ties", "line-width", ["interpolate", ["linear"], ["zoom"], 6, 0.5, 12, 1.8]);
   for (const id of ["labels"]) map.setPaintProperty(id, "text-halo-color", "#0b0d0f");
   const wall = (id) => { const n = $(id); if (n.hidden) return null; const r = n.getBoundingClientRect(), o = map.getContainer().getBoundingClientRect(); return [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top]; };
-  map.tags = tagsOn(map, () => [wall("shown")].filter(Boolean), "rgb(11 13 15 / .95)");
+  map.tags = tagsOn(map, () => [wall("lens")].filter(Boolean), "rgb(11 13 15 / .95)");
   const LAYERS = { layers: ["marks", "moving"] }, under = (p, r) => map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], LAYERS).filter((f) => !["home", "point"].includes(f.properties.id)).map((f) => ({ id: f.properties.id, d: Math.hypot(map.project(f.geometry.coordinates).x - p.x, map.project(f.geometry.coordinates).y - p.y) - (marks.get(f.properties.id)?.fact ? 6 : 0) })).sort((a, b) => a.d - b.d)[0]?.id;
   map.on("click", (e) => { const hit = marks.get(under(e.point, 12) || map.tags.find(e.point)) || nearTrain(e.point), at = [e.lngLat.lng, e.lngLat.lat]; open(hit ? { kind: "mark", id: hit.mark.id, m: hit.mark, fact: hit.fact } : { kind: "point", id: at.join(), at }); });
   map.on("mousemove", (e) => { const id = under(e.point, 8) || nearTrain(e.point)?.mark.id || null; map.tags.point(id); map.getCanvas().style.cursor = id ? "pointer" : "crosshair"; });
@@ -208,6 +245,8 @@ async function openMap(tiles) {
   new ResizeObserver(() => map.resize()).observe($("map"));
   // The layer of the rings draws the threads between a fact and what it is tied to.
   map.setPaintProperty("rings", "line-color", "#ffffff"); map.setPaintProperty("rings", "line-width", 1.2); map.setPaintProperty("rings", "line-opacity", 0.7);
+  map.addSource("temps", { type: "geojson", data: fc([]) });
+  map.addLayer({ id: "temps", type: "symbol", source: "temps", layout: { "text-field": ["get", "text"], "text-font": ["Noto Sans Bold"], "text-size": 15, "text-offset": [0, 1.25], "text-allow-overlap": true, "text-ignore-placement": true }, paint: { "text-color": ["get", "color"], "text-halo-color": "#0b0d0f", "text-halo-width": 1.8 } }, "marks");
   map.ready = true;
 }
 // A train is a line, not a mark: the one whose head is under the pointer.
@@ -219,7 +258,7 @@ function open(next, { move = false, back = false } = {}) {
   if (!next || (move && !back)) trail = [];
   const was = $("card").hidden, again = same(next, view), wide = !next && view?.kind === "step";
   view = next && again ? { ...view, ...next } : next;
-  $("card").hidden = !view; document.body.classList.toggle("open", Boolean(view));
+  $("card").hidden = !view; document.body.classList.toggle("open", Boolean(view)); for (const b of $("panels").children) { if (view?.kind === "step" && b.dataset.id === view.id) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); }
   if (!view) $("card").replaceChildren(); else if (!again) { $("card").scrollTop = 0; ({ mark: markCard, point: pointCard, step: stepCard })[view.kind](view); } else if (view.kind === "step") stepCard(view);
   if (was !== $("card").hidden) map?.resize();
   list(); paint();
@@ -295,40 +334,81 @@ function stepCard(one) {
   const known = one.answer || answers.get(one.id);
   if (known && !moment) fill(known); else if (!known) sheet(one, s.name, el("p", { textContent: L("Carico…", "Loading…") }));
   // The queues of TomTom are counted: they are asked for only here, when one opens the roads.
-  gather(s.needs).then((d) => { if (!still(one)() || moment) return; const first = !one.framed, got = answer(s, d, home); one = view; one.framed = true; if (!/jams|trips/.test(s.needs.join())) answers.set(one.id, got); if (document.activeElement?.closest("#card .items") || document.querySelector("#card video")) return; fill(got); if (first) lookAt(s, d); });
+  gather(s.needs).then((d) => { if (!still(one)() || moment) return; const first = !one.framed, got = answer(s, { ...d, wide: 170 }, home); one = view; one.framed = true; if (!/jams|trips/.test(s.needs.join())) answers.set(one.id, got); if (document.activeElement?.closest("#card .items") || document.querySelector("#card video")) return; fill(got); if (first) lookAt(s, d); });
 }
 function lookAt(s, d) {
   if (!map?.ready || !s.view) return;
   try { const box = s.view(d, home); if (box) map.fitBounds(box, { padding: { top: 40, left: 40, right: 40, bottom: phone.matches ? 30 : 90 }, duration: calm.matches ? 0 : 700, maxZoom: 10 }); } catch (error) { console.warn(error); }
 }
 
-// ---- things on the map, when they are asked for ----
+// ---- the lenses ----
 function buttons() {
-  $("shown").setAttribute("aria-label", L("Mostra sulla mappa", "Show on the map"));
-  $("shown").replaceChildren(...SHOWN.map((l) => {
-    const b = el("button", { ariaPressed: String(shown.has(l.id) && !moment), disabled: Boolean(moment), title: moment ? L("Solo per adesso", "Only for now") : "" }, icon(SIGN[l.id], 17), l.name);
-    if (shown.has(l.id) && !extra[l.id] && !moment) b.ariaBusy = "true";
-    b.onclick = async () => { if (shown.has(l.id)) shown.delete(l.id); else shown.add(l.id); keep("chainhome-shown", [...shown]); buttons(); await fill(); };
+  $("lens").setAttribute("aria-label", L("Che cosa mostrare sulla mappa", "What to show on the map"));
+  $("lens").replaceChildren(...LENSES.map((l) => {
+    const b = el("button", { ariaPressed: String(l.id === lens.id), disabled: Boolean(moment), title: moment ? L("Solo per adesso", "Only for now") : "", textContent: l.name });
+    b.onclick = async () => { lens = l; shown.clear(); for (const id of l.layers) shown.add(id); under = null; keep("chainhome-lens", l.id); if (view?.kind === "step") open(null); buttons(); paint(); await fill(); };
     return b;
   }));
 }
+const flying = (docs, at) => Object.fromEntries(Object.entries(docs).map(([k, doc]) => [k, ["planes", "military", "airliners"].includes(k) && doc?.features ? { ...doc, features: doc.features.map((f) => (f.geometry ? { ...f, geometry: { ...f.geometry, coordinates: glide(f.geometry.coordinates, f.properties, at) } } : f)) } : doc]));
 async function fill() {
-  const on = SHOWN.filter((l) => shown.has(l.id));
-  await Promise.all(on.map(async (l) => { const got = await gather(l.needs); extra[l.id] = things(l, got, home); if (l.id === "trains") extra.running = got; }));
-  for (const l of SHOWN) if (!shown.has(l.id)) delete extra[l.id];
-  buttons(); paint();
+  const mine = lens, on = SHOWN.filter((l) => shown.has(l.id)), made = {};
+  await Promise.all([...on.map(async (l) => { const got = await gather(l.needs); made[l.id] = things(l, l.id === "planes" ? flying(got, Date.now() / 1000) : { ...got, wide: 170 }, home); if (l.id === "trains") extra.running = got; if (l.id === "planes") extra.flights = got; }),
+    mine.temps || mine.winds ? load("cities").then((doc) => { extra.cities = doc; }) : null,
+    mine.radar ? load("radar").then((doc) => { loop = doc?.active && doc.frames.length && Date.now() / 1000 - doc.frames.at(-1).ts < 1800 ? { frames: doc.frames.slice(-12), corners: doc.corners, at: Math.min(doc.frames.length, 12) - 1, rest: 0 } : { frames: [], at: 0 }; for (const f of loop.frames) new Image().src = f.url; }) : null,
+    mine.under ? gather(step(mine.under).needs).then((d) => { if (lens === mine) under = answer(step(mine.under), d, home).doc; }) : null].filter(Boolean));
+  if (lens !== mine) return;
+  for (const l of SHOWN) if (made[l.id]) extra[l.id] = made[l.id]; else delete extra[l.id];
+  paint();
+}
+// The rain of the last hour goes round, and rests on the newest picture.
+function rainfall() {
+  if (loop.frames.length < 2 || !map?.ready || moment || calm.matches) return;
+  if (loop.at === loop.frames.length - 1 && loop.rest++ < 5) return;
+  loop.rest = 0; loop.at = (loop.at + 1) % loop.frames.length;
+  underlay(view?.kind === "step" ? view.doc : null);
+}
+// Aircraft go on along their way between two readings.
+function fly() {
+  if (!shown.has("planes") || !extra.flights || !map?.ready || moment) return;
+  const fresh = new Map(things(SHOWN.find((l) => l.id === "planes"), flying(extra.flights, Date.now() / 1000), home).map((m) => [m.id, m])); let moved = false;
+  for (const f of drawn) { const m = fresh.get(f.properties.id); if (m) { f.geometry = { type: "Point", coordinates: m.at }; moved = true; const k = marks.get(m.id); if (k) k.mark = { ...k.mark, at: m.at }; } }
+  if (moved) map.getSource("marks").setData(fc(drawn));
 }
 
 // The board: read after the facts, and again every five minutes.
 const QUOTA = new Set(["jams", "trips"]);
 async function board() {
-  for (const path of BOARD.flatMap((g) => g.steps)) {
-    const s = step(path), got = await gather(s.needs.filter((k) => !QUOTA.has(k))), ill = s.sources.map((n) => status?.sources.find((x) => x.name === n)).filter(Boolean), down = ill.length && ill.every((x) => !["ok", "late"].includes(x.state) || x.enabled === false);
-    const said = answer(s, got, home);
-    answers.set(path, down ? { ...said, tone: "", brief: L("fonte ferma", "source stopped") } : said);
-    const old = $("list").querySelector(`.line[data-id="${path}"]`); if (old) { const focus = document.activeElement === old, fresh = boardRow(path); old.replaceWith(fresh); if (focus) fresh.focus({ preventScroll: true }); }
+  for (const path of PANELS) {
+    const s = step(path), got = { ...await gather([...s.needs.filter((k) => !QUOTA.has(k)), ...more(path)]), wide: 170, roads: data.roads }, ill = s.sources.map((n) => status?.sources.find((x) => x.name === n)).filter(Boolean), down = ill.length && ill.every((x) => !["ok", "late"].includes(x.state) || x.enabled === false);
+    const full = answer(s, got, home);
+    answers.set(path, down ? { ...full, tone: "", brief: L("fonte ferma", "source stopped") } : full);
+    faces.set(path, { said: said(path, got, home, full), down });
+    const old = $("panels").querySelector(`[data-id="${path}"]`); if (old) { const focus = document.activeElement === old, fresh = face(path); old.replaceWith(fresh); if (focus) fresh.focus({ preventScroll: true }); }
   }
+  if (!document.activeElement?.closest("#panels")) wallOfPanels();
 }
+const faces = new Map();
+const face = (path) => panel(path, step(path).name, faces.get(path)?.said, { stopped: faces.get(path)?.down, here: same(view, { kind: "step", id: path }), go: () => open({ kind: "step", id: path }, { move: true }) });
+// A tile with nothing to say is left out: its source may be off, or want a key.
+const wallOfPanels = () => $("panels").replaceChildren(el("p", { className: "then", textContent: L("I riquadri e le telecamere restano su adesso", "The tiles and the cameras stay on now") }), ...PANELS.filter((path) => !faces.get(path)?.said?.mute).map(face));
+
+// ---- the cameras ----
+let wallKey = "", wallAt = 0;
+async function wall() {
+  const box = $("wall"); if (moment) return;
+  const seen = things(SHOWN[0], await gather(SHOWN[0].needs), home).filter((m) => m.media?.video || m.media?.pictures?.length), far = list_(await load("cameras")), chosen = watched([...seen, ...far], all), key = chosen.map((c) => c.m.id).join();
+  if (key === wallKey && Date.now() - wallAt < 180_000) return; // the clips are made again every minute: three are enough
+  wallKey = key; wallAt = Date.now();
+  box.replaceChildren(...chosen.map(({ m, name, fact }) => {
+    const minute = Math.floor(Date.now() / 60000), b = el("button", { className: fact ? "fact" : "", title: m.title }, m.media.video ? el("video", { src: `${m.media.video}?${minute}`, autoplay: true, muted: true, loop: true, playsInline: true }) : el("img", { src: `${m.media.pictures[0]}${m.media.pictures[0].includes("?") ? "&" : "?"}${minute}`, alt: "", referrerPolicy: "no-referrer" }), el("span", { textContent: name }));
+    b.firstChild.onerror = () => b.remove();
+    b.onclick = () => open({ kind: "mark", id: m.id, m }, { move: true });
+    return b;
+  }));
+}
+// The list of the step reaches 80 km: for the rest of the region the cameras are taken from the source.
+const list_ = (doc) => things(SHOWN[0], { cameras: doc }, [8.3, 45.3]).concat(things(SHOWN[0], { cameras: doc }, [8.9, 44.4]));
 
 // ---- the last day ----
 const told = { rough: new Map(), exact: new Map() };
@@ -347,7 +427,7 @@ function day() {
     })));
 }
 async function goTo(ts) { // an hour is shown as it was at its end
-  moment = ts; open(null); refit = true;
+  moment = ts; open(null); refit = true; document.body.classList.toggle("past", Boolean(ts));
   if (ts) recorded = await load("replay");
   if (moment !== ts) return;
   tell();
@@ -367,7 +447,8 @@ function tell() {
 
 async function refresh() {
   const [got, health] = await Promise.all([gather(NEEDS), load("status")]);
-  data = got; status = health; turn++;
+  const [broken, papers] = await Promise.all([load("cuts"), load("news")]);
+  data = { ...got, wide: 170, cuts: broken, news: papers }; data.roads = answer(step("travel/roads"), data, home).doc?.marks || []; status = health; turn++; read = Date.now();
   bar(); tell();
   await fill();
   if (view?.kind === "step" && !moment) stepCard(view);
@@ -377,17 +458,21 @@ async function start() {
   const config = await (await fetch("/api/config")).json();
   home = config.home; document.title = L("Da guardare, Chainhome", "To look at, Chainhome");
   document.body.append(el("p", { className: "credit" }, "© OpenStreetMap, OpenFreeMap. Mapzen, AWS Terrain Tiles"));
-  topBar(); bar(); list(); buttons();
+  topBar(); bar(); list(); buttons(); wallOfPanels();
   const ready = openMap(config.tiles).catch((error) => console.error(error)); // the list works without the map too
   await refresh();
   await ready;
   if (map?.ready) { frame(); paint(); }
   document.body.dataset.ready = "yes";
-  const boards = () => board().catch((error) => console.warn(error)); boards();
+  const boards = () => board().then(wall).catch((error) => console.warn(error)); boards();
+  setInterval(rainfall, 550); setInterval(fly, 2000);
   addEventListener("keydown", (e) => { if (e.key === "Escape" && view) open(null); else if (e.key === "/" && document.activeElement?.tagName !== "INPUT") { e.preventDefault(); $("bar").querySelector("input").focus(); } });
   setInterval(() => { if (!document.hidden && !moment) refresh().catch((error) => console.warn(error)); }, 60_000);
-  setInterval(() => { if (!document.hidden && !moment) boards(); }, 300_000);
-  setInterval(() => { $("bar").querySelector("time").textContent = clock(now()); }, 10_000);
+  setInterval(() => { if (!document.hidden && !moment) boards(); }, 120_000);
+  setInterval(() => { // the clock of the page, and how old what it shows is
+    const old = Math.round((Date.now() - read) / 1000), box = $("bar").querySelector(".live"); if (!box) return; box.classList.toggle("old", old > 150);
+    box.querySelector("time").textContent = new Date().toLocaleTimeString(LOCALE); box.querySelector("small").textContent = moment ? "" : old > 150 ? L(`fermo da ${Math.round(old / 60)} min`, `stopped for ${Math.round(old / 60)} min`) : L(`letto ${old} s fa`, `read ${old} s ago`);
+  }, 1000);
   setInterval(() => { // trains glide between two readings
     if (document.hidden || moment || !shown.has("trains") || !extra.running || !map?.ready) return;
     extra.trains = things(SHOWN.find((l) => l.id === "trains"), extra.running, home);
