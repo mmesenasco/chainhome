@@ -4,10 +4,12 @@ import json
 import re
 import shutil
 import subprocess
+import time
 
 import pytest
 from test_map import ask
 
+from chainhome.db import Batch, Event
 from chainhome.web import STATIC
 
 NODE = shutil.which("node")
@@ -17,7 +19,9 @@ Object.defineProperty(globalThis, "navigator",
 const made = () => ({ style: {}, dataset: {}, setAttribute() {}, append() {}, replaceChildren() {},
   addEventListener() {}, classList: { add() {}, toggle() {} } });
 globalThis.document = { createElement: made, createElementNS: made };
-const { facts, hours, inOrder, situationsAt, why, NEEDS } = await import("./facts.js");
+const { BOARD, NEEDS, counts, facts, find, rough, situationsAt, step, understand, why } =
+  await import("./facts.js");
+const { cameras, past, weather } = await import("./around.js");
 const now = Math.floor(Date.now() / 1000), home = [8.86, 44.9];
 const at = (km) => ({ type: "Point", coordinates: [8.86, 44.9 + km / 111.2] });
 const notice = (uid, km, what, road, more = {}) => ({
@@ -59,18 +63,13 @@ def test_grave_first_then_near(tmp_path):
     out = run(tmp_path, """
       const events = fc(notice("far", 50, "accident", "A7"), notice("near", 9, "queue", "A21"),
         notice("mid", 30, "queue", "A26"), notice("gone", 5, "cleared", "A7"),
-        notice("away", 90, "accident", "A4"));
+        notice("away", 90, "accident", "A4"),
+        notice("light", 20, "other", "A26"), notice("street", 20, "other", "SP10"));
       const list = facts({ events }, home);
       const ids = (l) => l.map((f) => f.id);
-      const near = list.find((f) => f.id === "road-near");
-      const same = { [near.id]: { ts: now, tone: near.tone } },
-        milder = { [near.id]: { ts: now, tone: "quiet" } };
-      console.log(JSON.stringify({ ids: ids(list), seen: ids(inOrder(list, same)),
-        worse: ids(inOrder(list, milder)), why: why(list[0]), needs: NEEDS }));
+      console.log(JSON.stringify({ ids: ids(list), why: why(list[0]), needs: NEEDS }));
     """)
-    assert out["ids"] == ["road-far", "road-near", "road-mid"]
-    assert out["seen"] == ["road-far", "road-mid", "road-near"]
-    assert out["worse"] == out["ids"]  # it has become worse since it was seen
+    assert out["ids"] == ["road-far", "road-near", "road-mid", "road-light"]
     assert out["why"] == "In lista perché grave, a 50 km da casa."
     assert not {"jams", "trips"} & set(out["needs"])  # TomTom counts its free readings
 
@@ -91,14 +90,15 @@ def test_an_earlier_hour(tmp_path):
       const then = now - 7200, doc = { open: [sit(1, "road", 5, { start: now - 60 })], blind: [],
         closed: [sit(2, "power", 5, { start: now - 9000, closed: now - 3600 }),
                  sit(3, "power", 5, { start: now - 20000, closed: now - 9000 })] };
-      const bars = hours({ events: fc(notice("a", 5, "queue", "A7", { ts: then }),
-        notice("b", 200, "queue", "A7", { ts: then })), situations: null }, home, now);
+      const data = { events: fc(notice("b", 200, "queue", "A7")), situations: doc };
+      const bars = counts(data, home, now, (at) => rough(data, at), 7);
       const was = situationsAt(doc, then);
       console.log(JSON.stringify({ then: was.open.map((s) => s.id), bars: bars.length,
-        sum: bars.reduce((n, h) => n + h.n, 0),
+        now: bars.at(-1).n,
+        most: Math.max(...bars.slice(0, -1).map((h) => h.n)),
         listed: facts({ situations: was }, home, true).map((f) => f.id) }));
     """)
-    assert out == {"then": [2], "bars": 24, "sum": 1, "listed": ["sit-2"]}
+    assert out == {"then": [2], "bars": 24, "now": 7, "most": 1, "listed": ["sit-2"]}
 
 
 @pytest.mark.skipif(not NODE, reason="needs node")
@@ -111,3 +111,65 @@ def test_trains_a_few_minutes_late_are_no_facts(tmp_path):
       console.log(JSON.stringify(facts({ running }, home).map((f) => f.id)));
     """)
     assert out == ["train-2"]
+
+
+@pytest.mark.skipif(not NODE, reason="needs node")
+def test_questions_in_plain_words(tmp_path):
+    out = run(tmp_path, """
+      const list = facts({ events: fc(notice("a", 9, "accident", "A7"),
+        notice("b", 12, "queue", "A21")) }, home);
+      const cam = (id, title, km) => ({ id, title, at: [8.86, 44.9 + km / 111.2], media: {} });
+      const layers = { cameras: [cam("c1", "A7, km 68,9", 5), cam("c2", "A26, Ovada", 20)] };
+      const ask = (text) => { const q = understand(text), r = find(q, list, layers, home);
+        return { facts: r.facts.map((f) => f.id), things: r.things.map((x) => x.mark.id),
+          rest: q.rest, late: q.late }; };
+      console.log(JSON.stringify([ask("telecamere A 7"), ask("A21"), ask("treni in ritardo"),
+        ask("Genova")]));
+    """)
+    assert out[0] == {"facts": [], "things": ["c1"], "rest": ["a7"], "late": False}
+    assert out[1]["facts"] == ["road-b"]
+    assert out[2]["late"] and out[2]["rest"] == []
+    assert out[3] == {"facts": [], "things": [], "rest": ["genova"], "late": False}
+
+
+@pytest.mark.skipif(not NODE, reason="needs node")
+def test_what_is_around_a_fact(tmp_path):
+    out = run(tmp_path, """
+      const cam = (id, title, km) => ({ id, title, at: [8.86, 44.9 + km / 111.2], media: {} });
+      const all = [cam("near", "Piazza", 2), cam("road", "A7, km 70", 9), cam("far", "A7", 40)];
+      const temp = (name, km, ago) => ({ type: "Feature", geometry: at(km),
+        properties: { name, temp: -1.5, ts: now - ago } });
+      const day = 86400, doc = { since: now - 4 * day, km: 4, found: [
+        { ts: now - 1800, what: "accident" },  // the fact itself
+        { ts: now - day, what: "queue" }, { ts: now - day - 3600, what: "accident" },
+        { ts: now - 2 * day, what: "works" }] };
+      console.log(JSON.stringify({ eyes: cameras(all, home, "Coda, A7").map((x) => x.m.id),
+        air: weather({ thermometers: fc(temp("Vecchia", 1, 5 * 3600), temp("Novi", 9, 600)) },
+          home, now).map((r) => r[1].slice(0, 12)),
+        past: past(doc, "road", now, null), none: past({ ...doc, found: [] }, "road", now, null),
+      }));
+    """)
+    assert out["eyes"] == ["road", "near"]  # the camera on the same road comes first
+    assert out["air"] == ["−1,5° (Novi,"]  # and never an old measure
+    assert out["past"].startswith("Altri 2 casi registrati entro 4 km da qui negli ultimi")
+    assert out["none"].startswith("Nessun altro caso registrato")
+
+
+@pytest.mark.skipif(not NODE, reason="needs node")
+def test_every_line_of_the_board_exists(tmp_path):
+    out = run(tmp_path, """
+      const paths = BOARD.flatMap((g) => g.steps);
+      console.log(JSON.stringify(paths.map((p) => [p, step(p).name, step(p).needs.length])));
+    """)
+    assert len({p for p, _, _ in out}) == len(out) > 15
+    assert all(name and needs for _, name, needs in out)
+
+
+def test_what_was_recorded_around_a_point(config, db):
+    now = int(time.time())
+    for uid, lat, what, ago in (("a", 44.9, "accident", 86400), ("b", 44.91, "cleared", 7200),
+                                ("c", 45.4, "queue", 7200), ("d", 44.9, "queue", 40 * 86400)):
+        db.store("roads", Batch(events=[Event(uid, "road", now - ago, "x", 1, lat, 8.86,
+                                              {"what": what})]), private=False)
+    [(_, body)] = ask(config, db, "/api/past?lat=44.9&lon=8.86&kind=road")
+    assert [x["what"] for x in body["found"]] == ["accident"]

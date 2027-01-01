@@ -1,4 +1,6 @@
 // Where each piece of data comes from, for the guided page and for the desk.
+import { around } from "./themes.js";
+
 const now = () => Date.now() / 1000;
 const SPAN = 48 * 3600;
 export const URLS = {
@@ -9,3 +11,19 @@ export const URLS = {
 };
 // Asked for once: they do not change while a page is open.
 export const FIXED = new Set(["infrastructure", "ukraine", "countries", "flood", "slides", "seveso"]);
+// Does the last radar picture show anything within 30 km of home?
+export async function wet({ frames, corners }, home) {
+  const picture = new Image();
+  picture.src = frames.at(-1).url;
+  await picture.decode();
+  const canvas = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height }), pen = canvas.getContext("2d");
+  pen.drawImage(picture, 0, 0);
+  const [[west, north], , [east, south]] = corners, y = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
+  const at = ([lon, lat]) => [(lon - west) / (east - west) * canvas.width, (y(north) - y(lat)) / (y(north) - y(south)) * canvas.height];
+  const [[w, s], [e, n]] = around(home, 30), [x0, y0] = at([w, n]), [x1, y1] = at([e, s]), [cx, cy] = at(home);
+  if (cx < 0 || cy < 0 || cx > canvas.width || cy > canvas.height) return null; // home is outside the picture
+  const { data, width, height } = pen.getImageData(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
+  let painted = 0;
+  for (let i = 3; i < data.length; i += 4) painted += data[i] > 40;
+  return painted / (width * height) > 0.004; // a few lone pixels are noise
+}
