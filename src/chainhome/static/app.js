@@ -62,7 +62,7 @@ const LAYERS = [
   { id: "strikes", label: "Transport strikes", about: "National ones, and those of Piemonte, Liguria, Lombardia and Emilia-Romagna, from the ministry. They are in the Events tab, not on the map.", icon: ring("#c8b79a"), kind: (k) => k === "strike" },
   { id: "flow", label: "Traffic speed, Piemonte", about: "Measured on the road by 5T, compared with the usual speed of each point.", icon: dot(FLOW[2], 3), map: ["flow", "flow-labels"],
     legend: [["usual", FLOW[2], band("ratio", 0.8, 99)], ["slower", FLOW[1], band("ratio", 0.6, 0.8)], ["very slow", FLOW[0], band("ratio", -1, 0.6)], ["still learning", FLOW[3], ["!", ["has", "ratio"]]]] },
-  { id: "cameras", label: "Road cameras", about: "Cameras that motorway operators publish, in Italy and Finland, and those you added. They open from the operator's own site; nothing is recorded.", icon: CAMERA, map: ["cameras"] },
+  { id: "cameras", label: "Road cameras", about: "Cameras that Autostrade per l'Italia publishes, and those you added. They open from the operator's own site; nothing is recorded.", icon: CAMERA, map: ["cameras"] },
   { id: "webcams", label: "Weather and town webcams", about: "Webcams of weather, rivers, ports, mountains and towns within 250 km, provided by windy.com.", icon: WEBCAM, map: ["webcams"] },
   { id: "lightning", label: "Lightning, last hour", about: "Seen by the Meteosat satellite, within several kilometres.", icon: BOLT, map: ["lightning"], kind: (k) => k === "lightning",
     legend: [["last 10 minutes", FLASH[0], band("age", -9999, 600)], ["last half hour", FLASH[1], band("age", 600, 1800)], ["older", FLASH[2], band("age", 1800, 1e6)]] },
