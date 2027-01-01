@@ -8,7 +8,7 @@ import { tagsOn } from "./tags.js";
 import { TONES, picture, trainFeatures } from "./symbols.js";
 import { compass, windBox, windOn } from "./wind.js";
 import { content, el, enrich, icon } from "./card.js";
-import { FIXED, URLS } from "./feed.js";
+import { FIXED, URLS, wet } from "./feed.js";
 import { L, LOCALE, THEMES, around, clock, compared, houseLevel, km, setCentre, setClock, skyline, when } from "./themes.js";
 
 const now = () => Date.now() / 1000;
@@ -25,7 +25,7 @@ async function fetched(key) {
   const response = await fetch(URLS[key](), { signal: AbortSignal.timeout(30_000) });
   if (!response.ok) throw new Error(`${key}: ${response.status}`);
   const doc = await response.json();
-  if (key === "radar" && doc.active && doc.frames.length) doc.wet = await wet(doc).catch(() => null);
+  if (key === "radar" && doc.active && doc.frames.length) doc.wet = await wet(doc, home).catch(() => null);
   return doc;
 }
 // TomTom counts every request and lets nobody keep the answers: only the step that shows them asks.
@@ -41,22 +41,6 @@ function load(key) {
 }
 const gather = async (keys) => Object.fromEntries(await Promise.all([...new Set(keys)].map(async (k) => [k, await load(k)])));
 
-// Does the last radar picture show anything within 30 km of home?
-async function wet({ frames, corners }) {
-  const picture = new Image();
-  picture.src = frames.at(-1).url;
-  await picture.decode();
-  const canvas = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height }), pen = canvas.getContext("2d");
-  pen.drawImage(picture, 0, 0);
-  const [[west, north], , [east, south]] = corners, y = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
-  const at = ([lon, lat]) => [(lon - west) / (east - west) * canvas.width, (y(north) - y(lat)) / (y(north) - y(south)) * canvas.height];
-  const [[w, s], [e, n]] = around(home, 30), [x0, y0] = at([w, n]), [x1, y1] = at([e, s]), [cx, cy] = at(home);
-  if (cx < 0 || cy < 0 || cx > canvas.width || cy > canvas.height) return null; // home is outside the picture
-  const { data, width, height } = pen.getImageData(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
-  let painted = 0;
-  for (let i = 3; i < data.length; i += 4) painted += data[i] > 40;
-  return painted / (width * height) > 0.004; // a few lone pixels are noise
-}
 
 // ---- stages turned into something to show ----
 let sources = new Map();

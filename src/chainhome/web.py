@@ -5,8 +5,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import re
 import time
+from collections.abc import Iterable
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -258,6 +260,52 @@ async def api_search(request: web.Request) -> web.Response:
         raise web.HTTPBadGateway(text="the geocoder does not answer")
     return web.json_response([{"name": p["display_name"], "lat": float(p["lat"]),
                                "lon": float(p["lon"])} for p in found])
+
+
+# For each kind of fact: the events and the situations that count as the same thing, and within how
+# many kilometres they happened "here".
+PAST = {
+    "road": (("road",), ("road",), 4), "train": (("rail",), ("trains",), 10),
+    "power": (("power_cut",), ("power",), 8), "quake": (("earthquake",), ("quake",), 25),
+    "fire": (("heat",), ("fire",), 8), "water": ((), ("flood",), 15),
+    "weather": ((), ("storm", "warning"), 20), "air": ((), ("air",), 30),
+    "net": ((), ("line", "network"), 30), "sky": (("aircraft_nearby",), ("aircraft",), 20),
+}
+
+
+async def api_past(request: web.Request) -> web.Response:
+    """What of the same kind was recorded around a point in the last thirty days."""
+    lat, lon = _number(request, "lat", -90, 90), _number(request, "lon", -180, 180)
+    kind = request.query.get("kind", "")
+    if kind not in PAST:
+        raise web.HTTPBadRequest(text=f"kind must be one of {', '.join(PAST)}")
+    events, kinds, reach = PAST[kind]
+    db, now = request.app[DB], int(time.time())
+    since, tall = now - 30 * 86400, reach / 111.2
+    wide = tall / max(0.1, math.cos(math.radians(lat)))
+    box = (lat - tall, lat + tall, lon - wide, lon + wide)
+    found = []
+    if events:
+        hidden = _hidden(request)
+        for r in db.rows(
+                "SELECT source, ts, lat, lon, data FROM events WHERE ts BETWEEN ? AND ? AND lat "
+                f"BETWEEN ? AND ? AND lon BETWEEN ? AND ? AND kind IN ({_marks(events)}) "
+                "AND private = 0", (since, now, *box, *events)):
+            what = json.loads(r["data"]).get("what")
+            if (r["source"] not in hidden and what != "cleared"
+                    and distance_km(lat, lon, r["lat"], r["lon"]) <= reach):
+                found.append({"ts": r["ts"], "what": what})
+    for r in db.rows("SELECT start, lat, lon FROM situations WHERE start > ? AND kind IN "
+                     f"({_marks(kinds)})", (since, *kinds)):
+        if distance_km(lat, lon, r["lat"], r["lon"]) <= reach:
+            found.append({"ts": r["start"], "what": "situation"})
+    first = db.rows("SELECT MIN(first_seen) AS ts FROM events")[0]["ts"] or now
+    found.sort(key=lambda x: -x["ts"])
+    return web.json_response({"since": max(since, first), "km": reach, "found": found[:200]})
+
+
+def _marks(values: Iterable[Any]) -> str:
+    return ",".join("?" for _ in values)
 
 
 GAUGES = ("arpa_rivers", "omirl", "emilia_rivers", "lombardy_rivers")  # most direct first
@@ -927,7 +975,8 @@ def build_app(
         web.get("/api/infrastructure", api_infrastructure), web.get("/api/here", api_here),
         web.get(r"/api/webcams/{id:\d{1,12}}", api_webcam),
         web.get("/api/trains", api_trains),
-        web.get("/api/place", api_place), web.get("/api/search", api_search),
+        web.get("/api/place", api_place), web.get("/api/past", api_past),
+        web.get("/api/search", api_search),
         web.get("/api/normal", api_normal), web.get("/api/replay", api_replay),
         web.get("/api/situations", api_situations), web.get("/api/forecasts", api_forecasts),
         web.get("/api/live/{what:traffic|trips}", api_live),

@@ -144,11 +144,16 @@ The page has no password, like the rest: keep the program inside the home networ
 ## The desk
 
 At `/desk`, a new view for who knows what to look for; it grows beside the map with every layer, which stays at
-`/expert`. It opens with the facts, ten at most, the gravest and the nearest first: each says why it is listed, and
-a click opens its card and its place on the map. Colour says only how serious a fact is. Cameras, trains, weather
-stations, ships and aircraft are drawn when their button is pressed. The bars at the bottom count the signals of the
-last 24 hours: a click shows that hour again. What is marked as seen goes to the bottom, in that browser only, and
-comes back if it gets worse. The traffic of TomTom, whose free readings are counted, is not asked for here.
+`/expert`. It opens with the facts, ten at most, the gravest and the nearest first; below them a board says in one
+line how everything else is, from the weather to the trains. Colour says only how serious something is.
+
+- A click on a fact opens its card: why it is listed, the nearest camera on the same road, the weather measured near
+  there, the other facts close by, and what was already recorded at that place in the last thirty days (`/api/past`).
+- A click on a line of the board shows its marks and its charts; a click anywhere on the map tells what is there.
+- The search (key `/`) understands plain words: "cameras A7", "late trains", "Genoa". The names of places are asked
+  to OpenStreetMap only when Enter is pressed.
+- The bars at the bottom say how many facts the list had at each of the last 24 hours: a click shows that hour again.
+- The traffic of TomTom, whose free readings are counted, is asked for only when the roads of the board are opened.
 
 ## The guided view
 

@@ -24,7 +24,7 @@ export function gauge({ value, thresholds }) {
 }
 export const outside = (href, text) => el("a", { href, target: "_blank", rel: "noopener noreferrer", textContent: text });
 const minute = () => Math.floor(now() / 60);
-function media(m) {
+export function media(m) {
   const box = el("div", { className: "media" }), failed = () => box.replaceChildren(el("p", { textContent: L("Immagine non disponibile.", "The picture does not open now.") }));
   if (m.windy) {
     box.append(el("p", { textContent: L("Carico l’immagine…", "Asking for the picture…") }));

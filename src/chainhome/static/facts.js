@@ -21,7 +21,7 @@ const late = (m) => m.run?.train.late ?? Infinity;
 const RANK = { bad: 0, mid: 1, quiet: 2 };
 const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const far = (d) => (d < 1 ? L("vicino a casa", "close to home") : L(`a ${Math.round(d).toLocaleString(LOCALE)} km da casa`, `${Math.round(d).toLocaleString(LOCALE)} km from home`));
-export const why = (f) => L(`In lista perché ${{ bad: "grave", mid: "da seguire", quiet: "ancora aperta, senza segnali nuovi" }[f.tone]}, ${far(f.km)}.`, `Listed because it is ${{ bad: "serious", mid: "worth following", quiet: "still open, with no new sign" }[f.tone]}, ${far(f.km)}.`);
+export const why = (f) => f.tone === "quiet" && !f.of ? L(`In lista perché è su un’autostrada, ${far(f.km)}.`, `Listed because it is on a motorway, ${far(f.km)}.`) : L(`In lista perché ${{ bad: "grave", mid: "da seguire", quiet: "ancora aperta, senza segnali nuovi" }[f.tone]}, ${far(f.km)}.`, `Listed because it is ${{ bad: "serious", mid: "worth following", quiet: "still open, with no new sign" }[f.tone]}, ${far(f.km)}.`);
 
 // The situations as they were: those begun by then and not over yet.
 export const situationsAt = (doc, at) => doc && { ...doc, open: [...doc.open, ...doc.closed].filter((s) => s.start <= at && (!s.closed || s.closed > at)).map((s) => ({ ...s, closed: null, fading: false })), closed: [] };
@@ -33,9 +33,11 @@ export function facts(data, home, past = false) {
     const stage = stageOf(path);
     let doc = null;
     try { if (stage.needs.some((k) => k !== "normal" && data[k])) doc = stage.build(data, home); } catch (error) { console.warn(path, error); }
-    for (const m of doc?.items || []) {
+    for (const item of doc?.items || []) {
+      // A notice on a motorway is light, but worth knowing before one leaves: it goes to the end.
+      const light = stage.id === "roads" && item.tone === "theme", m = light ? { ...item, tone: "quiet" } : item;
       const at = m.at || (path === "internet/line" ? home : null), d = at ? km(home, at) : null;
-      if (!at || d > reach || !(m.tone in RANK) || (m.tone === "quiet" && path !== "now/ours")) continue;
+      if (!at || d > reach || !(m.tone in RANK) || (m.tone === "quiet" && !light && path !== "now/ours")) continue;
       if (late(m) < 10) continue; // a few minutes are no news
       const of = kinds.get(m.id);
       // One signal is told once: the situation that already holds it comes first.
@@ -46,18 +48,24 @@ export function facts(data, home, past = false) {
   }
   return out.sort((a, b) => RANK[a.tone] - RANK[b.tone] || a.km - b.km);
 }
-// What was already seen goes to the bottom, unless it has become worse since.
-export const seenNow = (f, seen) => seen[f.id] != null && RANK[seen[f.id].tone] <= RANK[f.tone];
-export const inOrder = (all, seen) => [...all.filter((f) => !seenNow(f, seen)), ...all.filter((f) => seenNow(f, seen))];
 
-// How many signals began in each of the last 24 hours, for the line of time.
-export function hours(data, home, now) {
-  const start = (Math.floor(now / HOUR) - 23) * HOUR, out = Array.from({ length: 24 }, (_, i) => ({ ts: start + i * HOUR, n: 0 }));
-  const add = (ts) => { const i = Math.floor((ts - start) / HOUR); if (i >= 0 && i < 24) out[i].n++; };
-  const REACH = { road: 60, rail: 60, earthquake: 150 };
-  for (const { geometry, properties: p } of data.events?.features || []) if (REACH[p.kind] && p.what !== "cleared" && !p.over && geometry?.type === "Point" && km(home, geometry.coordinates) <= REACH[p.kind]) add(p.ts);
-  for (const s of [...(data.situations?.open || []), ...(data.situations?.closed || [])]) if (km(home, [s.lon, s.lat]) <= 60) add(s.start);
-  return out;
+// How many facts the list had at the end of each of the last 24 hours: the same list, so the same
+// number that one finds by going back to that hour. `then` gives the data as it was.
+// `known` keeps the hours already worked out: they do not change any more, apart from the last two.
+export function counts(data, home, now, then, present, known = new Map()) {
+  const start = (Math.floor(now / HOUR) - 23) * HOUR;
+  return Array.from({ length: 24 }, (_, i) => {
+    const ts = start + i * HOUR;
+    if (i === 23) return { ts, n: present };
+    if (i > 21 || !known.has(ts)) known.set(ts, facts(then(ts + HOUR), home, true).length);
+    return { ts, n: known.get(ts) };
+  });
+}
+// Without the recording of the day what is known of it is what has a date: notices, earthquakes,
+// fires and situations.
+export function rough(data, at) {
+  const until = (doc, key) => doc && { ...doc, features: doc.features.filter((f) => f.properties[key] <= at) };
+  return { events: until(data.events, "ts"), fires: until(data.fires, "first"), smoke: null, situations: situationsAt(data.situations, at) };
 }
 
 // What can be drawn on the map besides the facts: nothing until it is asked for.
@@ -75,4 +83,53 @@ export function things(layer, data, home) {
     try { for (const m of tidy(stageOf(path).build(data, home).marks)) if (!out.has(m.id)) out.set(m.id, m); } catch (error) { console.warn(path, error); }
   }
   return [...out.values()];
+}
+
+// Everything else, in one line each: the answer that each step of the guided paths gives.
+export const BOARD = [
+  { name: L("Intorno a casa", "Around home"), steps: ["water/rain", "water/week", "water/temperatures", "water/wind", "water/rivers", "land/air", "travel/roads", "travel/trains", "energy/cuts", "internet/line", "internet/online", "sky/overhead", "land/quakes", "land/fires", "energy/tariff", "energy/fuels", "news/facts"] },
+  { name: L("Più lontano", "Further away"), steps: ["sky/military", "sea/watch", "europe/sirens", "europe/storms", "energy/power", "internet/internet"] },
+];
+export const step = (path) => { const s = stageOf(path); return { path, name: path === "news/facts" ? L("Notizie", "News") : path === "internet/internet" ? L("Internet nel mondo", "The Internet in the world") : path === "land/fires" ? L("Incendi", "Fires") : path === "energy/cuts" ? L("Corrente", "Electricity") : path === "europe/storms" ? L("Maltempo in Europa", "Bad weather in Europe") : s.name, needs: s.needs, sources: s.sources || [], view: s.view, build: (data, home) => s.build(data, home) }; };
+export function answer(one, data, home) {
+  let doc = null;
+  try { doc = one.build(data, home); } catch (error) { console.warn(one.path, error); }
+  const tone = doc?.news?.rank > 0 && ["bad", "mid"].includes(doc.news.tone) ? doc.news.tone : "";
+  return { doc, tone, brief: doc ? doc.brief || doc.items[0]?.title || L("nessun dato", "no data") : L("nessun dato", "no data") };
+}
+
+// ---- a question in plain words ----
+const WORDS = [
+  [/^(?:telecamer[ae]|webcam|cams?|cameras?)$/, { layer: "cameras" }], [/^(?:tren[oi]|ferrovi[ae]|trains?|railways?)$/, { kind: "train", layer: "trains", step: "travel/trains" }],
+  [/^(?:strad[ae]|autostrad[ae]|incident[ei]|cod[ae]|traffico|roads?|motorways?|accidents?|queues?|traffic)$/, { kind: "road", step: "travel/roads" }], [/^(?:corrente|guast[oi]|elettricita|blackout|luce|power|electricity)$/, { kind: "power", step: "energy/cuts" }],
+  [/^(?:temperatur[ae]|gradi|freddo|caldo|termometr[oi]|stazion[ei]|temperatures?|cold)$/, { layer: "stations", step: "water/temperatures" }], [/^(?:meteo|tempo|piogg[ei]a?|piove|neve|temporal[ei]|weather|rain|snow)$/, { kind: "weather", step: "water/rain" }],
+  [/^(?:previsioni|domani|forecast|tomorrow)$/, { step: "water/week" }], [/^(?:vento|raffiche|wind)$/, { kind: "weather", step: "water/wind" }], [/^(?:fium[ei]|pien[ae]|livell[oi]|rivers?|floods?)$/, { kind: "water", step: "water/rivers" }],
+  [/^(?:incendi[o]?|fumo|fires?|smoke)$/, { kind: "fire", step: "land/fires" }], [/^(?:terremot[oi]|scoss[ae]|earthquakes?)$/, { kind: "quake", step: "land/quakes" }], [/^(?:aria|smog|polveri|inquinamento|air)$/, { kind: "air", step: "land/air" }],
+  [/^(?:internet|connessione|linea|rete)$/, { kind: "net", step: "internet/line" }], [/^(?:serviz[io]+|services?)$/, { step: "internet/online" }], [/^(?:nav[ei]|traghett[oi]|ships?|ferry|ferries)$/, { layer: "ships", step: "sea/watch" }],
+  [/^(?:aere[io]|elicotter[oi]|vol[oi]|cielo|aircraft|planes?|helicopters?|flights?)$/, { kind: "sky", layer: "planes", step: "sky/overhead" }], [/^(?:militar[ei]|military)$/, { layer: "planes", step: "sky/military" }],
+  [/^(?:benzina|gasolio|diesel|carburant[ei]|distributor[ei]|petrol|fuel)$/, { step: "energy/fuels" }], [/^(?:prezz[oi]|tariff[ae]|prices?)$/, { step: "energy/tariff" }], [/^(?:notizi[ae]|giornal[ei]|news)$/, { step: "news/facts" }], [/^(?:sirene|allarmi|sirens?)$/, { step: "europe/sirens" }],
+];
+const EMPTY_WORDS = new Set("a ad al alla alle ai in nel nella su sul sulla sulle per da dal di del della con e o il lo la le gli i un una verso vicino intorno cosa che succede c'e ci sono dove quanto come oggi adesso ora the of on in at to near is are what where now".split(" "));
+const plain = (s) => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’`]/g, "'");
+const NAMED = { train: L("treni", "trains"), road: L("strade", "roads"), power: L("corrente", "electricity"), weather: L("meteo", "weather"), water: L("fiumi", "rivers"), fire: L("incendi", "fires"), quake: L("terremoti", "earthquakes"), air: L("aria", "air"), net: "Internet", sky: L("cielo", "sky") };
+export function understand(text) {
+  const words = plain(text).replace(/\b(a|ss|sp|sr)\s(\d{1,3})\b/g, "$1$2").split(/[^\p{L}\d']+/u).filter(Boolean), out = { kinds: new Set(), layers: new Set(), steps: new Set(), late: false, rest: [], said: [] };
+  for (const w of words) {
+    const known = WORDS.find(([r]) => r.test(w))?.[1];
+    if (known) { if (known.kind) out.kinds.add(known.kind); if (known.layer) out.layers.add(known.layer); if (known.step) out.steps.add(known.step); const name = NAMED[known.kind] || SHOWN.find((l) => l.id === known.layer)?.name.toLowerCase() || step(known.step).name.toLowerCase(); if (!out.said.includes(name)) out.said.push(name); }
+    else if (/^(?:ritard[oi]|late|delay(?:s|ed)?)$/.test(w)) out.late = true;
+    else if (!EMPTY_WORDS.has(w)) out.rest.push(w);
+  }
+  if (out.late) { out.said.push(L("in ritardo", "late")); if (!out.kinds.size) { out.kinds.add("train"); out.layers.add("trains"); } }
+  out.topic = out.kinds.size + out.layers.size + out.steps.size > 0;
+  return out;
+}
+// Whether the words that are not a topic are in the text: "A7" is not in "A71".
+export const says = (rest, ...texts) => { const t = ` ${plain(texts.join(" ")).replace(/[^\p{L}\d']+/gu, " ")} `; return rest.every((w) => (/\d$/.test(w) ? t.includes(` ${w} `) : t.includes(` ${w}`))); };
+const spoken = (m) => [m.title, m.detail, ...(m.rows || []).flat(), ...(m.board || []).map((t) => t.to)].filter((x) => typeof x === "string");
+export function find(asked, all, layers, home) {
+  const wanted = (m) => says(asked.rest, ...spoken(m)) && (!asked.late || m.run?.train.late >= 5);
+  const hits = all.filter((f) => (!asked.topic || asked.kinds.has(f.kind)) && wanted(f.mark)), ids = new Set(hits.map((f) => f.id)), marks = new Map();
+  for (const id of asked.layers) for (const m of layers[id] || []) if (!ids.has(m.id) && !marks.has(m.id) && wanted(m) && (id !== "trains" || m.run)) marks.set(m.id, { mark: m, layer: id, km: km(home, m.at) });
+  return { facts: hits, things: [...marks.values()].sort((a, b) => a.km - b.km), steps: [...new Set([...asked.steps, ...(asked.late ? ["travel/trains"] : [])])] };
 }

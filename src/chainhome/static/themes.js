@@ -124,7 +124,7 @@ const roads = {
       // A notice without an end is dropped after three hours: nobody says when it is over.
       .filter((x) => x.p.what !== "cleared" && x.p.ts <= t && (x.p.end ? x.p.end > t : t - x.p.ts <= 3 * HOUR))
       .map((x) => {
-        const seen = x.p.what === "hazard" && !x.p.closed && /\b(nebbia|ghiaccio|neve|vento|allagament|animali|oggett|materiale)/i.exec(x.p.text || ""), [name, tone] = seen ? [hazard(seen[1]), "bad"] : WHAT[x.p.closed ? "closed" : x.p.what] || WHAT.other;
+        const seen = x.p.what === "hazard" && !x.p.closed && /\b(nebbia|ghiaccio|neve|vento|allagament|animali|oggett|materiale)/i.exec(x.p.text || ""), stuck = x.p.what === "obstacle" && /veicolo fermo/i.test(x.p.text || ""), [name, tone] = stuck ? [L("Veicolo fermo", "Stopped vehicle"), (WHAT.obstacle || WHAT.other)[1]] : seen ? [hazard(seen[1]), "bad"] : WHAT[x.p.closed ? "closed" : x.p.what] || WHAT.other;
         return { id: `road-${x.p.uid}`, at: x.at, d: x.d, what: x.p.closed ? "closed" : x.p.what === "works" ? "works" : seen ? "hazard" : x.p.what, name, tone, road: brief(x.p.road), full: x.p.road, way: roadWay(x.p.text), from: "bulletin", since: x.p.start || x.p.ts, until: x.p.end, path: x.p.path, detail: upper(ITALIAN ? plainRoad(x.p.text) : x.p.text), note: L(`Avviso originale: ${x.p.text}`, ""), rows: [[L("Distanza", "Distance"), away(x.d)], [L("Segnalato", "Reported"), when(x.p.ts)], ...(x.p.end ? [[L("Fino a", "Until"), when(x.p.end)]] : [])] };
       });
     // What TomTom measures: how much time a queue costs. In the past only the bulletins are known.
