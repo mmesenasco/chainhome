@@ -1,6 +1,7 @@
 // The list of the desk: at most ten facts, the gravest and the nearest first. They are what the
 // steps of the guided paths already find, in the same words, and what the engine joins together.
 import { L, LOCALE, THEMES, TOLD, km } from "./themes.js";
+import { inside } from "./panels.js";
 
 export const MOST = 10;
 const HOUR = 3600;
@@ -37,7 +38,9 @@ export function facts(data, home, past = false) {
       // A notice on a motorway is light, but worth knowing before one leaves: it goes to the end.
       const light = stage.id === "roads" && item.tone === "theme", m = light ? { ...item, tone: "quiet" } : item;
       const at = m.at || (path === "internet/line" ? home : null), d = at ? km(home, at) : null;
-      if (!at || d > reach || !(m.tone in RANK) || (m.tone === "quiet" && !light && path !== "now/ours")) continue;
+      // The desk looks at the whole north-west; the light notices only close to home.
+      const limit = data.wide && kind === "road" && !light ? data.wide : reach;
+      if (!at || d > limit || (d > reach && !inside(at)) || !(m.tone in RANK) || (m.tone === "quiet" && !light && path !== "now/ours")) continue;
       if (late(m) < 10) continue; // a few minutes are no news
       const of = kinds.get(m.id);
       // One signal is told once: the situation that already holds it comes first.
@@ -76,6 +79,13 @@ export const SHOWN = [
   { id: "stations", name: L("Stazioni meteo", "Weather stations"), steps: ["water/temperatures"] },
   { id: "ships", name: L("Navi", "Ships"), steps: ["sea/ships"] },
   { id: "planes", name: L("Aerei", "Aircraft"), steps: ["sky/overhead", "sky/military"] },
+  { id: "rivers", name: L("Fiumi", "Rivers"), steps: ["water/rivers"], sign: "water" },
+  { id: "wind", name: L("Vento", "Wind"), steps: ["water/wind"], sign: "" },
+  { id: "storms", name: L("Temporali", "Storms"), steps: ["water/rain"], sign: "weather" },
+  { id: "fogs", name: L("Nebbia", "Fog"), steps: ["travel/fog"], sign: "" },
+  { id: "cuts", name: L("Guasti elettrici", "Power cuts"), steps: ["energy/cuts"], sign: "power" },
+  { id: "quakes", name: L("Terremoti", "Earthquakes"), steps: ["land/quakes"], sign: "quake" },
+  { id: "fires", name: L("Incendi", "Fires"), steps: ["land/fires"], sign: "fire" },
 ].map((l) => ({ ...l, needs: [...new Set(l.steps.flatMap((p) => stageOf(p).needs))].filter((k) => k !== "normal") }));
 export function things(layer, data, home) {
   const out = new Map();
@@ -86,10 +96,6 @@ export function things(layer, data, home) {
 }
 
 // Everything else, in one line each: the answer that each step of the guided paths gives.
-export const BOARD = [
-  { name: L("Intorno a casa", "Around home"), steps: ["water/rain", "water/week", "water/temperatures", "water/wind", "water/rivers", "water/seen", "land/air", "travel/roads", "travel/fog", "travel/trains", "energy/cuts", "internet/line", "internet/online", "sky/overhead", "land/quakes", "land/fires", "energy/tariff", "energy/fuels", "news/facts"] },
-  { name: L("Più lontano", "Further away"), steps: ["sky/military", "sea/watch", "europe/sirens", "europe/storms", "energy/power", "internet/internet"] },
-];
 export const step = (path) => { const s = stageOf(path); return { path, name: path === "news/facts" ? L("Notizie", "News") : path === "internet/internet" ? L("Internet nel mondo", "The Internet in the world") : path === "land/fires" ? L("Incendi", "Fires") : path === "energy/cuts" ? L("Corrente", "Electricity") : path === "europe/storms" ? L("Maltempo in Europa", "Bad weather in Europe") : s.name, needs: s.needs, sources: s.sources || [], view: s.view, build: (data, home) => s.build(data, home) }; };
 export function answer(one, data, home) {
   let doc = null;
