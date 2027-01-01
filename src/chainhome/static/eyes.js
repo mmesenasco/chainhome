@@ -3,7 +3,7 @@
 import { L, LOCALE, km } from "./themes.js";
 import { el } from "./card.js";
 import { inside, watched } from "./panels.js";
-import { frame } from "./live.js";
+import { glimpse } from "./live.js";
 
 const PLACES = [["Alessandria", 8.62, 44.91], ["Genova", 8.9, 44.42], [L("Milano", "Milan"), 9.14, 45.45], [L("Torino", "Turin"), 7.69, 45.07], ["Savona", 8.47, 44.31], ["Piacenza", 9.69, 45.04], ["Novara", 8.63, 45.45], ["Aosta", 7.32, 45.73], ["Bardonecchia", 6.75, 45.07]];
 export const roadOf = (m) => { const f = /(?:^|[^A-Z])([AD])\s?0?(\d{1,2})(?=\b|[^\d])/.exec(m.title || ""); return f ? `A${f[2]}` : null; };
@@ -25,13 +25,14 @@ export function pick(cameras, choice, { home, bounds, facts = [] }) {
 }
 const fresh = (url) => `${url}${url.includes("?") ? "&" : "?"}${Math.floor(Date.now() / 60000)}`;
 const seen = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((rows) => { for (const r of rows) if (r.isIntersecting) { seen.unobserve(r.target); r.target.look?.(); } });
-// A live camera in a list: one frame of it, asked for when the tile comes into sight.
-function still(url) {
-  const img = el("img", { alt: "" }); img.look = () => frame(url).then((f) => { img.src = f.src; }, () => img.onerror?.());
-  seen?.observe(img); return img;
+// A live camera in a list: five seconds of it, asked for when the tile comes into sight.
+function short(url) {
+  const video = el("video", { autoplay: true, muted: true, loop: true, playsInline: true });
+  video.look = () => glimpse(url).then(({ picture, clip }) => { video.poster = picture; if (clip) video.src = clip; }, () => video.onerror?.());
+  seen?.observe(video); return video;
 }
 export function eye({ m, name, fact, d }, open, full = false) {
-  const b = el("button", { className: `eye ${fact ? "fact" : ""}`, title: m.title }, m.media.live ? still(m.media.live) : m.media.video ? el("video", { src: fresh(m.media.video), autoplay: true, muted: true, loop: true, playsInline: true, preload: "metadata" }) : el("img", { src: fresh(m.media.pictures[0]), alt: "", referrerPolicy: "no-referrer", loading: "lazy" }),
+  const b = el("button", { className: `eye ${fact ? "fact" : ""}`, title: m.title }, m.media.live ? short(m.media.live) : m.media.video ? el("video", { src: fresh(m.media.video), autoplay: true, muted: true, loop: true, playsInline: true, preload: "metadata" }) : el("img", { src: fresh(m.media.pictures[0]), alt: "", referrerPolicy: "no-referrer", loading: "lazy" }),
     el("span", {}, el("b", { textContent: name }), m.media.live ? el("em", { textContent: L("diretta", "live") }) : "", full ? el("small", { textContent: `${Math.round(d).toLocaleString(LOCALE)} km` }) : ""));
   b.firstChild.onerror = () => b.remove();
   b.onclick = () => open(m);
