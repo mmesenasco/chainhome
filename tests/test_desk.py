@@ -329,17 +329,17 @@ def test_a_level_without_thresholds_is_set_against_the_months_before(tmp_path):
 
 @pytest.mark.skipif(not NODE, reason="needs node")
 def test_what_can_be_shown_on_the_map(tmp_path):
-    out = run(tmp_path, f"""
-      const c = await import("{(STATIC / "choice.js").as_uri()}");
+    out = run(tmp_path, """
+      const c = await import("./choice.js"), { SHOWN } = await import("./facts.js");
       const known = SHOWN.map((l) => l.id), ids = c.ROWS.map((r) => r.id);
-      console.log(JSON.stringify({{ twice: ids.length - new Set(ids).size,
+      console.log(JSON.stringify({ twice: ids.length - new Set(ids).size,
         unknown: c.ROWS.filter((r) => !known.includes(r.of) && !["rain", "temps"].includes(r.id)),
         left: known.filter((k) => !c.ROWS.some((r) => r.of === k)),
         start: [...c.clean(null)], kept: [...c.clean(["trains", "gone"])], none: [...c.clean([])],
         layers: [...c.layersOf(new Set(["works", "halts"]))],
-        rows: [["cuts", {{ tone: "quiet" }}], ["cuts", {{ tone: "bad" }}], ["trains", {{}}],
-          ["trains", {{ run: {{}} }}], ["fires", {{ tone: "quiet" }}]]
-          .map((x) => c.rowOf(...x)) }}));
+        rows: [["cuts", { tone: "quiet" }], ["cuts", { tone: "bad" }], ["trains", {}],
+          ["trains", { run: {} }], ["fires", { tone: "quiet" }]]
+          .map((x) => c.rowOf(...x)) }));
     """)
     assert (out["twice"], out["unknown"], out["left"]) == (0, [], [])
     assert not {"trains", "planes", "ships"} & set(out["start"])  # only for who asks for them
