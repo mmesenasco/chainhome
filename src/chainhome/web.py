@@ -8,7 +8,7 @@ import logging
 import math
 import re
 import time
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Iterable
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -35,9 +35,10 @@ from . import (
     ships,
     situations,
     smoke,
+    space,
 )
 from .collector import Collector, source_state
-from .collectors import arpa_radar, cameras, forecast, gnss, satellite, tomtom, weather
+from .collectors import arpa_radar, cameras, fog, forecast, gnss, satellite, tomtom, weather
 from .collectors.situations import deliver
 from .config import Config
 from .db import Database
@@ -51,6 +52,7 @@ CONFIG = web.AppKey("config", Config)
 COLLECTORS = web.AppKey("collectors", list)
 SESSION = web.AppKey("session", object)  # an aiohttp session, or None in tests
 ASKED = web.AppKey("asked", dict)
+PICTURES = web.AppKey("pictures", space.Tiles)
 TRACKS = web.AppKey("tracks", list)  # read when somebody first looks at the trains
 
 log = logging.getLogger("chainhome")
@@ -652,6 +654,83 @@ async def api_fog_picture(request: web.Request) -> web.StreamResponse:
     return web.FileResponse(path, headers={"Content-Type": "image/png"})
 
 
+def _looks(state: dict[str, Any], kind: space.Kind, lat: float = 45.0,
+           lon: float = 9.0) -> list[dict[str, Any]]:
+    """The moments at which a way to look at the ground has a picture, newest first."""
+    if kind.group == "paper":
+        return [{"id": str(space.EDITION), "year": space.EDITION}]
+    if kind.group == "now":
+        newest = state.get("now", {}).get(kind.source)
+        if not newest:
+            return []
+        hour = (newest - 3 * 3600) // 3600 * 3600  # further back, the full hours are enough
+        moments = [*range(newest, newest - 3 * 3600, -600),
+                   *range(hour, newest - 24 * 3600 - 1, -3600)]
+        if kind.id == "now_fog":  # its colours tell fog from cloud only in the dark
+            moments = [ts for ts in moments if fog.sun(ts, lat, lon) < -6]
+        return [{"id": str(ts), "ts": ts} for ts in moments]
+    return state.get(kind.group, {}).get(kind.source, [])
+
+
+def _space(request: web.Request) -> dict[str, Any] | None:
+    if not any(c.name == "scenes" for c in request.app[COLLECTORS]):
+        return None
+    return json.loads(request.app[DB].get_state("scenes") or "null")
+
+
+async def api_space(request: web.Request) -> web.Response:
+    """The ways to look at the ground from space, and when each picture was taken."""
+    state = _space(request)
+    if state is None:
+        return web.json_response({"active": False})
+    here = request.app[CONFIG].lat, request.app[CONFIG].lon
+    south, west, north, east = space.around(*here)
+    return web.json_response({
+        "active": True, "box": state["box"], "bounds": [west, south, east, north], "kinds": [
+            {"id": k.id, "group": k.group, "metres": k.metres, "zooms": k.zooms,
+             "credit": space.credit(k), "looks": [
+                 {n: v for n, v in one.items() if n != "items"} for one in _looks(state, k, *here)]}
+            for k in space.KINDS.values()]})
+
+
+async def api_space_tile(request: web.Request) -> web.Response:
+    """One tile. Only of a picture in the list, near home: this is no open door to the services."""
+    app, m = request.app, request.match_info
+    state, kind = _space(request), space.KINDS.get(m["kind"])
+    z, x, y = int(m["z"]), int(m["x"]), int(m["y"])
+    one = next((o for o in _looks(state, kind, app[CONFIG].lat, app[CONFIG].lon)
+                if o["id"] == m["look"]), None) if (
+        state and kind) else None
+    if state and kind and kind.group == "now" and m["look"].isdigit():
+        # The list moves on every ten minutes, while the page may still show the one before.
+        ts, newest = int(m["look"]), state.get("now", {}).get(kind.source, 0)
+        one = {"id": m["look"], "ts": ts} if (
+            ts % 600 == 0 and newest - 26 * 3600 <= ts <= newest) else None
+    if one is None or not kind.zooms[0] <= z <= kind.zooms[1] or app[PICTURES].session is None:
+        raise web.HTTPNotFound(text="no such picture")
+    here = space.degrees(z, x, y)
+    asked = space.meets(here, space.around(app[CONFIG].lat, app[CONFIG].lon))
+    if asked and kind.group == "paper":
+        asked = space.meets(here, space.REGION_BOX)
+    try:
+        body = await app[PICTURES].get(kind, one, z, x, y) if asked else space.EMPTY
+    except space.Missing as exc:
+        raise web.HTTPBadGateway(text=str(exc), headers={"Cache-Control": "no-store"}) from exc
+    return web.Response(body=body, headers={
+        "Cache-Control": "private, max-age=21600",
+        "Content-Type": "image/png" if body.startswith(b"\x89PNG") else "image/jpeg"})
+
+
+async def _open_space(app: web.Application) -> AsyncIterator[None]:
+    """A line of its own: the map asks for a dozen tiles at a time, the sources two at most."""
+    if app[SESSION] is not None:
+        app[PICTURES].session = aiohttp.ClientSession(
+            headers=getattr(app[SESSION], "headers", None), trust_env=True,
+            timeout=aiohttp.ClientTimeout(total=45, connect=15))
+    yield
+    await app[PICTURES].close()
+
+
 async def api_flood_seen(request: web.Request) -> web.Response:
     """The water that the radar satellite saw around home in the last passes."""
     state = json.loads(request.app[DB].get_state("flood_seen") or "null")
@@ -1014,6 +1093,8 @@ def build_app(
     app[TURN], app[RESTART] = asyncio.Lock(), asyncio.Event()
     app[USUAL] = []
     app[RECORDS] = []
+    app[PICTURES] = space.Tiles()
+    app.cleanup_ctx.append(_open_space)
     app.on_response_prepare.append(_revalidate)
     app.add_routes([
         web.get("/", explore), web.get("/explore", explore), web.get("/expert", index),
@@ -1046,7 +1127,9 @@ def build_app(
         web.get("/api/smoke", api_smoke),
         web.get(r"/api/wind/{ts:\d+}.bin", api_wind_hour),
         web.get("/api/{key:flood|slides}", api_zones),
-        web.get("/api/flood_seen", api_flood_seen),
+        web.get("/api/flood_seen", api_flood_seen), web.get("/api/space", api_space),
+        web.get(r"/api/space/{kind:\w+}/{look:[\w-]+}/{z:\d+}/{x:\d+}/{y:\d+}.png",
+                api_space_tile),
         web.get("/api/fog", api_fog), web.get("/api/fog.png", api_fog_picture),
         web.get(r"/api/flood_seen/{day:\d{4}-\d\d-\d\d}.png", api_flood_seen_picture),
         web.get("/api/{key:flood|slides}.png", api_zones_picture),

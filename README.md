@@ -86,6 +86,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `fires_now` | Large fires over Europe, followed every ten minutes with their power | 10 min | Meteosat, through EUMETView; about half an hour late, notices only large fires; told only when seen twice |
 | `storm_cells` | Outline, direction, speed and age of each storm cloud over Europe, and whether one with lightning comes towards home | 10 min | Meteosat and NWC SAF, through EUMETView; a new scan every 15 minutes |
 | `fog` | Banks of fog within 180 km, visibility at the airports, stretches of motorway in the fog | 15 min | Meteosat through EUMETView and airport reports of NOAA; no picture at dawn and dusk, nothing seen under high clouds |
+| `scenes` | When each satellite last saw the ground around home, how much of it and how much under cloud; the pictures are shown on the desk | 10 min | Meteosat through EUMETView, NASA GIBS, Sentinel-1, Sentinel-2 and Landsat through the Planetary Computer of Microsoft, a **preview** that may change or stop; map of the Piedmont Region |
 | `flood_seen` | Water on the ground within 50 km, by day, by night and through cloud | 1 h | Copernicus GFM, radar of Sentinel-1, CC BY 4.0; a pass about every other day, some hours late |
 | `sirens` | Air alerts in Ukraine, by region | 3 min | Two **unofficial** services, one in reserve; never use it for safety |
 | `easa_airspace` | EASA bulletins on airspace over conflict zones | 6 h | |
@@ -161,6 +162,12 @@ At `/desk`, a new view for who knows what to look for; it grows beside the map w
 - A click on a fact opens its card: why it is listed, the nearest camera on the same road, the weather measured near
   there, the other facts close by, and what was already recorded at that place in the last thirty days (`/api/past`).
 - A click anywhere on the map tells what is there.
+- The button "Background" changes what lies under the marks: the dark map, the map of the Piedmont Region, or a picture
+  from space. Meteosat gives one every ten minutes (visible, thermal, fog by night); NASA one a day (visible, snow,
+  thermal by night, lights of the towns); Sentinel-2, Landsat and Sentinel-1 one every few days, with 10 to 100 m of
+  detail (visible, infrared, strength of the plants, moisture and burns, temperature of the ground, radar). The label
+  starts with the date, and says how much of the area around home was seen and how much of it under cloud. The page
+  opens the best recent pass, not simply the last one; the others are one click away. Pictures are never stored.
 - The search (key `/`) understands plain words: "cameras A7", "late trains", "Genoa". The names of places are asked
   to OpenStreetMap only when Enter is pressed.
 - The bars at the bottom say how many facts the list had at each of the last 24 hours: a click shows that hour again.
@@ -532,6 +539,7 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 | `/api/replay?hours=` | Paths, GNSS quality, river levels and air alerts of the last hours, to play back |
 | `/api/lightning?hours=` | Places with lightning: time, latitude, longitude, flashes in five minutes |
 | `/api/fog` | Where fog lies, and the stretches of motorway inside it |
+| `/api/space` | The ways to look at the ground from space, with the time, the cloud and the cover of each picture; `/api/space/{kind}/{look}/{z}/{x}/{y}.png` is a tile |
 | `/api/flood_seen` | The water seen by the last passes of the radar satellite, with its pictures |
 | `/api/clouds` | Satellite pictures of the clouds and where to lay them |
 | `/api/webcams/ID` | Present picture of a Windy webcam |
