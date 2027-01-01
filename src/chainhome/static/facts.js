@@ -97,11 +97,11 @@ export function things(layer, data, home) {
   return [...out.values()];
 }
 
-// From afar a thousand stations would hide the map: some are enough, all those close to home and the
-// official ones first. Gives the ids of those to keep.
+// From afar a thousand stations would hide the map, and make it slow: some are enough, all those
+// close to home, those with trouble and the official ones first. Gives the ids of those to keep.
 export function sparse(marks, home, apart = 17, all = 25) {
-  const kept = [], ids = new Set();
-  for (const m of [...marks].sort((a, b) => /-mnw-/.test(a.id) - /-mnw-/.test(b.id))) if (km(home, m.at) <= all || kept.every((k) => km(k, m.at) >= apart)) { kept.push(m.at); ids.add(m.id); }
+  const kept = [], ids = new Set(), grave = (m) => ["bad", "mid"].includes(m.tone), rank = (m) => (grave(m) ? 0 : /-mnw-/.test(m.id) ? 2 : 1);
+  for (const m of [...marks].sort((a, b) => rank(a) - rank(b))) if (grave(m) || km(home, m.at) <= all || kept.every((k) => km(k, m.at) >= apart)) { kept.push(m.at); ids.add(m.id); }
   return ids;
 }
 // Everything else, in one line each: the answer that each step of the guided paths gives.

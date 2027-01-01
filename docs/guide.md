@@ -52,7 +52,7 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `plants` | Italian power plants stopped or reduced, by a fault or for planned works, now and in the next week | 30 min | ENTSO-E, same token; places from powerplantmatching, CC BY 4.0 |
 | `power_prices` | Wholesale price of electricity today in 25 countries of Europe | 3 h | ENTSO-E, same token |
 | `entsoe` | Electricity in Italy: use against the forecast, what makes it, exchanges with the neighbours, price in the north | 30 min | ENTSO-E Transparency Platform, with your own free token |
-| `fuel` | Fuel prices: every pump within 25 km, the middle price of each province and of Italy, with the last four quarters | 6 h | Ministry of Enterprises (MIMIT), IODL 2.0; each past quarter is an archive of about 50 MB, read once and deleted |
+| `fuel` | Fuel prices: every pump within 25 km and in the province of home, the middle price of each province and of Italy, with the last four quarters | 6 h | Ministry of Enterprises (MIMIT), IODL 2.0; each past quarter is an archive of about 50 MB, read once and deleted |
 | `seismograph` | Shaking of the ground at the nearest station, a minute after it happens | 5 min | INGV, CC BY 4.0; about 25 MB a day. One station cannot tell a quake from a blast or from works nearby |
 | `arpa_rain` | Rain fallen in 24 hours at 300 gauges, against the official thresholds | 30 min | Arpa Piemonte, CC BY 4.0; about an hour and a half late |
 | `rain_forecast` | Rain and gusts of the next 24 hours at home, and rain over the valleys upstream of Tortona | every 3 h | ICON-2I RUC of ItaliaMeteo, CC BY 4.0; only the rows around home are downloaded |
@@ -158,8 +158,10 @@ The desk, at `/desk`, is for who knows what to look for. It shows the whole nort
   switch and says how many there are; "only these" leaves one group alone. At first it shows rain, temperatures,
   storms, earthquakes, fires and power cuts; trains, aircraft and ships are there for who asks for them. The events of
   the list always stay on the map. Below 1480 pixels the column lies over the events instead of beside them.
-- "Fuel stations" has those within 25 km of home, in green the cheaper ones; the two prices, petrol and diesel, appear from
+- "Fuel stations" has those within 25 km of home and in its whole province, in green the cheaper ones; the two prices, petrol and diesel, appear from
   close by. "Internet probes" has the RIPE Atlas probes that are connected or went off in the last half hour.
+- From afar only some of the cameras, stations, probes and fuel stations are drawn, always with those in trouble: the
+  map stays readable and light. The numbers beside the switches count all of them.
 - What is open and what is shown is kept in the browser.
 - "Wind, moving" draws the forecast of this hour (ICON-2I) as grains that move, with colours for its strength; over the
   rain or a picture from space only the grains. "Wind stations" has what is measured.

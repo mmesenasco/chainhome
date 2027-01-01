@@ -63,6 +63,22 @@ def test_pumps_nearby_and_what_is_unusual(config, db):
     assert {s.series: s.value for s in batch.samples}["petrol/home"] == 1.88
 
 
+def test_the_whole_province_of_home_is_kept(config, db):
+    lines = pumps(config)
+    lines += f"\n50|X|Y|Stradale|Same|Via|ACQUI TERME|AL|{config.lat - 0.5}|{config.lon}"
+    lines += f"\n51|X|Y|Stradale|Other|Via|PAVIA|PV|{config.lat + 0.5}|{config.lon}"
+    lines += f"\n52|X|Y|Stradale|Close|Via|VOGHERA|PV|{config.lat + 0.1}|{config.lon}"
+    told = [(i, "Benzina", 1.8, 1, DAY) for i in range(6)]
+    told += [(50, "Benzina", 1.5, 1, DAY), (51, "Benzina", 1.5, 1, DAY),
+             (52, "Benzina", 1.8, 1, DAY)]
+    batch = Fuel(config, db, None).build(lines, prices(told))
+    kept = {t.entity: t.data for t in batch.snapshot if "area" not in t.data}
+    assert {"50", "52"} < set(kept) and "51" not in kept
+    assert kept["50"]["why"] == [{"fuel": "petrol", "usual": 1.8}]
+    values = {s.series: s.value for s in batch.samples}
+    assert values["pumps/home"] == 7  # the middle price around home is still of 25 km
+
+
 def test_a_province_that_moves_alone_is_told(config, db):
     before = date(2026, 12, 21)
     db.store("fuel", Batch(samples=[Sample(f"petrol/{w}", moment(before), 1.8)
@@ -95,7 +111,7 @@ def test_a_known_file_is_not_downloaded_again(config, db):
             asked.append(url.rsplit("/", 1)[-1])
             return 206, f"Estrazione del {DAY}\nidImpianto".encode(), {}
 
-    db.set_state("fuel.day", str(DAY))
+    db.set_state("fuel.day", f"{DAY} province")
     db.set_state("fuel.past", json.dumps(quarters(DAY)))
     assert asyncio.run(Fake(config, db, None).collect()).note.startswith("still")
     assert asked == ["prezzo_alle_8.csv"]
