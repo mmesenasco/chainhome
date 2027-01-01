@@ -2,25 +2,23 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="dark">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chainhome</title>
 <link rel="icon" href="/static/favicon.svg">
 <link rel="stylesheet" href="/static/vendor/maplibre-gl.css">
+<link rel="stylesheet" href="/static/common.css">
 <link rel="stylesheet" href="/static/app.css">
 <script type="module" src="/static/app.js"></script>
 </head>
 <body>
 <div id="map" aria-label="Map"></div>
 <header>
-  <img src="/static/favicon.svg" alt="" width="28" height="28">
-  <h1>Chainhome</h1>
+  <a class="brand" href="/">Chainhome</a>
   <button id="toggle" aria-expanded="true" aria-controls="panel">Panel</button>
   <span class="grow"></span>
-  <a id="guided" href="/">Guided view</a>
-  <a href="/desk">New version</a>
-  <a id="gear" href="/settings">Settings</a>
-  <a id="health" href="/status">Sources …</a>
-  <time id="clock"></time>
+  <span id="pages"></span>
+  <span class="live"><i id="health"></i><time id="clock"></time></span>
 </header>
 <p id="offline" role="alert" hidden></p>
 <div id="time-bar" role="group" aria-label="Moment shown">
@@ -30,12 +28,12 @@
   <output id="time-label" for="time"></output>
   <button id="time-now" hidden>Now</button>
 </div>
-<div id="ground-bar" role="group" aria-label="Background">
-  <select id="ground" aria-label="Background of the map">
-    <option value="map">Map</option><option value="satellite">Satellite, clear</option><option value="recent">Satellite, by day</option>
-  </select>
-  <span id="pass" hidden><button id="pass-before" aria-label="Earlier pass">‹</button><output id="pass-day"></output><button id="pass-after" aria-label="Later pass">›</button></span>
-</div>
+<div id="before" hidden></div>
+<button id="cameras" aria-expanded="false">Cameras</button>
+<button id="under" hidden></button>
+<div id="ways" hidden></div>
+<section id="stamp" hidden></section>
+<section id="eyes" hidden></section>
 <aside id="panel">
   <form id="find" role="search">
     <input id="find-text" type="search" placeholder="Find a place, or 44.89, 8.87" aria-label="Find a place or coordinates" autocomplete="off">
@@ -45,6 +43,7 @@
   <div class="tabs" role="tablist">
     <button id="tab-layers" role="tab" aria-controls="page-layers">Layers</button>
     <button id="tab-events" role="tab" aria-controls="page-events">Events <span id="event-count"></span></button>
+    <button id="tab-changes" role="tab" aria-controls="page-changes">Changes <span id="change-count"></span></button>
   </div>
   <section id="page-layers" role="tabpanel" aria-labelledby="tab-layers">
     <div id="presets">
@@ -59,6 +58,7 @@
     <details id="strikes" hidden><summary id="strikes-title"></summary><ul id="strikes-list"></ul></details>
     <ol id="feed"></ol>
   </section>
+  <section id="page-changes" role="tabpanel" aria-labelledby="tab-changes" class="rows"></section>
 </aside>
 </body>
 </html>

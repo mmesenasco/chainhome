@@ -56,7 +56,11 @@ def test_the_page_loads_only_its_own_files(config, db):
     script = (STATIC / "desk.js").read_text("utf-8")
     for name in re.findall(r'from "\./([^"]+)"', script):
         assert (STATIC / name).is_file(), name
-    assert set(re.findall(r'href: "(/[^"]*)"', script)) == {"/", "/expert", "/status"}
+    places = re.findall(r'\["(/[a-z]*)", L\(', (STATIC / "nav.js").read_text("utf-8"))
+    assert places == ["/desk", "/", "/expert", "/status", "/settings"]
+    for place in places:  # the bar is the same on every page, and each of its addresses answers
+        [(_, body)] = ask(config, db, place)
+        assert "Chainhome" in body
 
 
 @pytest.mark.skipif(not NODE, reason="needs node")
@@ -241,3 +245,45 @@ def test_which_picture_comes_first_and_which_beside_it(tmp_path):
         best(live).id, earlier(live, live.looks[0]).id]));
     """)
     assert out == ["good", "old", "good", "0", "3600"]
+
+
+@pytest.mark.skipif(not NODE, reason="needs node")
+def test_cameras_by_place(tmp_path):
+    out = run(tmp_path, """
+      const { pick, roadOf, roads, usable } = await import("./eyes.js");
+      const media = { video: "v" };
+      const cam = (title, lon, lat) => ({ id: title, title, at: [lon, lat], media });
+      const all = [cam("A7, Serravalle, km 86, verso sud", 8.86, 44.72),
+        cam("A7, Tortona, km 68", 8.83, 44.85), cam("A7, Genova, km 132", 8.9, 44.42),
+        cam("Diramazione A26, Novi, km 8", 8.73, 44.79),
+        cam("Antola", 9.15, 44.57), cam("A14, Bologna, km 10", 11.3, 44.5)];
+      const near = usable(all), name = (x) => x.m.title.split(",")[1] || x.m.title;
+      const ids = (c, more) => pick(near, c, { home, ...more }).map(name);
+      console.log(JSON.stringify([near.length, roads(near), roadOf(all[3]), ids({ road: "A7" }),
+        ids({ id: "home" })[0], ids({ name: "x", at: [9.1, 44.5] })[0],
+        ids({ id: "map" }, { bounds: [[8.7, 44.6], [8.9, 44.8]] })]));
+    """)
+    count, roads, branch, along, home, place, seen = out
+    assert (count, roads, branch) == (5, ["A7"], "A26")  # Bologna is not in the north-west
+    assert along == [" Tortona", " Serravalle", " Genova"]  # as one meets them, by kilometre
+    assert (home, place) == (" Tortona", "Antola")
+    assert sorted(seen) == [" Novi", " Serravalle"]
+
+
+@pytest.mark.skipif(not NODE, reason="needs node")
+def test_the_words_of_the_changes(tmp_path):
+    out = run(tmp_path, """
+      const { words } = await import("./changes.js");
+      const say = (o) => { const w = words(o); return [w.title, w.line, w.tone, w.way]; };
+      console.log(JSON.stringify([
+        say({ what: "road", way: "new", grave: 2, data: { road: "A10 Genova-Ventimiglia",
+          closed: true, text: "tratto chiuso dalle 16:46 del 1 gennaio tra X e Y" } }),
+        say({ what: "sky", way: "new", sky: "snow", grave: 1, roads: ["A5", "A32"] }),
+        say({ what: "trains", way: "better", old: 9, new: 2 }),
+        say({ what: "river", way: "worse", old: 0.8, new: 1.2, was: 0, level: 1, grave: 1,
+          river: "Scrivia", name: "Serravalle" })]));
+    """)
+    assert out[0] == ["A10 chiusa", "Tratto chiuso tra X e Y", "bad", "nuovo"]
+    assert out[1][:3] == ["Neve o ghiaccio: A5, A32", "2 strade", "mid"]
+    assert out[2] == ["Treni in ritardo", "da 9 a 2", "ok", "migliora"]
+    assert out[3][1] == "da 0,8 a 1,2 m, sopra la prima soglia"

@@ -3,8 +3,8 @@
 import { trainLayers } from "./symbols.js";
 export const HEIGHTS = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
 export const LIGHT = {
-  day: { land: "#24323F", wood: "#24403B", water: "#12283A", river: "#4C86AB", main: "#6C7F90", minor: "#3D4E5D", motor: "#8496A6", rail: "#8296A8", town: "#8FA1B0", townFill: 0.3, shadow: "#0D161E", shine: "#8FA9B8", accent: "#1A2731", relief: 0.6, text: "#F0F5F8", dim: "#B7C6D1", halo: "#17222C", border: "#8398A8", sky: "#3E6A8A", horizon: "#9CC0D4", fog: "#4A6B80", ground: "#7E93A6", street: "#53677A" },
-  night: { land: "#131E30", wood: "#152636", water: "#080F1C", river: "#2F668F", main: "#3D5070", minor: "#24344D", motor: "#566D90", rail: "#5D7391", town: "#F2B95A", townFill: 0.42, shadow: "#02060D", shine: "#4F6B8E", accent: "#0B1424", relief: 0.75, text: "#DCE6F4", dim: "#9DB0CA", halo: "#0B1220", border: "#566C8C", sky: "#0B1220", horizon: "#2F4C75", fog: "#152744", ground: "#4E6484", street: "#344A6B" },
+  day: { land: "#1B2023", wood: "#1E2522", water: "#0C0F11", river: "#3D4A52", main: "#646F75", minor: "#3A4348", motor: "#8B979E", rail: "#7A868D", town: "#8B979E", townFill: 0.3, shadow: "#060809", shine: "#67737A", accent: "#14181B", relief: 0.6, text: "#EDF1F3", dim: "#AEB8BD", halo: "#111417", border: "#7A868D", sky: "#262D31", horizon: "#56626A", fog: "#2A3034", ground: "#56626A", street: "#4A555B" },
+  night: { land: "#111417", wood: "#131816", water: "#07090A", river: "#2C3A43", main: "#4A555B", minor: "#2F373C", motor: "#77848B", rail: "#56626A", town: "#F2B95A", townFill: 0.42, shadow: "#020303", shine: "#3F4A50", accent: "#0A0C0E", relief: 0.7, text: "#D5DCE0", dim: "#98A4AA", halo: "#0B0D0F", border: "#5A666D", sky: "#0B0D0F", horizon: "#2A3034", fog: "#14181B", ground: "#3A4348", street: "#353E43" },
   // For the desk: no colour at all, so that the only colours are those of what happens.
   plain: { land: "#111417", wood: "#121619", water: "#07090A", river: "#2C3439", main: "#4A555B", minor: "#2F373C", motor: "#77848B", rail: "#56626A", town: "#3A4348", townFill: 0.4, shadow: "#020303", shine: "#3B454B", accent: "#0A0C0E", relief: 0.6, text: "#D5DCE0", dim: "#98A4AA", halo: "#0B0D0F", border: "#5A666D", sky: "#0B0D0F", horizon: "#2A3034", fog: "#14181B", ground: "#3A4348", street: "#353E43" },
 };
@@ -56,7 +56,7 @@ export const style = (tiles) => ({
     { id: "border", type: "line", source: "osm", "source-layer": "boundary", filter: ["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1]], paint: { "line-color": NONE, "line-width": 1.2 } },
     line("street", ["minor"], NEAR.street, 0.7), line("minor", ["secondary", "tertiary"], 10, 1.1), line("main", ["trunk", "primary"], 8, 1.8), line("motor", ["motorway"], 5, 3), line("rail", ["rail"], 8, 1.7),
     // As on paper maps: a light line cut by dark ties. Shown only where trains run on it.
-    { id: "rails-edge", type: "line", source: "rails", layout: { visibility: "none", "line-cap": "round" }, paint: { "line-color": "#0B1220", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 2.6, 12, 7], "line-opacity": 0.7 } },
+    { id: "rails-edge", type: "line", source: "rails", layout: { visibility: "none", "line-cap": "round" }, paint: { "line-color": "#0B0D0F", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 2.6, 12, 7], "line-opacity": 0.7 } },
     { id: "rails", type: "line", source: "rails", layout: { visibility: "none" }, paint: { "line-color": "#C9D8EA", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.4, 12, 4.2] } },
     { id: "rails-ties", type: "line", source: "rails", minzoom: 7, layout: { visibility: "none" }, paint: { "line-color": "#33465F", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.8, 12, 2.6], "line-dasharray": [3, 3] } },
     { id: "lines", type: "line", source: "lines", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": ["interpolate", ["linear"], ["zoom"], 5, 1.5, 12, 5], "line-opacity": 0.85 } },
@@ -66,10 +66,10 @@ export const style = (tiles) => ({
       layout: { "symbol-placement": "line", "symbol-spacing": 380, "text-field": ["step", ["zoom"], ["coalesce", ["get", "ref"], ""], 13.5, ["coalesce", NAME, ["get", "ref"], ""]], "text-font": ["Noto Sans Regular"], "text-size": 12, "text-padding": 12 }, paint: { "text-color": NONE, "text-halo-width": 1.6 } },
     place("towns", ["town"], 8.4, 13, "Noto Sans Regular"), place("cities", ["city"], 4.5, ["interpolate", ["linear"], ["zoom"], 5, 12, 10, 17], "Noto Sans Bold"),
     { id: "chosen", type: "circle", source: "chosen", paint: { "circle-radius": 22, "circle-color": "#FFFFFF", "circle-opacity": 0.16, "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 2.5 } },
-    { id: "ring-names", type: "symbol", source: "rings", filter: ["has", "label"], layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 13, "text-offset": [0, -0.7], "text-allow-overlap": true }, paint: { "text-color": "#A9EBCB", "text-halo-color": "#0B1220", "text-halo-width": 1.6 } },
+    { id: "ring-names", type: "symbol", source: "rings", filter: ["has", "label"], layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 13, "text-offset": [0, -0.7], "text-allow-overlap": true }, paint: { "text-color": "#A9EBCB", "text-halo-color": "#0B0D0F", "text-halo-width": 1.6 } },
     symbols("marks", false), symbols("moving", true),
     { id: "labels", type: "symbol", source: "marks", filter: ["all", ["!=", ["get", "label"], ""], ["==", ["get", "id"], "home"]], layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 14, "text-anchor": "left", "text-offset": [1.1, 0], "text-max-width": 12, "text-allow-overlap": true },
-      paint: { "text-color": "#FFFFFF", "text-halo-color": "#0B1220", "text-halo-width": 2 } },
+      paint: { "text-color": "#FFFFFF", "text-halo-color": "#0B0D0F", "text-halo-width": 2 } },
   ],
 });
 const OWN = new Map();

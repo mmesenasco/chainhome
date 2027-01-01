@@ -1,6 +1,6 @@
 // One alphabet for both views: the same thing has the same shape and the same colour everywhere.
-export const NIGHT = "#0B1220";
-export const TONES = { bad: "#FF7A66", mid: "#FFC55C", ok: "#6FDCA4", quiet: "#8FA3BF" };
+export const NIGHT = "#0B0D0F";
+export const TONES = { bad: "#FF7A66", mid: "#FFC55C", ok: "#6FDCA4", quiet: "#8B979E" };
 
 // Drawn on a square of 40, pointing north.
 export const SHAPES = {

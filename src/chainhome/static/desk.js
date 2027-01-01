@@ -9,7 +9,10 @@ import { content, el, enrich, icon, media } from "./card.js";
 import { FIXED, URLS, wet } from "./feed.js";
 import { L, LOCALE, clock, km, setClock, when } from "./themes.js";
 import { speak } from "./situations.js";
-import { best, brief, earlier, menu, stamp, tiles, wayName } from "./ground.js";
+import { background } from "./under.js";
+import { changesList, changesTile } from "./changes.js";
+import { eyes } from "./eyes.js";
+import { nav } from "./nav.js";
 import { NORTH_WEST, PANELS, ago, glide, inside, more, panel, stream, tell as said, watched } from "./panels.js";
 import { MOST, NEEDS, SHOWN, answer, counts, facts, find, rough, situationsAt, step, things, understand, why } from "./facts.js";
 
@@ -62,8 +65,8 @@ const distance = (d) => (d < 1 ? L("qui", "here") : `${Math.round(d).toLocaleStr
 
 // ---- the bar ----
 function bar() {
-  const on = (status?.sources || []).filter((s) => s.enabled !== false), well = on.filter((s) => s.state === "ok").length, link = $("bar").querySelector(".sources");
-  link.className = `sources ${well < on.length ? "ill" : ""}`; link.textContent = on.length ? L(`${well} fonti su ${on.length}`, `${well} of ${on.length} sources`) : L("Fonti", "Sources");
+  const on = (status?.sources || []).filter((s) => s.enabled !== false), well = on.filter((s) => s.state === "ok").length, link = $("bar").querySelector('a[href="/status"]');
+  link.classList.toggle("ill", well < on.length); link.textContent = on.length ? L(`Fonti ${well}/${on.length}`, `Sources ${well}/${on.length}`) : L("Fonti", "Sources");
 }
 function topBar() {
   const input = el("input", { type: "search", ariaLabel: L("Cerca un fatto, una strada, una telecamera, un luogo", "Search for a fact, a road, a camera, a place"), placeholder: L("Cerca: telecamere A7, treni in ritardo, Genova", "Search: cameras A7, late trains, Genoa"), enterKeyHint: "search", autocomplete: "off", spellcheck: false });
@@ -71,7 +74,7 @@ function topBar() {
   input.oninput = () => { clearTimeout(wait); wait = setTimeout(() => search(input.value), 220); };
   input.onkeydown = (e) => { if (e.key === "Enter") { clearTimeout(wait); search(input.value).then(() => { if (asked?.rest.length && !found.facts.length && !found.things.length) lookUp(); }); } if (e.key === "Escape") { e.stopPropagation(); input.value = ""; search(""); input.blur(); } };
   $("bar").replaceChildren(el("a", { className: "brand", href: "/", textContent: "Chainhome", title: L("Pagina principale", "Home page") }), el("label", { className: "ask" }, icon("M17 17l5 5M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0", 17), input),
-    el("a", { className: "old", href: "/expert", textContent: L("Tutti i livelli", "Every layer") }), el("a", { className: "sources", href: "/status" }), el("span", { className: "live" }, el("i"), el("time", { textContent: clock(now()) }), el("small", { textContent: "" })));
+    nav("/desk"), el("span", { className: "live" }, el("i"), el("time", { textContent: clock(now()) }), el("small", { textContent: "" })));
 }
 
 // ---- the list ----
@@ -100,8 +103,8 @@ function streamRow(x) {
 function list() {
   const box = $("list"), focus = box.contains(document.activeElement) ? document.activeElement.dataset.id : null, old = box.querySelector(".rows"), at = old && old.dataset.for === String(Boolean(asked)) ? old.scrollTop : 0;
   const body = el("div", { className: "rows" }); body.dataset.for = String(Boolean(asked));
-  box.replaceChildren(asked ? el("header", {}, el("h1", { textContent: L("Risultati", "Results") }), el("span", { textContent: asked.said.join(", ") })) : el("header", {}, el("h1", { textContent: L("Da guardare", "To look at") }), el("span", { textContent: L("gravità e distanza", "gravity and distance") })), body);
-  if (asked) results(body); else front(body);
+  box.replaceChildren(asked ? el("header", {}, el("h1", { textContent: L("Risultati", "Results") }), el("span", { textContent: asked.said.join(", ") })) : el("header", { className: "two", role: "tablist" }, ...[[false, L("Da guardare", "To look at")], [true, L("Cosa è cambiato", "What has changed")]].map(([on, text]) => { const b = el("button", { role: "tab", ariaSelected: String(diff.on === on), textContent: text }); b.dataset.id = `tab-${on}`; b.onclick = () => { diff.on = on; list(); }; return b; })), body);
+  if (asked) results(body); else if (diff.on) body.append(...changesList(diff.doc, { hours: diff.hours, set: compare, go: goChange, find: sitWords })); else front(body);
   body.scrollTop = at;
   if (focus) [...body.querySelectorAll("button")].find((r) => r.dataset.id === focus)?.focus({ preventScroll: true });
 }
@@ -200,7 +203,7 @@ function paint() {
 }
 // Under the marks: the picture of the step that is open, or of the lens, or the rain of the last hour, moving.
 function underlay(doc) {
-  const p = doc?.picture || (moment ? null : under?.picture) || null, rain = !p && !moment && !doc && !floor.kind && lens.radar && loop.frames.length;
+  const p = doc?.picture || (moment ? null : under?.picture) || null, rain = !p && !moment && !doc && !ground?.on && lens.radar && loop.frames.length;
   const shot = p?.frames?.at(-1) || (rain ? loop.frames[loop.at % loop.frames.length] : null), url = shot?.url || "";
   if (map.shot !== url) { map.shot = url; map.getSource("picture").updateImage(shot ? { url, coordinates: p?.corners || loop.corners } : BLANK); }
   map.setPaintProperty("picture", "raster-opacity", p ? p.opacity : rain ? 0.72 : 0);
@@ -363,74 +366,10 @@ async function fill() {
   paint();
 }
 // ---- what lies under the marks ----
-const floor = { space: null, kind: null, look: null, follow: true, bare: false, open: false, other: null, split: 50 };
-function lay() {
-  if (!map?.ready) return;
-  const { kind, look } = floor, key = kind && look ? `${kind.id}/${look.id}` : "";
-  if (map.floor !== key) {
-    map.floor = key;
-    if (map.getLayer("floor")) { map.removeLayer("floor"); map.removeSource("floor"); }
-    if (key) { map.addSource("floor", { ...tiles(kind, look), bounds: floor.space.bounds }); map.addLayer({ id: "floor", type: "raster", source: "floor", paint: { "raster-fade-duration": 150, "raster-resampling": kind.metres >= 1000 ? "linear" : "nearest" } }, "picture"); }
-  }
-  beside();
-  const hide = Boolean(key && (floor.bare || floor.other)), OVER = ["marks", "moving", "temps", "trains", "rails", "lines", "rings", "chosen", "shade"];
-  for (const l of map.getStyle().layers) if (OVER.includes(l.source) && !l.id.startsWith("rails")) map.setLayoutProperty(l.id, "visibility", hide ? "none" : "visible");
-  for (const id of ["street", "minor", "main", "motor", "rail"]) map.setPaintProperty(id, "line-opacity", key ? 0.4 : 1); // a picture already has its roads
-  document.body.classList.toggle("bare", hide); document.body.classList.toggle("pictured", Boolean(key));
-}
-function ground() {
-  const { space, kind, look } = floor, button = $("under");
-  button.replaceChildren(el("small", { textContent: L("Sfondo", "Background") }), el("b", { textContent: kind ? wayName(kind.id) : L("Mappa scura", "Dark map") })); button.setAttribute("aria-expanded", String(floor.open)); button.hidden = !space?.active;
-  button.onclick = () => { floor.open = !floor.open; ground(); };
-  $("ways").hidden = !floor.open; if (floor.open) $("ways").replaceChildren(...menu(space, kind?.id || "", (id) => { const k = space.kinds.find((x) => x.id === id) || null; Object.assign(floor, { kind: k, look: k && best(k), follow: true, open: false, other: null }); keep("chainhome-ground", id); lay(); ground(); underlay(view?.kind === "step" ? view.doc : null); if (k) close_(k); }));
-  const box = $("stamp"); box.hidden = !kind; if (!kind) return;
-  const at = box.querySelector(".looks")?.scrollLeft || 0;
-  box.replaceChildren(...stamp(kind, look, { other: floor.other, compare: () => { floor.other = floor.other ? null : earlier(kind, look); lay(); ground(); }, pickOther: (id) => { floor.other = kind.looks.find((o) => o.id === id); lay(); ground(); }, bare: floor.bare, toggle: () => { floor.bare = !floor.bare; lay(); ground(); }, close: () => { Object.assign(floor, { kind: null, look: null, other: null }); keep("chainhome-ground", ""); lay(); ground(); underlay(view?.kind === "step" ? view.doc : null); },
-    pick: (id) => { floor.look = kind.looks.find((o) => o.id === id); floor.follow = floor.look === best(kind); lay(); ground(); } }));
-  if (at) box.querySelector(".looks").scrollLeft = at; else { const on = box.querySelector('.looks [aria-pressed="true"]'); if (on && on.offsetLeft > 200) box.querySelector(".looks").scrollLeft = on.offsetLeft - 120; }
-}
-// A second map on the left half, with another picture of the same kind: it follows the first, and the
-// line between the two is moved with the mouse, a finger or the arrows.
-let twin = null;
-function beside() {
-  const box = $("before"), { kind, other, look } = floor; box.hidden = !other;
-  if (!other) { if (twin) { twin.off(); twin.map.remove(); twin = null; } return; }
-  if (!twin) {
-    const pane = el("div", { className: "pane" }), line = el("button", { className: "split" }, el("i")), left = el("b", { className: "side left" }), right = el("b", { className: "side right" });
-    line.setAttribute("role", "slider"); line.setAttribute("aria-label", L("Linea tra le due immagini", "Line between the two pictures"));
-    box.replaceChildren(pane, line, left, right);
-    const second = new maplibregl.Map({ container: pane, style: style(map.source), center: map.getCenter(), zoom: map.getZoom(), attributionControl: false, interactive: false, pixelRatio: Math.min(devicePixelRatio, 2) });
-    const follow = () => second.jumpTo({ center: map.getCenter(), zoom: map.getZoom() }), wide = new ResizeObserver(() => { second.resize(); follow(); });
-    map.on("move", follow); wide.observe(box);
-    const put = (v) => { floor.split = Math.max(4, Math.min(96, v)); box.style.setProperty("--split", `${floor.split}%`); line.setAttribute("aria-valuenow", Math.round(floor.split)); }; put(floor.split);
-    line.onpointerdown = (e) => { line.setPointerCapture(e.pointerId); line.onpointermove = (m) => { const r = box.getBoundingClientRect(); put((m.clientX - r.left) / r.width * 100); }; };
-    line.onpointerup = line.onpointercancel = () => { line.onpointermove = null; };
-    line.onkeydown = (e) => { const step = { ArrowLeft: -2, ArrowRight: 2 }[e.key]; if (step) { put(floor.split + step); e.preventDefault(); e.stopPropagation(); } };
-    twin = { map: second, left, right, key: "", off: () => { map.off("move", follow); wide.disconnect(); } };
-    const mine = twin; second.once("load", () => { if (twin !== mine) return; mine.ready = true; look_(second); beside(); });
-  }
-  twin.left.textContent = brief(kind, other); twin.right.textContent = brief(kind, look);
-  const key = `${kind.id}/${other.id}`; if (!twin.ready || twin.key === key) return;
-  twin.key = key; const m = twin.map; if (m.getLayer("floor")) { m.removeLayer("floor"); m.removeSource("floor"); }
-  m.addSource("floor", { ...tiles(kind, other), bounds: floor.space.bounds }); m.addLayer({ id: "floor", type: "raster", source: "floor", paint: { "raster-fade-duration": 150, "raster-resampling": kind.metres >= 1000 ? "linear" : "nearest" } }, "picture");
-}
-const look_ = (m) => { look(m, "plain", "desk"); for (const id of ["street", "minor", "main", "motor", "rail"]) m.setPaintProperty(id, "line-opacity", 0.4); };
-// A picture of ten metres says nothing from afar: the map goes to the area around home.
-function close_(kind) {
-  const [south, west, north, east] = floor.space.box || [];
-  if (kind.group === "sharp" && south != null && map.getZoom() < 8.4) { // below 8 these pictures do not exist
-    const sight = map.cameraForBounds([[west, south], [east, north]], { padding: phone.matches ? 0 : 20 });
-    map.easeTo({ ...sight, zoom: Math.max(8.1, sight.zoom), duration: calm.matches ? 0 : 900 });
-  }
-  else if (["now", "daily"].includes(kind.group) && map.getZoom() > 9) frame([], true);
-}
-async function sky() {
-  const space = await load("space"); if (!space?.active) { floor.space = space; $("under").hidden = true; return; }
-  const first = !floor.space; floor.space = space;
-  if (first && !floor.kind) { const k = space.kinds.find((x) => x.id === kept("chainhome-ground", "")); if (k && best(k)) { floor.kind = k; close_(k); } }
-  if (floor.kind) { const k = space.kinds.find((x) => x.id === floor.kind.id); floor.kind = k; floor.look = (!floor.follow && k.looks.find((o) => o.id === floor.look?.id)) || best(k); if (floor.other) floor.other = k.looks.find((o) => o.id === floor.other.id) || null; }
-  lay(); ground();
-}
+const ROADS = ["street", "minor", "main", "motor", "rail"], MARKS = new Set(["marks", "moving", "temps", "trains", "rails", "lines", "rings", "chosen", "shade"]);
+let ground = null;
+const makeGround = () => background({ library: maplibregl, map: () => (map?.ready ? map : null), style: () => style(map.source), dress: (m) => look(m, "plain", "desk"), load: () => load("space"), key: "chainhome-ground", above: "picture", roads: ROADS, marks: (l) => MARKS.has(l.source),
+  nodes: { button: $("under"), ways: $("ways"), stamp: $("stamp"), before: $("before") }, small: phone, calm, wide: () => frame([], true), changed: () => underlay(view?.kind === "step" ? view.doc : null) });
 
 // The rain of the last hour goes round, and rests on the newest picture.
 function rainfall() {
@@ -462,24 +401,24 @@ async function board() {
 const faces = new Map();
 const face = (path) => panel(path, step(path).name, faces.get(path)?.said, { stopped: faces.get(path)?.down, here: same(view, { kind: "step", id: path }), go: () => open({ kind: "step", id: path }, { move: true }) });
 // A tile with nothing to say is left out: its source may be off, or want a key.
-const wallOfPanels = () => $("panels").replaceChildren(el("p", { className: "then", textContent: L("I riquadri e le telecamere restano su adesso", "The tiles and the cameras stay on now") }), ...PANELS.filter((path) => !faces.get(path)?.said?.mute).map(face));
+const wallOfPanels = () => $("panels").replaceChildren(diffTile(), el("p", { className: "then", textContent: L("I riquadri e le telecamere restano su adesso", "The tiles and the cameras stay on now") }), ...PANELS.filter((path) => !faces.get(path)?.said?.mute).map(face));
 
 // ---- the cameras ----
-let wallKey = "", wallAt = 0;
-async function wall() {
-  const box = $("wall"); if (moment) return;
-  const seen = things(SHOWN[0], await gather(SHOWN[0].needs), home).filter((m) => m.media?.video || m.media?.pictures?.length), far = list_(await load("cameras")), chosen = watched([...seen, ...far], all), key = chosen.map((c) => c.m.id).join();
-  if (key === wallKey && Date.now() - wallAt < 180_000) return; // the clips are made again every minute: three are enough
-  wallKey = key; wallAt = Date.now();
-  box.replaceChildren(...chosen.map(({ m, name, fact }) => {
-    const minute = Math.floor(Date.now() / 60000), b = el("button", { className: fact ? "fact" : "", title: m.title }, m.media.video ? el("video", { src: `${m.media.video}?${minute}`, autoplay: true, muted: true, loop: true, playsInline: true }) : el("img", { src: `${m.media.pictures[0]}${m.media.pictures[0].includes("?") ? "&" : "?"}${minute}`, alt: "", referrerPolicy: "no-referrer" }), el("span", { textContent: name }));
-    b.firstChild.onerror = () => b.remove();
-    b.onclick = () => open({ kind: "mark", id: m.id, m }, { move: true });
-    return b;
-  }));
+let gallery = null;
+const makeGallery = () => eyes({ grid: $("eyes"), strip: $("wall"), home, cameras: async () => things(SHOWN[0], { ...await gather(SHOWN[0].needs), wide: 170 }, home), facts: () => (moment ? [] : all), bounds: () => (map?.ready ? map.getBounds().toArray() : null), open: (m) => open({ kind: "mark", id: m.id, m }, { move: true }), toggled: (on) => document.body.classList.toggle("eyes", on) });
+const wall = () => (moment ? null : gallery.refresh());
+
+// ---- what has changed ----
+const diff = { hours: kept("chainhome-hours", 3), doc: null, on: false };
+const sitWords = (o) => { const s = [...(data.situations?.open || []), ...(data.situations?.recent || data.situations?.closed || [])].find((x) => x.id === o.id); return s ? [say.title(s), ""] : null; };
+async function compare(hours = diff.hours) {
+  if (hours !== diff.hours) { diff.hours = hours; diff.doc = null; keep("chainhome-hours", hours); drawDiff(); }
+  const doc = await fetch(`/api/changes?hours=${hours}`, { signal: AbortSignal.timeout(20_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (hours === diff.hours && doc) { diff.doc = doc; drawDiff(); }
 }
-// The list of the step reaches 80 km: for the rest of the region the cameras are taken from the source.
-const list_ = (doc) => things(SHOWN[0], { cameras: doc }, [8.3, 45.3]).concat(things(SHOWN[0], { cameras: doc }, [8.9, 44.4]));
+const diffTile = () => changesTile(diff.doc, { hours: diff.hours, set: compare, find: sitWords, open: () => { diff.on = !diff.on; list(); if (phone.matches) $("list").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth" }); } });
+function drawDiff() { const old = $("panels").querySelector(".changed"); if (old) old.replaceWith(diffTile()); if (diff.on && !asked) list(); }
+const goChange = (at, o) => { const f = all.find((x) => km(x.at, at) < 3 && (o.what === "road" ? x.kind === "road" : true)); open(f ? { kind: "mark", id: f.id, m: f.mark, fact: f } : { kind: "point", id: at.join(), at }, { move: true }); };
 
 // ---- the last day ----
 const told = { rough: new Map(), exact: new Map() };
@@ -535,8 +474,9 @@ async function start() {
   await ready;
   if (map?.ready) { frame(); paint(); }
   document.body.dataset.ready = "yes";
-  const boards = () => board().then(wall).catch((error) => console.warn(error)); boards();
-  sky().catch((error) => console.warn(error)); setInterval(() => { if (!document.hidden) sky().catch((error) => console.warn(error)); }, 60_000);
+  gallery = makeGallery(); map && map.on("moveend", () => gallery.moved());
+  const boards = () => { compare(); return board().then(wall).catch((error) => console.warn(error)); }; boards();
+  ground = makeGround(); ground.refresh().catch((error) => console.warn(error)); setInterval(() => { if (!document.hidden) ground.refresh().catch((error) => console.warn(error)); }, 60_000);
   setInterval(rainfall, 550); setInterval(fly, 2000);
   addEventListener("keydown", (e) => { if (e.key === "Escape" && view) open(null); else if (e.key === "/" && document.activeElement?.tagName !== "INPUT") { e.preventDefault(); $("bar").querySelector("input").focus(); } });
   setInterval(() => { if (!document.hidden && !moment) refresh().catch((error) => console.warn(error)); }, 60_000);

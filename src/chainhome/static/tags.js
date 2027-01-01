@@ -1,7 +1,7 @@
 // Labels beside the marks, as on the screen of a controller: a small box tied to its mark by
 // a line, that looks for a free place around it. Where there is no room only the code stays, then
 // nothing; the mark under the pointer always shows all of it.
-const INK = "#F3F7FC", DIM = "#C3D0E2", BOX = "rgb(11 20 36 / .88)", FONT = "Archivo, system-ui, sans-serif";
+const INK = "#F1F4F6", DIM = "#C2CACE", BOX = "rgb(11 13 15 / .9)", FONT = "Archivo, system-ui, sans-serif";
 const PAD = 7, LINE = 17, NEAR = 20, FAR = 46;
 // Up and to the right first, as controllers have it; then around, near and further away.
 const SIDES = [[1, -1], [1, 1], [-1, -1], [-1, 1], [1, 0], [-1, 0], [0, -1], [0, 1]];

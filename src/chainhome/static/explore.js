@@ -8,6 +8,7 @@ import { tagsOn } from "./tags.js";
 import { TONES, picture, trainFeatures } from "./symbols.js";
 import { compass, windBox, windOn } from "./wind.js";
 import { content, el, enrich, icon } from "./card.js";
+import { nav } from "./nav.js";
 import { FIXED, URLS, wet } from "./feed.js";
 import { L, LOCALE, THEMES, around, clock, compared, houseLevel, km, setCentre, setClock, skyline, when } from "./themes.js";
 
@@ -185,12 +186,13 @@ function cover() {
   });
   $("page").className = "cover";
   $("page").replaceChildren(
-    el("header", {}, el("span", { className: "brand" }, icon(LOGO, 28), el("span", { textContent: "Chainhome" })), el("span", { className: "tools" }, finder(), el("a", { className: "plain scope", href: link(RADAR) }, icon(RADAR.icon, 20), "Radar"), el("a", { className: "plain", id: "sources", href: "/status", textContent: L("Fonti", "Sources") }), el("a", { className: "plain", href: "/expert", textContent: L("Modalità esperto", "Expert view") }), el("a", { className: "plain gear", href: "/settings", ariaLabel: L("Impostazioni", "Settings"), title: L("Impostazioni", "Settings") }, icon("M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5", 21)))),
+    el("header", {}, el("span", { className: "brand" }, icon(LOGO, 28), el("span", { textContent: "Chainhome" })), el("span", { className: "tools" }, finder(), el("a", { className: "plain scope", href: link(RADAR) }, icon(RADAR.icon, 20), "Radar"), pages())),
     el("div", { className: "intro" }, el("h1", { textContent: spot ? L(`Che cosa succede intorno a ${spot.name}`, `What is happening around ${spot.name}`) : L("Che cosa succede intorno a noi", "What is happening around us") }), el("p", {}, el("span", { id: "summary", textContent: greeting(), role: "status" }), " ", el("span", { id: "weather" })),
       spot ? el("a", { className: "plain homeward", href: "#/", textContent: L("Torna a casa", "Back home") }) : ""),
     spot ? "" : el("a", { className: "house", id: "house", href: link(THEMES[0]), hidden: true }),
     el("nav", { className: "themes", ariaLabel: L("Percorsi", "Paths") }, ...cards), credit());
 }
+const pages = () => { const bar = nav("/"); bar.querySelector('a[href="/status"]').id = "sources"; return bar; };
 // What concerns the house, before everything else.
 function fillHouse(doc) {
   const box = $("house");
@@ -240,7 +242,7 @@ async function fillCover() {
 }
 // Behind the cover lies a picture of the place, drawn by the map once and then kept.
 const pictures = new Map();
-const sceneKey = () => `chainhome-scene-1-${isDay() ? "day" : "night"}-${innerWidth < innerHeight ? "tall" : "wide"}-${home.map((v) => v.toFixed(2)).join()}`;
+const sceneKey = () => `chainhome-scene-2-${isDay() ? "day" : "night"}-${innerWidth < innerHeight ? "tall" : "wide"}-${home.map((v) => v.toFixed(2)).join()}`;
 function showScene() {
   let shot = pictures.get(sceneKey());
   if (!shot) { try { shot = localStorage.getItem(sceneKey()); } catch { /* private window */ } }
@@ -264,7 +266,7 @@ async function scenery(run) {
     const shot = await new Promise((done) => { map.once("render", () => done(map.getCanvas().toDataURL("image/jpeg", 0.8))); map.triggerRepaint(); });
     if (stopped()) return;
     pictures.set(key, shot);
-    if (!spot) try { for (const old of Object.keys(localStorage)) if (old.startsWith("chainhome-scene") && old.split("-").slice(-1)[0] !== key.split("-").slice(-1)[0]) localStorage.removeItem(old); localStorage.setItem(key, shot); } catch { /* full or private: drawn again next time */ }
+    if (!spot) try { for (const old of Object.keys(localStorage)) if (old.startsWith("chainhome-scene-1") || (old.startsWith("chainhome-scene") && old.split("-").slice(-1)[0] !== key.split("-").slice(-1)[0])) localStorage.removeItem(old); localStorage.setItem(key, shot); } catch { /* full or private: drawn again next time */ }
     showScene();
     map.setTerrain(null);
   } catch (error) { console.warn(error); }

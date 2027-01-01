@@ -1,10 +1,14 @@
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
 import { speak } from "./situations.js";
-import { basemap, light } from "./basemap.js";
-import { dayNow } from "./relief.js";
+import { basemap } from "./basemap.js";
 import { AMBER, BLUE, CLEAN, GREY, cheapest, crossings, hourBars, hourly, lineChart, sourceBars } from "./chart.js";
 import { compass, windBox, windOn } from "./wind.js";
 import { inItalian } from "./italian.js";
+import { background } from "./under.js";
+import { changesList } from "./changes.js";
+import { eyes } from "./eyes.js";
+import { nav } from "./nav.js";
+import { SHOWN, things } from "./facts.js";
 import { NIGHT, TONES, drawing, lateTone, picture, trainAt, trainFeatures, trainLayers } from "./symbols.js";
 
 const IT = (navigator.language || "en").toLowerCase().startsWith("it");
@@ -219,11 +223,10 @@ const state = {
   open: new Set(), // layers whose details are unfolded
   off: new Set(),
   folded: new Set(saved.edits && Array.isArray(saved.folded) ? saved.folded : GROUPS.map((g) => g.id)),
-  ground: ["satellite", "recent"].includes(saved.ground) ? saved.ground : "map", // what lies under the layers
   at: null, // the moment on the map; null is the present
   serious: saved.serious === true,
   closed: saved.closed ?? innerWidth <= 700,
-  tab: saved.tab === "events" ? "events" : "layers",
+  tab: ["events", "changes"].includes(saved.tab) ? saved.tab : "layers",
   air: saved.air || "pm2_5",
   here: saved.here || 50,
   events: [],
@@ -244,7 +247,7 @@ function shown(id) {
 const save = () => {
   try {
     localStorage.setItem("chainhome", JSON.stringify({
-      hours: state.hours, edits: Object.fromEntries(Object.entries(state.edits).map(([v, ids]) => [v, [...ids]])), muted: [...state.muted], near: state.near, ground: state.ground, view: state.view, folded: [...state.folded], here: state.here, serious: state.serious, closed: state.closed, tab: state.tab, air: state.air }));
+      hours: state.hours, edits: Object.fromEntries(Object.entries(state.edits).map(([v, ids]) => [v, [...ids]])), muted: [...state.muted], near: state.near, view: state.view, folded: [...state.folded], here: state.here, serious: state.serious, closed: state.closed, tab: state.tab, air: state.air }));
   } catch { /* private window: choices last until the page closes */ }
 };
 
@@ -325,7 +328,7 @@ function whereBox(at, { when = state.at || now(), camera } = {}) {
   if (config.geocoder) placeName(at).then((found) => { if (found) { name.textContent = found; requestAnimationFrame(reveal); } });
   copy.onclick = () => copyText(text).then(() => { copy.textContent = "Copied"; }, () => { copy.textContent = "Select it by hand"; });
   const above = el("button", { className: "more", textContent: "See from above" });
-  above.onclick = () => { if (state.ground === "map") setGround("satellite"); popup?.remove(); map.flyTo({ center: at, zoom: Math.max(map.getZoom(), 14), duration: 900 }); drawSpot(at); };
+  above.onclick = () => { if (!ground.on) ground.choose("clear", { stay: true }); popup?.remove(); map.flyTo({ center: at, zoom: Math.max(map.getZoom(), 14), duration: 900 }); drawSpot(at); };
   const near = camera || state.at ? null : nearestCamera(at), look = near?.f && el("button", { className: "more", textContent: `Nearest camera, ${near.d < 1 ? "less than 1" : Math.round(near.d)} km` });
   if (look) look.onclick = () => openCamera(near.f);
   return el("div", { className: "where" }, name, el("span", { className: "row" }, el("code", { textContent: text }), copy),
@@ -740,7 +743,7 @@ const config = await get("/api/config");
 const home = config.home;
 const sharedView = location.hash.includes("map="); // MapLibre writes the hash itself as soon as it starts
 const map = new maplibregl.Map({
-  container: "map", style: basemap(config.tiles, dayNow(home)), hash: "map", center: home, zoom: 5,
+  container: "map", style: basemap(config.tiles), hash: "map", center: home, zoom: 5,
   minZoom: 2.5, maxPitch: 0, dragRotate: false, attributionControl: false,
 });
 map.touchZoomRotate.disableRotation();
@@ -1127,9 +1130,8 @@ function drawStates(sources) {
 function drawHealth(sources) {
   const down = (s) => sources.filter((x) => x.state === s).length;
   const blind = down("blind"), stale = down("stale"), ok = down("ok");
-  const link = $("health");
-  link.textContent = `${ok} of ${sources.length} sources ok`;
-  link.className = blind ? "blind" : stale ? "stale" : ok ? "ok" : "";
+  const link = $("pages").querySelector('a[href="/status"]');
+  link.textContent = `${IT ? "Fonti" : "Sources"} ${ok}/${sources.length}`; link.classList.toggle("ill", blind + stale > 0); $("health").className = blind ? "blind" : stale ? "stale" : ok ? "ok" : "";
   link.title = sources.filter((s) => s.state !== "ok").map((s) => `${s.source}: ${s.state}`).join("\n") || "All sources answer";
 }
 
@@ -1558,52 +1560,32 @@ $("time-play").onclick = async () => {
 $("time").oninput = (e) => { stopPlaying(); goTo(Number(e.target.value)); };
 $("time-now").onclick = backToNow;
 
-// ---- what lies under the layers: the drawn map, a clear mosaic, or a recent satellite pass ----
-const DAY = 86400_000, dayText = (d) => d.toISOString().slice(0, 10);
-const GIBS = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/";
-const passUrl = (day) => `${GIBS}HLS_S30_Nadir_BRDF_Adjusted_Reflectance/default/${day}/GoogleMapsCompatible_Level12/{z}/{y}/{x}.png`;
-const dailyUrl = (day) => `${GIBS}VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/${day}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`;
-const ground = { day: null, turn: 0 };
-function putGround(sources) {
-  for (const id of ["ground-0", "ground-1"]) if (map.getLayer(id)) { map.removeLayer(id); map.removeSource(id); }
-  sources.forEach(([source, layer = {}], i) => {
-    map.addSource(`ground-${i}`, { type: "raster", tileSize: 256, ...source });
-    map.addLayer({ id: `ground-${i}`, type: "raster", source: `ground-${i}`, paint: { "raster-fade-duration": 0, "raster-brightness-max": 0.85 }, ...layer }, "roads-minor");
-  });
+// ---- what lies under the layers: the same backgrounds as the desk ----
+const quiet = matchMedia("(prefers-reduced-motion: reduce)"), small = matchMedia("(max-width: 860px)"), OWN_SOURCES = new Set(["osm", "relief", "borders", "floor"]);
+const ground = background({ library: maplibregl, map: () => map, style: () => basemap(config.tiles), dress: () => {}, load: () => get("/api/space").catch(() => null), key: "chainhome-ground-expert", above: "roads-minor",
+  roads: ["roads-minor", "roads-main", "motorways", "railways"], marks: (l) => l.source && !OWN_SOURCES.has(l.source), nodes: { button: $("under"), ways: $("ways"), stamp: $("stamp"), before: $("before") },
+  small, calm: quiet, stay: () => sharedView, wide: () => goHome() });
+
+// ---- the cameras, by place ----
+const gallery = eyes({ grid: $("eyes"), home, facts: () => [], bounds: () => map.getBounds().toArray(), toggled: (on) => { document.body.classList.toggle("eyes", on); $("cameras").setAttribute("aria-expanded", String(on)); },
+  cameras: async () => { const [cameras, webcams, mine] = await Promise.all(["cameras", "webcams", "my_webcams"].map((n) => get(`/api/now/${n}`).catch(() => null))); return things(SHOWN.find((l) => l.id === "cameras"), { cameras, webcams, mine, wide: 220 }, home); },
+  open: (m) => { const f = state.cameras.find((x) => km(x.geometry.coordinates, m.at) < 0.05); map.flyTo({ center: m.at, zoom: Math.max(map.getZoom(), 11), duration: quiet.matches ? 0 : 900 }); if (f) openCamera(f); else show(m.at, { title: m.title }); } });
+$("cameras").onclick = async () => { if (gallery.open) { gallery.show(false); return; } gallery.show(true); await gallery.refresh(true); };
+map.on("moveend", () => gallery.moved());
+
+// ---- what has changed ----
+const diff = { hours: 3, doc: null, known: [] };
+async function compare(hours = diff.hours) {
+  if (hours !== diff.hours) { diff.hours = hours; diff.doc = null; drawDiff(); }
+  const [doc, sits] = await Promise.all([get(`/api/changes?hours=${hours}`).catch(() => null), get("/api/situations").catch(() => null)]);
+  if (hours !== diff.hours || !doc) return;
+  diff.doc = doc; diff.known = [...(sits?.open || []), ...(sits?.closed || [])]; drawDiff();
 }
-// Sentinel-2 comes back every few days: look for the nearest day that covers the middle of the map.
-async function findPass(from, step) {
-  const { lng, lat } = map.getCenter(), z = 9, n = 2 ** z, r = lat * Math.PI / 180;
-  const x = Math.floor((lng + 180) / 360 * n), y = Math.floor((1 - Math.asinh(Math.tan(r)) / Math.PI) / 2 * n);
-  for (let i = 0, d = new Date(from); i < 20 && d <= new Date(); i++, d = new Date(+d + step * DAY)) {
-    const response = await fetch(passUrl(dayText(d)).replace("{z}", z).replace("{y}", y).replace("{x}", x)).catch(() => null);
-    if (response?.ok && (await response.blob()).size > 2000) return dayText(d); // an empty tile weighs 300 bytes
-  }
-  return null;
+function drawDiff() {
+  const find = (o) => { const s = diff.known.find((x) => x.id === o.id); return s ? [say.title(s), ""] : null; };
+  $("page-changes").replaceChildren(...changesList(diff.doc, { hours: diff.hours, set: compare, find, go: (at, o) => { map.flyTo({ center: at, zoom: Math.max(map.getZoom(), 10), duration: quiet.matches ? 0 : 900 }); drawSpot(at); openHere(at); } }));
+  $("change-count").textContent = diff.doc ? String(diff.doc.worse + diff.doc.better) : "";
 }
-async function setGround(kind, from = new Date(), step = -1) {
-  const turn = ++ground.turn;
-  state.ground = kind; save();
-  $("ground").value = kind;
-  $("pass").hidden = kind !== "recent";
-  if (kind === "map") { putGround([]); return; }
-  if (kind === "satellite") {
-    putGround([[{ tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg"], maxzoom: 14,
-      attribution: '<a href="https://cloudless.eox.at">Sentinel-2 cloudless 2025 by EOX</a>, contains modified Copernicus Sentinel data' }]]);
-    return;
-  }
-  $("pass-day").textContent = "Looking…";
-  const day = await findPass(from, step);
-  if (turn !== ground.turn) return;
-  if (!day) { $("pass-day").textContent = ground.day ? `${ground.day}, no other` : "No pass found"; return; }
-  ground.day = day;
-  $("pass-day").textContent = day;
-  putGround([[{ tiles: [dailyUrl(day)], maxzoom: 9, attribution: "NASA GIBS, VIIRS" }, { maxzoom: 8 }],
-    [{ tiles: [passUrl(day)], minzoom: 8, maxzoom: 12, attribution: "NASA GIBS, HLS from Copernicus Sentinel-2" }, { minzoom: 8 }]]);
-}
-$("ground").onchange = (e) => setGround(e.target.value);
-$("pass-before").onclick = () => setGround("recent", new Date(+new Date(ground.day || Date.now()) - DAY), -1);
-$("pass-after").onclick = () => setGround("recent", new Date(+new Date(ground.day || Date.now()) + DAY), 1);
 
 // ---- finding a place by name or by coordinates ----
 const pointIn = (text) => {
@@ -1643,12 +1625,12 @@ function setPanel(closed) {
   state.closed = closed;
   document.body.classList.toggle("closed", closed);
   $("toggle").setAttribute("aria-expanded", String(!closed));
-  map.setPadding(innerWidth > 700 ? { left: closed ? 0 : 330 } : { bottom: closed ? 0 : innerHeight * 0.5 });
+  map.setPadding(innerWidth > 700 ? { left: closed ? 0 : 350 } : { bottom: closed ? 0 : innerHeight * 0.5 });
   save();
 }
 function setTab(tab) {
   state.tab = tab;
-  for (const name of ["layers", "events"]) {
+  for (const name of ["layers", "events", "changes"]) {
     $(`tab-${name}`).setAttribute("aria-selected", String(name === tab));
     $(`page-${name}`).hidden = name !== tab;
   }
@@ -1656,6 +1638,7 @@ function setTab(tab) {
 }
 $("tab-layers").onclick = () => setTab("layers");
 $("tab-events").onclick = () => setTab("events");
+$("tab-changes").onclick = () => setTab("changes");
 setTab(state.tab);
 function choose(id, on) {
   state.edits[state.view][on === preset(id) ? "delete" : "add"](id);
@@ -1752,6 +1735,7 @@ $("serious").checked = state.serious;
 $("serious").onchange = (e) => { state.serious = e.target.checked; save(); applyLayers(); };
 for (const reach of [50, 150, 300, 0]) $("near").append(el("option", { value: reach, textContent: reach ? `Within ${reach} km` : "Everywhere" }));
 $("near").onchange = (e) => { state.near[state.view] = Number(e.target.value); save(); applyLayers(); };
+$("pages").replaceWith(Object.assign(nav("/expert"), { id: "pages" }));
 $("toggle").onclick = () => setPanel(!state.closed);
 
 const tick = () => {
@@ -1759,18 +1743,16 @@ const tick = () => {
   $("clock").textContent = `${pad(d.getHours())}:${pad(d.getMinutes())} · ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
 };
 tick(); setInterval(tick, 5000); setInterval(moveTrains, 1000);
-let day = dayNow(home);
-setInterval(() => { if (map.loaded() && day !== dayNow(home)) { day = !day; light(map, day); } }, 60_000);
- 
 let trainsWait = 0;
 map.on("zoom", () => { trainsWait ||= requestAnimationFrame(() => { trainsWait = 0; moveTrains(); }); });
 
 const begin = async () => {
-  addLayers(); setGround(state.ground); setPanel(state.closed); drawBar();
+  addLayers(); ground.refresh(); compare(); setPanel(state.closed); drawBar();
   regionNames = new Map((await get("/static/ukraine.json")).features.map((f) => [f.properties.code, f.properties.name]));
   if (!sharedView) goHome({ duration: 0 });
   await refresh();
   setInterval(() => { if (!document.hidden) refresh(); }, REFRESH);
+  setInterval(() => { if (!document.hidden) { ground.refresh(); compare(); } }, 120_000);
   // A page left open for days would go on with the program it was opened with.
   setInterval(async () => {
     const other = await get("/api/config").catch(() => null);

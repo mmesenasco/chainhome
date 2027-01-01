@@ -148,8 +148,9 @@ The page has no password, like the rest: keep the program inside the home networ
 
 ## The desk
 
-At `/desk`, a new view for who knows what to look for; it grows beside the map with every layer, which stays at
-`/expert`. It shows the whole north-west of Italy as it is now, before anything is touched.
+Every page has the same bar: Now (`/desk`), Paths (`/`), Layers (`/expert`), Sources (`/status`), Settings.
+
+The desk, at `/desk`, is for who knows what to look for. It shows the whole north-west of Italy as it is now, before anything is touched.
 
 - The map moves: the rain of the last hour, the trains along their lines, the aircraft carried on along their way for
   at most two minutes between two readings, the notices of the motorways, the temperatures of the cities. The buttons
@@ -157,7 +158,14 @@ At `/desk`, a new view for who knows what to look for; it grows beside the map w
 - On the left the facts, ten at most, the gravest and the nearest first; below, what came in during the last 24 hours.
 - On the right a tile for each subject, with its figure and a small drawing. Colour says only how serious it is. A tile
   without data is left out; each opens its marks and its charts.
-- Below the map the cameras of ten places of the region, and first the one next to an accident, if there is one.
+- "What changed" compares now with 1, 3, 12 or 24 hours ago within 200 km: what is new or worse, and what is over or
+  better. It looks at roads, power cuts, late trains, rivers, temperature, wind, air, warnings, earthquakes, networks
+  and situations (`/api/changes`). A measure with no reading from that time is
+  left out, not guessed; a notice without a starting time counts from when it was first read, so just after a stop of
+  the program it can look newer than it is.
+- Below the map a strip of cameras; "Open the grid" shows them large. They are chosen by where they are: the whole
+  north-west, what the map shows, the nearest to home, a town, or a motorway in order of kilometre. A place can be
+  added by name. First come those next to an accident. The choice stays in the browser.
 - At the top, how many seconds ago the page read its data.
 - A click on a fact opens its card: why it is listed, the nearest camera on the same road, the weather measured near
   there, the other facts close by, and what was already recorded at that place in the last thirty days (`/api/past`).
@@ -322,6 +330,9 @@ The arrow also gives, for each source, the time of the data, when it was last re
 
 The **Events** tab lists what happened in the layers that are on. In Home it reaches 150 km, which you can change;
 serious events are listed from anywhere, except closed roads.
+
+The **Changes** tab is the "What changed" of the desk. The buttons over the map open the same grid of cameras and the
+same backgrounds, with the comparison of two pictures.
 
 The presets choose the layers and the area together:
 
@@ -535,6 +546,7 @@ Read-only JSON. `since` is a Unix time and defaults to 24 hours ago.
 | `/api/radar?hours=` | Radar pictures of the last hours (24 at most) and where to lay them |
 | `/api/stations` | Latest value of each river and rain station, its thresholds and its change in an hour, GeoJSON |
 | `/api/here?lat=&lon=&km=&hours=` | What happened around a point, newest first, and what stands there |
+| `/api/changes?hours=` | What is new, worse, better or over against 1, 3, 12 or 24 hours ago |
 | `/api/situations` | What is going on, with proofs, and what ended in the last seven days |
 | `/api/normal` | What is measured now against the same hour of the days before |
 | `/api/now/NAME` | Present state of `fires`, `sirens`, `easa_airspace`, `road_flow`, `cameras` or `webcams`, GeoJSON |

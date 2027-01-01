@@ -3,8 +3,7 @@
 // names, and what the sources write in their own words.
 const WORDS = `
 Panel => Pannello
-Guided view => Pagina principale
-New version => Nuova versione
+Changes => Cambiamenti
 Sources … => Fonti…
 Sources => Fonti
 Settings => Impostazioni
