@@ -40,7 +40,7 @@ export function arrange(items, walls, [width, height], was = new Map(), first = 
   return out;
 }
 
-export function tagsOn(map, walls) {
+export function tagsOn(map, walls, back = BOX) {
   const canvas = document.createElement("canvas"), pen = canvas.getContext("2d");
   canvas.className = "tags"; canvas.setAttribute("aria-hidden", "true");
   map.getCanvasContainer().append(canvas);
@@ -63,7 +63,7 @@ export function tagsOn(map, walls) {
       const s = shown.get(i.id); if (!s) continue;
       const [l, t, r, b] = s.at, ex = Math.max(l, Math.min(i.x, r)), ey = Math.max(t, Math.min(i.y, b)), far = Math.hypot(ex - i.x, ey - i.y) || 1;
       pen.strokeStyle = i.color; pen.lineWidth = 1.3; pen.globalAlpha = 0.85; pen.beginPath(); pen.moveTo(i.x + (ex - i.x) * Math.min(1, 11 / far), i.y + (ey - i.y) * Math.min(1, 11 / far)); pen.lineTo(ex, ey); pen.stroke(); pen.globalAlpha = 1;
-      pen.fillStyle = BOX; pen.beginPath(); pen.roundRect(l, t, r - l, b - t, 5); pen.fill();
+      pen.fillStyle = back; pen.beginPath(); pen.roundRect(l, t, r - l, b - t, 5); pen.fill();
       if (i.id === under) { pen.strokeStyle = i.color; pen.stroke(); }
       pen.fillStyle = i.color; pen.fillRect(l, t + 4, 2.5, b - t - 8);
       pen.fillStyle = INK;

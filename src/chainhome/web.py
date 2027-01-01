@@ -768,6 +768,11 @@ async def index(request: web.Request) -> web.Response:
     return _page("index.html", request.app[CONFIG])
 
 
+async def desk(request: web.Request) -> web.Response:
+    """The facts first, then the map: for who knows what to look for."""
+    return _page("desk.html", request.app[CONFIG])
+
+
 async def explore(request: web.Request) -> web.Response:
     """The same data as thematic paths, for people who do not want to choose layers."""
     return _page("explore.html", request.app[CONFIG])
@@ -912,6 +917,7 @@ def build_app(
     app.on_response_prepare.append(_revalidate)
     app.add_routes([
         web.get("/", explore), web.get("/explore", explore), web.get("/expert", index),
+        web.get("/desk", desk),
         web.get("/status", status_page), web.get("/settings", settings_page),
         web.get("/api/settings", api_settings), web.put("/api/settings", change_settings),
         web.get("/api/alerts", api_alerts), web.post("/api/alerts/test", test_alert),

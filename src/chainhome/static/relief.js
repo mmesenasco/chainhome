@@ -3,8 +3,10 @@
 import { trainLayers } from "./symbols.js";
 export const HEIGHTS = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
 export const LIGHT = {
-  day: { land: "#24323F", wood: "#24403B", water: "#12283A", river: "#4C86AB", main: "#6C7F90", minor: "#3D4E5D", motor: "#8496A6", rail: "#8296A8", town: "#8FA1B0", townFill: 0.3, shadow: "#0D161E", shine: "#8FA9B8", accent: "#1A2731", relief: 0.6, text: "#F0F5F8", dim: "#B7C6D1", halo: "#17222C", border: "#8398A8", sky: "#3E6A8A", horizon: "#9CC0D4", fog: "#4A6B80" },
-  night: { land: "#131E30", wood: "#152636", water: "#080F1C", river: "#2F668F", main: "#3D5070", minor: "#24344D", motor: "#566D90", rail: "#5D7391", town: "#F2B95A", townFill: 0.42, shadow: "#02060D", shine: "#4F6B8E", accent: "#0B1424", relief: 0.75, text: "#DCE6F4", dim: "#9DB0CA", halo: "#0B1220", border: "#566C8C", sky: "#0B1220", horizon: "#2F4C75", fog: "#152744" },
+  day: { land: "#24323F", wood: "#24403B", water: "#12283A", river: "#4C86AB", main: "#6C7F90", minor: "#3D4E5D", motor: "#8496A6", rail: "#8296A8", town: "#8FA1B0", townFill: 0.3, shadow: "#0D161E", shine: "#8FA9B8", accent: "#1A2731", relief: 0.6, text: "#F0F5F8", dim: "#B7C6D1", halo: "#17222C", border: "#8398A8", sky: "#3E6A8A", horizon: "#9CC0D4", fog: "#4A6B80", ground: "#7E93A6", street: "#53677A" },
+  night: { land: "#131E30", wood: "#152636", water: "#080F1C", river: "#2F668F", main: "#3D5070", minor: "#24344D", motor: "#566D90", rail: "#5D7391", town: "#F2B95A", townFill: 0.42, shadow: "#02060D", shine: "#4F6B8E", accent: "#0B1424", relief: 0.75, text: "#DCE6F4", dim: "#9DB0CA", halo: "#0B1220", border: "#566C8C", sky: "#0B1220", horizon: "#2F4C75", fog: "#152744", ground: "#4E6484", street: "#344A6B" },
+  // For the desk: no colour at all, so that the only colours are those of what happens.
+  plain: { land: "#111417", wood: "#121619", water: "#07090A", river: "#2C3439", main: "#4A555B", minor: "#2F373C", motor: "#77848B", rail: "#56626A", town: "#3A4348", townFill: 0.4, shadow: "#020303", shine: "#3B454B", accent: "#0A0C0E", relief: 0.6, text: "#D5DCE0", dim: "#98A4AA", halo: "#0B0D0F", border: "#5A666D", sky: "#0B0D0F", horizon: "#2A3034", fog: "#14181B", ground: "#3A4348", street: "#353E43" },
 };
 // Kept in the browser, and the same for both views: auto, day or night.
 export const choice = { get: () => { try { return localStorage.getItem("chainhome-light") || "auto"; } catch { return "auto"; } }, set: (v) => { try { localStorage.setItem("chainhome-light", v); } catch { /* private window */ } } };
@@ -78,19 +80,19 @@ export function leaveOut(map, names) {
 
 const only = (themes, id) => (themes.includes(id) ? "visible" : "none");
 export function look(map, day, theme) {
-  const c = LIGHT[day ? "day" : "night"], roads = theme === "travel", wet = theme === "water";
+  const c = LIGHT[day === "plain" ? "plain" : day ? "day" : "night"], roads = theme === "travel", wet = theme === "water";
   const set = (layer, props) => Object.entries(props).forEach(([k, v]) => map.setPaintProperty(layer, k, v)), show = (layer, themes) => map.setLayoutProperty(layer, "visibility", only(themes, theme));
   set("ground", { "background-color": c.land }); set("wood", { "fill-color": c.wood }); set("water", { "fill-color": wet ? (day ? "#2F6F9C" : "#235F8C") : c.water }); set("border", { "line-color": c.border });
   // Warm lights on the cover, where they are the picture; elsewhere a quiet grey, or they look like data.
-  set("town", theme === "cover" ? { "fill-color": c.town, "fill-opacity": c.townFill } : { "fill-color": day ? "#7E93A6" : "#4E6484", "fill-opacity": ["interpolate", ["linear"], ["zoom"], 6, 0, 8, 0.34, 11, 0.42] });
+  set("town", theme === "cover" ? { "fill-color": c.town, "fill-opacity": c.townFill } : { "fill-color": c.ground, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 6, 0, 8, 0.34, 11, 0.42] });
   set("hills", { "hillshade-shadow-color": c.shadow, "hillshade-highlight-color": c.shine, "hillshade-accent-color": c.accent, "hillshade-exaggeration": c.relief });
   set("river", { "line-color": wet ? "#4BA3DF" : c.river, "line-width": ["interpolate", ["linear"], ["zoom"], 7, wet ? 1.6 : 0.8, 12, wet ? 6 : 3] });
   set("motor", { "line-color": roads ? "#E8A33D" : c.motor }); set("main", { "line-color": roads ? (day ? "#A9B8C6" : "#7C90AE") : c.main }); set("minor", { "line-color": ["interpolate", ["linear"], ["zoom"], 10.5, c.minor, 12.5, c.main] }); set("rail", { "line-color": roads ? "#B9D0EC" : c.rail });
   // From afar only where they matter; from near everywhere.
-  const early = { minor: ["travel", "radar"], main: ["travel", "cover", "radar"], rail: ["travel", "cover", "water", "radar"], motor: ["travel", "cover", "water", "sky", "land", "sea", "radar"] };
+  const early = { minor: ["travel", "radar", "desk"], main: ["travel", "cover", "radar", "desk"], rail: ["travel", "cover", "water", "radar", "desk"], motor: ["travel", "cover", "water", "sky", "land", "sea", "radar", "desk"] };
   for (const [id, themes] of Object.entries(early)) map.setLayerZoomRange(id, (themes.includes(theme) ? FAR : NEAR)[id], 24);
-  set("street", { "line-color": day ? "#53677A" : "#344A6B" }); set("road-names", { "text-color": c.dim, "text-halo-color": c.halo });
-  show("towns", ["travel", "water", "sky", "land", "cover", "radar"]);
+  set("street", { "line-color": c.street }); set("road-names", { "text-color": c.dim, "text-halo-color": c.halo });
+  show("towns", ["travel", "water", "sky", "land", "cover", "radar", "desk"]);
   set("towns", { "text-color": c.dim, "text-halo-color": c.halo }); set("cities", { "text-color": c.text, "text-halo-color": c.halo });
   map.setSky({ "sky-color": c.sky, "horizon-color": c.horizon, "fog-color": c.fog, "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.7, "fog-ground-blend": 0.6 });
 }
