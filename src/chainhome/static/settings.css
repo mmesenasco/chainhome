@@ -48,3 +48,6 @@ footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 14px max(28px, 
 .maplibregl-ctrl-group .maplibregl-ctrl-icon, .maplibregl-ctrl-attrib-button { filter: invert(1); }
 .maplibregl-ctrl-attrib, .maplibregl-ctrl-attrib.maplibregl-compact { background: rgb(13 22 38 / .85); color: #b4c4da; }
 .maplibregl-ctrl-attrib a { color: #b4c4da; }
+.drills .rules button[aria-pressed="true"] { outline: 2px solid #6fdca4; outline-offset: -2px; background: #203a3c; }
+.play li { border-left: 3px solid #56708f; padding-left: 14px; } .play .house2 { border-left-color: #ffc55c; } .play .house3 { border-left-color: #ff7a66; } .play div > span { margin-bottom: 6px; }
+.phone { margin: 6px 0 4px; padding: 10px 14px; border-radius: 12px; background: #2a3a55; } .phone b::before { content: ""; display: inline-block; width: 9px; height: 15px; margin-right: 9px; vertical-align: -2px; border: 2px solid currentColor; border-radius: 3px; }

@@ -75,6 +75,7 @@ class Case:
     facts: dict[str, Any] = field(default_factory=dict)
     quiet: int = 2 * HOUR  # without signals for this long it is over
     join_km: float = 0.0  # a signal this close belongs to the same situation
+    was: str = ""  # the key it had before it was understood
 
 
 def certainty(proofs: Iterable[Proof]) -> int | None:
@@ -235,6 +236,7 @@ def quakes(v: View) -> list[Case]:
         shake = Proof("seismograph", "shake", MEASURES, s["ts"], {"severity": s["severity"]})
         if same:
             same.proofs.append(shake)
+            same.was = f"shake-{s['ts']}"  # the same one, before the agencies told it
         elif s["severity"] >= 1 and v.now - s["ts"] < HOUR:
             doubt = [Proof("ingv", "no_quake", AGAINST, v.now)] if v.now - s["ts"] > 1500 else []
             out.append(Case("quake", f"shake-{s['ts']}", s["severity"], min(s["severity"], 3),
@@ -357,7 +359,7 @@ def floods(v: View) -> list[Case]:
             proofs.append(Proof(f"{top['source']}/trend", "falling", AGAINST, top["ts"],
                                 {"change": top["change"]}))
         # The map of the flood zones says whether that water can come to the door.
-        house = min(level, zones + 1) if top["km"] <= 15 and zones else 1 if top["km"] <= 25 else 0
+        house = min(level, zones + 1) if top["km"] <= 25 and zones else 1 if top["km"] <= 25 else 0
         out.append(Case("flood", river, level, house, min(g["ts"] for g in found), top["ts"],
                         top["lat"], top["lon"], proofs,
                         {"river": river, "name": top["name"], "over": top["over"],
@@ -486,7 +488,7 @@ def power(v: View) -> list[Case]:
     return [Case("power", "home", level, house, min(x["since"] for x in cuts),
                  max(x["ts"] for x in cuts), top["lat"], top["lon"], proofs,
                  {"customers": total, "towns": len(cuts), "name": top["name"],
-                  "until": max(ends) if ends else None, "km": round(top["km"])}, quiet=5400)]
+                  "until": max(ends) if ends else None, "km": round(top["km"])}, quiet=2700)]
 
 
 def line(v: View) -> list[Case]:
@@ -820,7 +822,8 @@ def update(db: Database, found: list[tuple[Case, int]], blind: set[str], now: in
             for r in db.rows("SELECT * FROM situations WHERE closed IS NULL")]
     left, out = list(rows), []
     for case, sure in sorted(found, key=lambda x: -x[0].level):
-        old = next((r for r in left if r["kind"] == case.kind and r["key"] == case.key), None) or \
+        old = next((r for key in (case.key, case.was) for r in left
+                    if r["kind"] == case.kind and r["key"] == key), None) or \
             next((r for r in left if r["kind"] == case.kind and case.join_km
                   and distance_km(r["lat"], r["lon"], case.lat, case.lon) <= case.join_km), None)
         if old:

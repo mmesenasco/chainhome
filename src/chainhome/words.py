@@ -113,6 +113,9 @@ def detail(s: dict[str, Any], italian: bool) -> str:
     if s["kind"] == "flood" and f.get("seen"):
         out.append((f"{number(f['km2'], italian)} km² visti dal satellite, {f['towns']}",
                     f"{number(f['km2'], italian)} km² seen from space, {f['towns']}")[i])
+    if s["kind"] == "storm" and f.get("mm"):
+        out.append((f"{round(f['mm'])} mm in un giorno a {f['name']}",
+                    f"{round(f['mm'])} mm in a day at {f['name']}")[i])
     if s["kind"] == "storm" and f.get("due"):
         clock = datetime.fromtimestamp(f["due"], ZoneInfo("Europe/Rome"))
         out.append((f"qui intorno alle {clock:%H:%M}", f"here around {clock:%H:%M}")[i])
