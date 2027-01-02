@@ -1253,7 +1253,7 @@ const ICONS = {
   sea: "M12 3v5M7 8h10v5M4 13h16l-3 6H7zM2 21.500c2-1.500 4 1 6.500 0s4.500 1 7 0 4 1 6.500 0", europe: "M12 2.500a9.500 9.500 0 1 0 0 19 9.500 9.500 0 0 0 0-19zM2.500 12h19M12 2.500c3 3 3.500 6 3.500 9.500s-.5 6.500-3.500 9.500c-3-3-3.500-6-3.500-9.500S9 5.500 12 2.500z",
 };
 export const THEMES = [
-  { id: "now", short: L("Adesso", "Now"), name: L("Adesso", "Now"), about: L("Che cosa sta succedendo, unendo tutte le fonti.", "What is going on, from all the sources together."), color: "#F4F7FB", stages: [ours, expected, beyond, ended] },
+  { id: "now", short: L("Situazioni", "Situations"), name: L("Situazioni", "Situations"), about: L("Che cosa sta succedendo, unendo tutte le fonti.", "What is going on, from all the sources together."), color: "#F4F7FB", stages: [ours, expected, beyond, ended] },
   { id: "news", short: L("Notizie", "News"), name: L("Notizie", "News"), about: L("Che cosa scrivono i giornali della zona, paese per paese.", "What the local papers write, town by town."), color: "#EDE3CB", stages: [facts, services, town] },
   { id: "travel", short: L("Viaggi", "Travel"), name: L("Viaggiare", "Travel"), about: L("Strade e treni in zona, prima di partire.", "Roads and trains nearby, before you leave."), color: "#FFB84D", stages: [roads, fog, trips, trains, roadCameras, strikes] },
   { id: "water", short: L("Meteo", "Weather"), name: L("Meteo e fiumi", "Weather and rivers"), about: L("Che tempo fa, che tempo farà e dove va l’acqua.", "The weather now and to come, and where the water goes."), color: "#74C2F0", stages: [rain, ahead, coming, warmthNearby, breeze, rivers, waterSeen, warnings, waterCameras] },

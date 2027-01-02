@@ -139,7 +139,7 @@ WORDS = {
     "en": {
         "title": "Sources",
         "map": "Layers",
-        "desk": "Now", "sources": "Sources", "guided": "Paths",
+        "desk": "Situation room", "sources": "Sources", "guided": "Paths",
         "settings": "Settings",
         "about": "“Struggling”: several readings in a row failed, or a part is missing, but its "
         "data are still good. “Blind”: silent for too long: nothing is known from it.",
@@ -183,7 +183,7 @@ WORDS = {
         "title": "Fonti dei dati",
         "map": "Livelli",
         "settings": "Impostazioni",
-        "desk": "Adesso", "sources": "Fonti", "guided": "Percorsi",
+        "desk": "Situation room", "sources": "Fonti", "guided": "Percorsi",
         "about": "“In difficoltà”: più letture di fila non riuscite, o incomplete, ma i dati sono "
         "ancora validi. “Cieca”: non risponde da troppo tempo, e di lei non si sa più nulla.",
         "head": ("Fonte", "Stato", "Ultima risposta", "Dati più recenti", "Ultima lettura"),
@@ -445,6 +445,8 @@ font-size:19px;font-stretch:112%;text-decoration:none}
 .brand svg{fill:none;stroke:currentcolor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .pages{display:flex;flex-wrap:wrap}.pages a{min-height:44px;display:flex;align-items:center;
 padding:0 13px;color:#a3aeb4;text-decoration:none;font-size:16px}.pages a:hover{color:#edf1f3}
+.pages a.room{margin-right:8px;border:1px solid #a3aeb4;border-radius:3px;color:#edf1f3;
+font-weight:600}
 .pages a[aria-current]{color:#edf1f3;font-weight:600;box-shadow:inset 0 -2px 0 #edf1f3}
 .plain{min-height:46px;padding:0 18px;display:flex;align-items:center;border-radius:3px;
 background:#14181b;color:inherit;font-weight:600;text-decoration:none}.plain:hover{background:#20262a}
@@ -617,7 +619,7 @@ def page(
         "<link rel='icon' href='/static/favicon.svg'>"
         f"<title>Chainhome - {w['title']}</title><style>{STYLE}</style></head>"
         f"<body data-copied='{w['copied']}'><header><a class='brand' href='/'>{LOGO}"
-        f"<span>Chainhome</span></a><nav class='pages'><a href='/desk'>{w['desk']}</a>"
+        f"<span>Chainhome</span></a><nav class='pages'><a class='room' href='/desk'>{w['desk']}</a>"
         f"<a href='/'>{w['guided']}</a><a href='/expert'>{w['map']}</a>"
         f"<a href='/status' aria-current='page'>{w['sources']}</a>"
         f"<a href='/settings'>{w['settings']}</a></nav></header><h1>{w['title']}</h1>"

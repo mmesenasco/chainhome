@@ -12,13 +12,13 @@ import { speak } from "./situations.js";
 import { background } from "./under.js";
 import { changesList, changesTile, idOf, words } from "./changes.js";
 import { eyes } from "./eyes.js";
-import { nav } from "./nav.js";
+import { ROOM, nav } from "./nav.js";
 import { GOES, ICONS, iconOf, plated, shield, shields } from "./signs.js";
 import { homeWeather } from "./homeweather.js";
 import { gradient, windOn } from "./wind.js";
 import { ROWS, choice, clean, layersOf, rowOf } from "./choice.js";
 import { NORTH_WEST, PANELS, ago, glide, inside, more, panel, stream, tell as said, watched } from "./panels.js";
-import { MOST, NEEDS, SHOWN, answer, counts, facts, find, rough, situationsAt, sparse, step, things, understand, upper, why } from "./facts.js";
+import { MOST, collect, SHOWN, answer, counts, facts, find, rough, situationsAt, sparse, step, things, understand, upper, why } from "./facts.js";
 
 const $ = (id) => document.getElementById(id), now = () => Date.now() / 1000, fc = (features) => ({ type: "FeatureCollection", features });
 const calm = matchMedia("(prefers-reduced-motion: reduce)"), phone = matchMedia("(max-width: 860px)"), say = speak(LOCALE === "it-IT");
@@ -582,9 +582,8 @@ function tell() {
 }
 
 async function refresh() {
-  const [got, health] = await Promise.all([gather(NEEDS), load("status")]);
-  const [broken, papers] = await Promise.all([load("cuts"), load("news")]);
-  data = { ...got, wide: 170, cuts: broken, news: papers }; data.roads = answer(step("travel/roads"), data, home).doc?.marks || []; status = health; turn++; read = Date.now();
+  const [got, health] = await Promise.all([collect(gather, home), load("status")]);
+  data = got; status = health; turn++; read = Date.now();
   bar(); tell();
   await fill();
   if (view?.kind === "step" && !moment) stepCard(view);
@@ -592,7 +591,7 @@ async function refresh() {
 async function start() {
   document.documentElement.lang = LOCALE.slice(0, 2);
   const config = await (await fetch("/api/config")).json();
-  home = config.home; document.title = L("Da guardare, Chainhome", "To look at, Chainhome");
+  home = config.home; document.title = `${ROOM}, Chainhome`;
   document.body.append(el("p", { className: "credit" }, "© OpenStreetMap, OpenFreeMap. Mapzen, AWS Terrain Tiles"));
   columns(); topBar(); bar(); list(); wallOfPanels();
   const ready = openMap(config.tiles).catch((error) => console.error(error)); // the list works without the map too
@@ -600,6 +599,9 @@ async function start() {
   await ready;
   if (map?.ready) { frame(); paint(); }
   document.body.dataset.ready = "yes";
+  // The home page sends here with the event one has clicked.
+  const wanted = new URLSearchParams(location.hash.slice(1)).get("event"), first = wanted && all.find((f) => f.id === wanted);
+  if (first) { history.replaceState(null, "", location.pathname); open({ kind: "mark", id: first.id, m: first.mark, fact: first }, { move: true }); }
   gallery = makeGallery(); map && map.on("moveend", () => gallery.moved());
   const boards = () => { compare(); return board().then(wall).catch((error) => console.warn(error)); }; boards();
   ground = makeGround(); ground.refresh().then(rail).catch((error) => console.warn(error)); setInterval(() => { if (!document.hidden) ground.refresh().catch((error) => console.warn(error)); }, 60_000);

@@ -9,9 +9,10 @@ import { tagsOn } from "./tags.js";
 import { TONES, picture, trainFeatures } from "./symbols.js";
 import { compass, windBox, windOn } from "./wind.js";
 import { content, el, emblem, enrich, icon } from "./card.js";
-import { nav } from "./nav.js";
+import { ROOM, ROOM_ICON, nav } from "./nav.js";
+import { collect, facts } from "./facts.js";
 import { FIXED, URLS, wet } from "./feed.js";
-import { L, LOCALE, THEMES, around, clock, compared, houseLevel, km, setCentre, setClock, skyline, when } from "./themes.js";
+import { L, LOCALE, THEMES, around, clock, compared, km, setCentre, setClock, skyline, when } from "./themes.js";
 
 const now = () => Date.now() / 1000;
 
@@ -187,21 +188,22 @@ function cover() {
   });
   $("page").className = "cover";
   $("page").replaceChildren(
-    el("header", {}, el("span", { className: "brand" }, icon(LOGO, 28), el("span", { textContent: "Chainhome" })), el("span", { className: "tools" }, finder(), el("a", { className: "plain scope", href: link(RADAR) }, icon(RADAR.icon, 20), "Radar"), pages())),
+    el("header", {}, el("span", { className: "brand" }, icon(LOGO, 28), el("span", { textContent: "Chainhome" })), el("span", { className: "tools" }, finder(), el("a", { className: "plain room", href: "/desk" }, icon(ROOM_ICON, 20), ROOM), el("a", { className: "plain scope", href: link(RADAR) }, icon(RADAR.icon, 20), "Radar"), pages())),
     el("div", { className: "intro" }, el("h1", { textContent: spot ? L(`Che cosa succede intorno a ${spot.name}`, `What is happening around ${spot.name}`) : L("Che cosa succede intorno a noi", "What is happening around us") }), el("p", {}, el("span", { id: "summary", textContent: greeting(), role: "status" }), " ", el("span", { id: "weather" })),
       spot ? el("a", { className: "plain homeward", href: "#/", textContent: L("Torna a casa", "Back home") }) : ""),
-    spot ? "" : el("a", { className: "house", id: "house", href: link(THEMES[0]), hidden: true }),
+    spot ? "" : el("section", { className: "house", id: "house", hidden: true }),
     el("nav", { className: "themes", ariaLabel: L("Percorsi", "Paths") }, ...cards), credit());
 }
-const pages = () => { const bar = nav("/"); bar.querySelector('a[href="/status"]').id = "sources"; return bar; };
-// What concerns the house, before everything else.
-function fillHouse(doc) {
-  const box = $("house");
-  if (!box || !doc) return null;
-  const { words, tone, list } = houseLevel(doc, home);
+const pages = () => { const bar = nav("/"); bar.querySelector(".room").remove(); bar.querySelector('a[href="/status"]').id = "sources"; return bar; };
+// What is worth a look now: the first lines of the situation room, the same and in the same order.
+async function fillHouse(stopped) {
+  const box = $("house"); if (!box) return [];
+  const all = facts(await collect(gather, home), home); if (stopped() || $("house") !== box) return all;
+  const tone = all.some((f) => f.tone === "bad") ? "bad" : all.length ? "mid" : "";
   box.dataset.tone = tone; box.hidden = false;
-  box.replaceChildren(el("b", {}, el("i"), words), ...(list.length ? [el("ul", {}, ...list.map((s) => el("li", {}, s.title, el("small", { textContent: s.sure }))))] : []), icon(ARROW, 20));
-  return list;
+  box.replaceChildren(el("a", { className: "enter", href: "/desk" }, el("b", {}, el("i"), all.length ? L("Da tenere d’occhio", "Worth watching") : L("Niente da tenere d’occhio", "Nothing to watch")), el("span", {}, all.length > 3 ? L(`Tutti e ${all.length} nella ${ROOM}`, `All ${all.length} in the ${ROOM}`) : L(`Apri la ${ROOM}`, `Open the ${ROOM}`), icon(ARROW, 19))),
+    el("div", { className: "highs" }, ...all.slice(0, 3).map((f) => { const t = plated(f.title, f.id); return el("a", { className: "high", href: `/desk#event=${encodeURIComponent(f.id)}` }, emblem({ id: f.id, title: f.title, kind: f.kind, detail: f.line }, f.tone), el("span", {}, el("b", { textContent: t.text }), f.line ? el("small", { textContent: f.line }) : ""), t.roads.length ? shields(t.roads.slice(0, 2), 32) : "", el("em", { textContent: f.km < 1 ? L("qui", "here") : `${Math.round(f.km)} km` })); })));
+  return all;
 }
 // The cover must be light: no live map, no data that only a path needs, and the headlines read
 // one path at a time, every few minutes. What was found last is shown at once.
@@ -217,11 +219,9 @@ async function fillCover() {
   const run = ++coverRun, over = () => run !== coverRun || view.theme;
   if (!spot) for (const theme of THEMES) tell(theme, cached[theme.id]);
   await checkup();
-  const engine = !spot && await load("situations");
-  if (over()) return;
   const bad = [...sources.values()].filter((s) => s.state === "blind" || s.state === "stale" || (s.state === "ok" && (s.error ? s.failures > 1 : s.note?.includes("PARTIAL")))).length, button = $("sources");
   if (button) { button.replaceChildren(L("Fonti", "Sources"), ...(bad ? [el("i", { textContent: bad, title: L("con un problema", "with a problem") })] : [])); }
-  const told = engine && fillHouse(engine), [week, own] = spot ? [] : (await Promise.all([load("week"), load("station")])).map((d) => d?.features[0]?.properties);
+  const told = spot ? null : await fillHouse(over).catch((error) => { console.warn(error); return null; }), [week, own] = spot ? [] : (await Promise.all([load("week"), load("station")])).map((d) => d?.features[0]?.properties);
   if (over()) return;
   if ($("weather")) $("weather").textContent = week ? skyline(week, own && Date.now() / 1000 - own.ts < 3600 ? own : null) : "";
   if (spot || !cached.at || Date.now() - cached.at > COVER_EVERY) {

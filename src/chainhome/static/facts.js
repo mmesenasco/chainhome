@@ -18,6 +18,12 @@ export const KINDS = { road: L("Strade", "Roads"), train: L("Treni", "Trains"), 
 const stageOf = (path) => { const [theme, step] = path.split("/"), s = THEMES.find((t) => t.id === theme).stages.find((x) => x.id === step); return s.core || s; };
 export const NEEDS = [...new Set(STEPS.flatMap(([path]) => stageOf(path).needs))].filter((k) => !["jams", "normal", "records", "flood", "seveso"].includes(k));
 
+// All that the list is made of, read in one way for every page that shows it.
+export async function collect(gather, home) {
+  const data = { ...await gather([...NEEDS, "cuts", "news"]), wide: 170 };
+  data.roads = answer(stageOf("travel/roads"), data, home).doc?.marks || [];
+  return data;
+}
 const late = (m) => m.run?.train.late ?? Infinity;
 const RANK = { bad: 0, mid: 1, quiet: 2 };
 export const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);

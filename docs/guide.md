@@ -120,7 +120,7 @@ also across restarts, and a restart does not repeat a request that is not due ye
 
 ## Forecasts with a score
 
-"In arrivo", in the path "Adesso", tells what is on its way to the house, and how often it was right.
+"In arrivo", in the path "Situazioni", tells what is on its way to the house, and how often it was right.
 
 - **Rain or a storm within the hour.** The last picture of the radar is laid over the one of twenty minutes before
   to find how the rain moves; what stands upstream now is expected here. It cannot see storms born on the spot. On
@@ -173,6 +173,8 @@ The desk, at `/desk`, is for who knows what to look for. It shows the whole nort
   the map; its colour says how serious it is.
 - "What has changed" says each thing in words ("River rising at Tornolo") and opens its card with a click. It keeps to the
   north-west, and the rivers to 110 km, as their tile does.
+- The page `/desk` is called "Situation room". The home page shows its first three lines under "Worth watching": a click opens
+  that event there.
 - The card of an event always has the same order: the event, who confirms it, the nearest camera, the weather, what is close by.
 - The tiles say how much and where: the share of the trains around here that are late and the line with most of them; the
   town or the province where most of a power cut is, and how it compares with the usual (after ten days of readings); the
@@ -274,7 +276,7 @@ A situation closes by itself when no signal comes for a while. If the source tha
 it stays open, and says so. "No situation" means none in the data collected, never that all is well: sources
 that do not answer are listed. Situations are kept for good, so that the rules can be judged later.
 
-The guided view opens with them ("Now"); the "Alert" view of the map lists them in a box. The gravity of an
+The guided view has a path for them ("Situations"); the "Alert" view of the map lists them in a box. The gravity of an
 earthquake at home is a rough estimate from magnitude and distance (Musson, 2005).
 
 ## Alerts on the phone
