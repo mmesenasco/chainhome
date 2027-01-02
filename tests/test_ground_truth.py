@@ -15,7 +15,7 @@ from PIL import Image
 from chainhome.collectors.alerts import Emergencies, MeteoAlarm
 from chainhome.collectors.exposed import FloodZones
 from chainhome.collectors.forecast import RainForecast, Wind, header
-from chainhome.collectors.outages import PowerCuts, clock
+from chainhome.collectors.outages import PowerCuts, clock, town_name
 from chainhome.collectors.rainfall import ArpaRain, over
 from chainhome.collectors.seismograph import Seismograph, records
 from chainhome.config import Config
@@ -42,10 +42,20 @@ def test_power_cuts_are_added_up_by_town(config, db):
     assert [e.title for e in batch.events] == ["Power cut at San Cristoforo: 60 customers"]
     assert {s.series: s.value for s in batch.samples} == {
         "fault/italy": 960, "fault/near": 60, "works/italy": 5, "works/near": 5,
-        "fault/home": 60}
+        "fault/home": 60, "fault/nw": 60}
     assert batch.data_ts == clock("29/12/2026 13:31") == NOW - 2540
     with pytest.raises(ValueError, match="empty"):  # a dead map is not a quiet day
         PowerCuts(config, db, None).build([], NOW)
+
+
+def test_names_that_arrive_broken_are_mended():
+    for said, lat, lon, name in (
+            ("RICC\ufffd DEL GOLFO DI SPEZIA", 44.15, 9.76, "Riccò del Golfo di Spezia"),
+            ("CITT\ufffd DELLA PIEVE", 42.95, 12.0, "Città della Pieve"),
+            ("CITTA'DI CASTELLO", 43.46, 12.24, "Città di Castello"),
+            ("RONCOLEVA'", 45.3, 10.9, "Roncolevà"), ("TORTONA", 44.9, 8.86, "Tortona"),
+            ("LA SPEZIA OCCIDENTALE", 44.1, 9.8, "La Spezia Occidentale")):
+        assert town_name(said, lat, lon) == name
 
 
 def test_each_cut_keeps_how_it_went(config, db):

@@ -165,6 +165,11 @@ The desk, at `/desk`, is for who knows what to look for. It shows the whole nort
 - What is open and what is shown is kept in the browser.
 - "Wind, moving" draws the forecast of this hour (ICON-2I) as grains that move, with colours for its strength; over the
   rain or a picture from space only the grains. "Wind stations" has what is measured.
+- The tiles say how much and where: the share of the trains around here that are late and the line with most of them; the
+  town or the province where most of a power cut is, and how it compares with the usual (after ten days of readings); the
+  strongest gust. A warning has the colour of its level.
+- "Weather at home" opens the weather now, the next 36 hours and the next five days. "Alerts" has one row for each zone,
+  by colour: what is feared, where, until when.
 - On the right a tile for each subject, with its figure and a small drawing. Colour says only how serious it is. A tile
   without data is left out; each opens its marks and its charts.
 - "What changed" compares now with 1, 3, 12 or 24 hours ago within 200 km: what is new or worse, and what is over or

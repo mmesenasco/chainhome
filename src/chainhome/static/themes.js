@@ -493,18 +493,26 @@ const coming = {
       news: soon.some((x) => x.rank >= 3) ? { rank: soon[0].rank, tone: soon[0].tone, text: soon[0].title } : heavy ? { rank: 4, tone: "bad", text: L("Pioggia intensa prevista", "Heavy rain expected") } : windy ? { rank: 3, tone: "mid", text: L("Vento forte previsto", "Strong wind expected") } : total >= 10 ? { rank: 2, tone: "mid", text: L(`Previsti ${number(total)} mm di pioggia`, `${number(total)} mm of rain expected`) } : null };
   },
 };
+const WARNED = ["", ["#ffe066", L("gialla", "yellow")], ["#ff9a3d", L("arancione", "orange")], ["#ff5a4d", L("rossa", "red")]];
 const COLOUR = [null, L("Allerta gialla", "Yellow alert"), L("Allerta arancione", "Orange alert"), L("Allerta rossa", "Red alert")];
 const RISK = { hydraulic: L("fiumi", "rivers"), hydrogeological: L("frane e allagamenti", "landslides and floods"), thunderstorm: L("temporali", "thunderstorms") };
 const warnings = {
   id: "alerts", name: L("Allerte", "Alerts"), italian: true, needs: ["events"], sources: ["dpc_bulletin"], view: (d, home) => around(home, 130),
   build(d, home) {
-    const date = (shift) => new Date(Date.now() + shift * DAY * 1000).toLocaleDateString("sv-SE"), days = { [date(0)]: L("oggi", "today"), [date(1)]: L("domani", "tomorrow") };
-    const all = near(events(d.events, "weather_alert"), home, 160).filter((x) => days[x.p.valid]).sort((a, b) => b.p.severity - a.p.severity || a.d - b.d);
-    const marks = all.map((x) => ({ id: `alert-${x.p.uid}`, at: x.at, shape: "drop", tone: x.p.severity > 1 ? "bad" : "mid", size: 1.4, tag: { code: x.p.zone, who: COLOUR[x.p.severity] || COLOUR[1] }, title: `${COLOUR[x.p.severity] || COLOUR[1]}, ${days[x.p.valid]}`,
-      detail: `${x.p.zone}. ${upper(Object.entries(x.p.risks || {}).filter(([, v]) => v).map(([k]) => RISK[k] || k).join(", "))}` }));
-    return { marks, items: marks.slice(0, 6), brief: all.length ? String(all.length) : L("nessuna", "none"),
+    const date = (shift) => new Date(Date.now() + shift * DAY * 1000).toLocaleDateString("sv-SE"), days = { [date(0)]: 0, [date(1)]: 1 };
+    // One row for each zone and colour, also when the warning lasts both days. First what is feared.
+    const zones = new Map();
+    for (const x of near(events(d.events, "weather_alert"), home, 160).filter((y) => days[y.p.valid] != null)) { const k = `${x.p.zone}/${x.p.severity}`; if (!zones.has(k)) zones.set(k, { ...x, days: [] }); zones.get(k).days.push(days[x.p.valid]); }
+    const all = [...zones.values()].sort((a, b) => b.p.severity - a.p.severity || Math.min(...a.days) - Math.min(...b.days) || a.d - b.d), many = (n) => all.filter((x) => x.p.severity === n).length;
+    const lasting = (x) => (x.days.length > 1 ? L("oggi e domani", "today and tomorrow") : x.days[0] ? L("domani", "tomorrow") : L("oggi", "today")), hue = (n) => WARNED[n] || WARNED[1];
+    const marks = all.map((x) => {
+      const risks = Object.entries(x.p.risks || {}).filter(([, v]) => v).sort((a, b) => b[1] - a[1]), top = risks.filter(([, v]) => v === x.p.severity), less = risks.filter(([, v]) => v < x.p.severity), named = (some) => some.map(([k]) => RISK[k] || k).join(", ");
+      return { id: `alert-${x.p.uid}`, at: x.at, shape: "drop", tone: x.p.severity > 1 ? "bad" : "mid", flag: hue(x.p.severity)[0], group: `${COLOUR[x.p.severity] || COLOUR[1]}, ${count(many(x.p.severity), L("zona", "area"), L("zone", "areas"))}`, end: lasting(x), size: 1.4, tag: { code: x.p.zone, who: upper(named(top)) }, title: upper(named(top)) || COLOUR[x.p.severity],
+        detail: `${x.p.zone}, ${away(x.d)}${less.length ? `. ${L("Anche", "Also")} ${named(less)} (${hue(less[0][1])[1]})` : ""}`, rows: [[L("Colore", "Colour"), upper(hue(x.p.severity)[1])], [L("Zona", "Area"), x.p.zone], [L("Vale", "Valid"), x.days.includes(0) && x.days.includes(1) ? L("oggi e domani, fino a mezzanotte", "today and tomorrow, until midnight") : x.days[0] ? L("domani, tutto il giorno", "tomorrow, all day") : L("oggi, fino a mezzanotte", "today, until midnight")], ...risks.map(([k, v]) => [upper(RISK[k] || k), hue(v)[1]]), [L("Emessa", "Issued"), when(x.p.ts)]], link: "https://mappe.protezionecivile.gov.it/it/mappe-rischi/bollettino-di-criticita/" };
+    });
+    return { marks, items: marks.slice(0, 16), brief: all.length ? count(all.length, L("zona", "area"), L("zone", "areas")) : L("nessuna", "none"),
       empty: L("Nessuna allerta della Protezione Civile per oggi e domani entro 160 km.", "No civil protection alert for today or tomorrow within 160 km."),
-      news: all.length ? { rank: all[0].p.severity + 1, tone: marks[0].tone, text: `${marks[0].title}: ${all[0].p.zone}`, mark: marks[0] } : null };
+      news: all.length ? { rank: all[0].p.severity + 1, tone: marks[0].tone, text: `${COLOUR[all[0].p.severity] || COLOUR[1]}: ${all[0].p.zone}`, mark: marks[0] } : null };
   },
 };
 const waterCameras = {
@@ -909,7 +917,7 @@ const travel = {
 };
 // What the server compares with the same hour of the days before: name, unit, more, less.
 const MEASURED = {
-  airliners: [L("Aerei di linea sopra il Nord Italia", "Airliners around here")], late_trains: [L("Treni in ritardo in zona", "Late trains nearby")], queues: [L("Code sulle strade", "Traffic jams")], dust: [L("Polveri sottili", "Fine dust"), " µg/m³"],
+  airliners: [L("Aerei di linea sopra il Nord Italia", "Airliners around here")], late_trains: [L("Treni in ritardo in zona", "Late trains nearby")], no_power: [L("Utenze senza corrente nel Nord-Ovest", "Customers without power in the north-west")], queues: [L("Code sulle strade", "Traffic jams")], dust: [L("Polveri sottili", "Fine dust"), " µg/m³"],
   answer: [L("Tempo di risposta della connessione", "Answer time of our line"), " ms"], probes: [L("Sonde Internet collegate in zona", "Internet probes connected nearby")], traffic: [L("Traffico Internet a Milano", "Internet traffic in Milan"), " Gb/s"], ships: [L("Navi nel Mar Ligure", "Ships in the Ligurian Sea")],
   military: [L("Aerei militari sull’Europa", "Military aircraft over Europe")], tankers: [L("Aerei cisterna", "Tanker aircraft")], recon: [L("Ricognitori", "Reconnaissance aircraft")], awacs: [L("Aerei radar", "Radar aircraft")],
   electricity: [L("Consumi elettrici in Italia", "Electricity used in Italy"), " MW"], power_price: [L("Prezzo dell’elettricità", "Price of electricity"), " €/MWh"], power_import: [L("Elettricità dall’estero", "Electricity from abroad"), " MW"], petrol: [L("Prezzo della benzina in zona", "Price of petrol around here"), " €", 3], diesel: [L("Prezzo del gasolio in zona", "Price of diesel around here"), " €", 3],
