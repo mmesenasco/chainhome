@@ -66,7 +66,7 @@ def test_the_page_loads_only_its_own_files(config, db):
 
 
 @pytest.mark.skipif(not NODE, reason="needs node")
-def test_grave_first_then_near(tmp_path):
+def test_how_serious_and_how_near_count_together(tmp_path):
     out = run(tmp_path, """
       const events = fc(notice("far", 50, "accident", "A7"), notice("near", 9, "queue", "A21"),
         notice("mid", 30, "queue", "A26"), notice("gone", 5, "cleared", "A7"),
@@ -74,9 +74,12 @@ def test_grave_first_then_near(tmp_path):
         notice("light", 20, "other", "A26"), notice("street", 20, "other", "SP10"));
       const list = facts({ events }, home);
       const ids = (l) => l.map((f) => f.id);
-      console.log(JSON.stringify({ ids: ids(list), why: why(list[0]), needs: NEEDS }));
+      console.log(JSON.stringify({ ids: ids(list), parts: list[2].parts.map((f) => f.id),
+        title: list[2].title, why: why(list[1]), needs: NEEDS }));
     """)
-    assert out["ids"] == ["road-far", "road-near", "road-mid", "road-light"]
+    assert out["ids"] == ["road-near", "road-far", "way-A26"]
+    assert out["parts"] == ["road-mid", "road-light"]  # one line for each motorway
+    assert out["title"] == "Coda, avviso, A26"
     assert out["why"] == "In lista perché grave, a 50 km da casa."
     assert not {"jams", "trips"} & set(out["needs"])  # TomTom counts its free readings
 
@@ -109,15 +112,37 @@ def test_an_earlier_hour(tmp_path):
 
 
 @pytest.mark.skipif(not NODE, reason="needs node")
-def test_trains_a_few_minutes_late_are_no_facts(tmp_path):
+def test_one_late_train_is_no_fact_but_a_line_is(tmp_path):
     out = run(tmp_path, """
-      const train = (n, late) => ({ n, kind: "REG", from: "Tortona", to: "Novi", origin: true, late,
-        stops: [["Tortona", now - 600], ["Novi", now + 600]], hops: [[0, now - 600, now + 600]] });
-      const running = { trains: [train("1", 6), train("2", 25)],
-        ways: [[[8.86, 44.9], [8.8, 44.8], [8.79, 44.76]]] };
-      console.log(JSON.stringify(facts({ running }, home).map((f) => f.id)));
+      const stops = ["Milano Centrale", "Pavia", "Voghera", "Tortona", "Genova"];
+      const train = (n, late) => ({ n, kind: "REG", from: stops[0], to: stops[4], origin: true,
+        late, stops: stops.map((s, i) => [s, now - 600 + i * 1200]),
+        hops: [[0, now - 600, now + 600]] });
+      const ways = [[[8.86, 44.9], [8.8, 44.8], [8.79, 44.76]]];
+      const list = (...late) => facts({ running: { ways,
+        trains: late.map((m, i) => train(String(i), m)) } }, home);
+      const [line] = list(25, 12, 0, 40, 2);
+      console.log(JSON.stringify({ one: list(6, 45), few: list(15, 15, 15, 0, 0, 0, 0, 0),
+        id: line.id, title: line.title, line: line.line, told: line.mark.stories.length }));
     """)
-    assert out == ["train-2"]
+    assert out["one"] == [] and out["few"] == []
+    assert out["id"] == "line-Milano-Genova" and out["title"] == "Ritardi sulla Milano-Genova"
+    assert out["line"] == "3 treni su 5 con almeno 10 minuti, il peggiore 40" and out["told"] == 3
+
+
+@pytest.mark.skipif(not NODE, reason="needs node")
+def test_a_dozen_houses_far_away_are_no_fact(tmp_path):
+    out = run(tmp_path, """
+      const { weigh } = await import("./facts.js");
+      const cut = (name, km, customers) => ({ type: "Feature", geometry: at(km), properties: {
+        entity: name, name, customers, province: "AL", fault: true, since: now - 900 } });
+      const cuts = fc(cut("small", 50, 13), cut("door", 5, 13), cut("large", 50, 400));
+      const w = (tone, km, mark = {}) => weigh({ tone, km, mark });
+      console.log(JSON.stringify({ ids: facts({ cuts }, home).map((f) => f.id),
+        snow: w("bad", 164) < w("mid", 17), quake: w("bad", 164, { level: 4 }) > w("mid", 17) }));
+    """)
+    assert out["ids"] == ["cut-door", "cut-large"]
+    assert out["snow"] and out["quake"]  # what is serious for a whole region counts from afar
 
 
 @pytest.mark.skipif(not NODE, reason="needs node")
@@ -527,6 +552,7 @@ def test_roads_are_told_by_their_sign(tmp_path):
       const doc = step("travel/roads").build({ events, wide: 170 }, home);
       const of = (title, id, kind) => iconOf({ title, id, kind });
       console.log(JSON.stringify({ said: apart("Nebbia, A15 Parma-La Spezia"),
+        long: [apart("Incidente, A4 Milano-Brescia, verso Milano"), apart("A15 Parma-La Spezia")],
         more: [apart("Coda, A26"), apart("Nebbia sulla A15"), apart("SS12 chiusa"),
           apart("Neve: T1, SS42"), apart("Coda, A10 Genova-Ventimiglia, verso Savona")],
         none: apart("FA18 in volo, SAS 12"), river: plated("Rubiera SS 9", "river-1").roads,
@@ -541,6 +567,7 @@ def test_roads_are_told_by_their_sign(tmp_path):
     assert out["said"] == {"text": "Nebbia", "roads": ["A15"]}
     assert [m["text"] for m in out["more"]] == [
         "Coda", "Nebbia", "Chiusa", "Neve", "Coda, verso Savona"]
+    assert [m["text"] for m in out["long"]] == ["Incidente, verso Milano", "Parma-La Spezia"]
     assert out["more"][3]["roads"] == ["T1", "SS42"]
     assert out["none"]["roads"] == [] and out["river"] == []
     assert out["icons"] == ["crash", "queue", "fog", "power", "train", "notice", "hazard",

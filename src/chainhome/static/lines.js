@@ -31,3 +31,12 @@ export function worstLine(trains, now, least = 5) {
   for (const t of trains) { const name = lineOf(t, now); if (!name) continue; const l = all.get(name) || { name, all: 0, late: 0, minutes: 0 }; l.all++; if (t.late >= least) { l.late++; l.minutes += t.late; } all.set(name, l); }
   return [...all.values()].filter((l) => l.late).sort((a, b) => b.late - a.late || b.minutes - a.minutes)[0] || null;
 }
+// One late train is nobody's business but of those who wait for it. Several on the same line are a fact:
+// at least three by ten minutes or more, and no fewer than two in five of those that run there.
+export const LATE_MIN = 10;
+export function troubled(trains, now) {
+  const all = new Map();
+  for (const t of trains) { const name = lineOf(t, now); if (name) all.set(name, [...(all.get(name) || []), t]); }
+  return [...all].map(([name, list]) => { const late = list.filter((t) => t.late >= LATE_MIN).sort((a, b) => b.late - a.late); return { name, all: list.length, late, worst: late[0]?.late || 0, middle: late[Math.floor(late.length / 2)]?.late || 0 }; })
+    .filter((l) => l.late.length >= 3 && l.late.length / l.all >= 0.4).sort((a, b) => b.late.length - a.late.length || b.middle - a.middle);
+}

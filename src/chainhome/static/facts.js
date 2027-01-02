@@ -1,5 +1,6 @@
 // The list of the desk: at most ten facts, the gravest and the nearest first. They are what the
 // steps of the guided paths already find, in the same words, and what the engine joins together.
+import { GOES, apart } from "./signs.js";
 import { L, LOCALE, THEMES, TOLD, km } from "./themes.js";
 import { inside } from "./panels.js";
 
@@ -24,7 +25,6 @@ export async function collect(gather, home) {
   data.roads = answer(stageOf("travel/roads"), data, home).doc?.marks || [];
   return data;
 }
-const late = (m) => m.run?.train.late ?? Infinity;
 const RANK = { bad: 0, mid: 1, quiet: 2 };
 export const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const far = (d) => (d < 1 ? L("vicino a casa", "close to home") : L(`a ${Math.round(d).toLocaleString(LOCALE)} km da casa`, `${Math.round(d).toLocaleString(LOCALE)} km from home`));
@@ -48,7 +48,8 @@ export function facts(data, home, past = false) {
       // The desk looks at the whole north-west; the light notices only close to home.
       const limit = data.wide && kind === "road" && !light ? data.wide : reach;
       if (!at || d > limit || (d > reach && !inside(at)) || !(m.tone in RANK) || (m.tone === "quiet" && !light && path !== "now/ours")) continue;
-      if (late(m) < 10) continue; // a few minutes are no news
+      if (m.run) continue; // one late train matters only to those who wait for it: its line is what counts
+      if (m.people < FEW && d > DOOR) continue; // nor do a dozen houses without power an hour away
       const of = kinds.get(m.id);
       // One signal is told once: the situation that already holds it comes first.
       if (!of && out.some((f) => f.of && (TOLD[f.of] || []).includes(stage.id) && km(f.at, at) < 12)) continue;
@@ -56,8 +57,34 @@ export function facts(data, home, past = false) {
       out.push({ id: m.id, kind: KIND[of] || kind, of, tone: m.tone, title: upper(m.title), line: m.detail || "", km: d, at, mark: { ...m, at } });
     }
   }
-  return out.sort((a, b) => RANK[a.tone] - RANK[b.tone] || a.km - b.km);
+  return together(out).sort((a, b) => b.weight - a.weight || a.km - b.km);
 }
+// How much a fact matters here: how serious it is, for how many, and how far. Snow on a pass at 160 km
+// is serious where it falls, but a queue on the way out of town is what one wants to know first. What
+// is serious for a whole region keeps its place from any distance.
+const FEW = 50, DOOR = 12, GRAVE = { bad: 3, mid: 2, quiet: 0.7 };
+export function weigh({ tone, km: d, mark: m = {} }) {
+  const wide = m.level >= 3 || m.people >= 3000 ? 3 : m.people >= 500 ? 1.5 : 1;
+  return (GRAVE[tone] || 0.5) * wide / (1 + d / (wide === 3 ? 200 : 45));
+}
+// The notices of one motorway are one line of the list: its sign, and inside it each notice.
+function together(all) {
+  const ways = new Map(), out = [];
+  for (const f of all) { f.weight = weigh(f); const [road] = f.kind === "road" ? apart(f.title).roads : []; if (/^A\d/.test(road || "")) ways.set(road, [...(ways.get(road) || []), f]); else out.push(f); }
+  for (const [road, list] of ways) {
+    if (list.length < 2) { out.push(...list); continue; }
+    list.sort((a, b) => b.weight - a.weight);
+    const kinds = new Map(), [first] = list, near_ = list.reduce((a, b) => (b.km < a.km ? b : a)), tone = ["bad", "mid", "quiet"].find((t) => list.some((f) => f.tone === t));
+    for (const f of list) { const k = apart(f.title).text.split(",")[0]; kinds.set(k, (kinds.get(k) || 0) + 1); }
+    const ends = new Set(list.map((f) => /(?:verso|towards) ([^,]+)$/.exec(f.title)?.[1])), [end] = ends, towards = ends.size === 1 && end ? L(`, verso ${end}`, `, towards ${end}`) : "";
+    const title = `${[...kinds].map(([k, n], i) => `${i ? k.toLowerCase() : k}${n > 1 ? ` ×${n}` : ""}`).join(", ")}${towards}, ${road}`, line = list.slice(0, 2).map((f) => f.line.replace(/\.$/, "")).filter(Boolean).join(". ");
+    out.push({ id: `way-${road}`, kind: "road", tone, title, line, km: near_.km, at: first.at, parts: list, weight: first.weight * (1 + 0.1 * (list.length - 1)),
+      mark: { id: `way-${road}`, at: first.at, tone, title, detail: L(`${list.length} eventi sulla ${road} ${GOES[road] || ""}`.trim(), `${list.length} events on the ${road} ${GOES[road] || ""}`.trim()), points: list.map((f) => f.at), stories: list.map((f) => ({ ...f.mark, title: f.title, detail: f.line })) } });
+  }
+  return out;
+}
+// A fact of the list, or one of those that stand together in it.
+export const known = (all, id) => all.find((f) => f.id === id) || all.flatMap((f) => f.parts || []).find((f) => f.id === id);
 
 // How many facts the list had at the end of each of the last 24 hours: the same list, so the same
 // number that one finds by going back to that hour. `then` gives the data as it was.

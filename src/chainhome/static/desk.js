@@ -18,7 +18,7 @@ import { homeWeather } from "./homeweather.js";
 import { gradient, windOn } from "./wind.js";
 import { ROWS, choice, clean, layersOf, rowOf } from "./choice.js";
 import { NORTH_WEST, PANELS, ago, glide, inside, more, panel, stream, tell as said, watched } from "./panels.js";
-import { MOST, collect, SHOWN, answer, counts, facts, find, rough, situationsAt, sparse, step, things, understand, upper, why } from "./facts.js";
+import { MOST, collect, known, SHOWN, answer, counts, facts, find, rough, situationsAt, sparse, step, things, understand, upper, why } from "./facts.js";
 
 const $ = (id) => document.getElementById(id), now = () => Date.now() / 1000, fc = (features) => ({ type: "FeatureCollection", features });
 const calm = matchMedia("(prefers-reduced-motion: reduce)"), phone = matchMedia("(max-width: 860px)"), say = speak(LOCALE === "it-IT");
@@ -84,7 +84,7 @@ function row({ id, tone = "", title, line, end, sign, go, here, kind }) {
   r.onclick = go;
   return r;
 }
-const factRow = (f) => row({ id: f.id, kind: f.kind, tone: f.tone, title: f.title, line: short(f.line || "", 90), end: distance(f.km), here: same(view, { kind: "mark", id: f.id }), go: () => open({ kind: "mark", id: f.id, m: f.mark, fact: f }, { move: true }) });
+const factRow = (f) => row({ id: f.id, kind: f.kind, tone: f.tone, title: f.title, line: short(f.line || "", 90), end: distance(f.km), here: view?.kind === "mark" && (view.id === f.id || Boolean(f.parts?.some((p) => p.id === view.id))), go: () => { open({ kind: "mark", id: f.id, m: f.mark, fact: f }, { move: !f.mark.points }); if (f.mark.points) to(f.mark.points); } });
 function boardRow(path) {
   const one = step(path), got = answers.get(path), r = el("button", { className: `line ${got?.tone || ""}` }, el("span", { textContent: one.name }), el("em", { textContent: got ? got.brief : "…" }));
   r.dataset.id = path; r.style.setProperty("--tone", TONE[got?.tone] || "transparent");
@@ -96,7 +96,7 @@ function streamRow(x) {
   const t = x.url ? { text: x.title, roads: [] } : plated(x.title, x.mark?.id), r = el(x.url ? "a" : "button", { className: `event ${x.tone === "bad" ? "bad" : ""}` }, el("time", { textContent: clock(x.ts) }), x.url ? "" : emblem({ id: x.mark?.id, title: x.title, kind: x.sign }, x.tone), el("span", {}, el("b", { textContent: t.text }), x.line ? el("small", { textContent: short(x.line, 80) }) : ""), t.roads.length ? shields(t.roads, 30) : "");
   r.dataset.id = `s-${x.ts}-${x.title}`;
   if (x.url) Object.assign(r, { href: x.url, target: "_blank", rel: "noopener noreferrer" });
-  else r.onclick = () => (x.mark ? open({ kind: "mark", id: x.mark.id, m: x.mark, fact: all.find((f) => f.id === x.mark.id) }, { move: true }) : x.at && open({ kind: "point", id: x.at.join(), at: x.at }, { move: true }));
+  else r.onclick = () => (x.mark ? open({ kind: "mark", id: x.mark.id, m: x.mark, fact: known(all, x.mark.id) }, { move: true }) : x.at && open({ kind: "point", id: x.at.join(), at: x.at }, { move: true }));
   return r;
 }
 function list() {
@@ -170,7 +170,7 @@ const closeUp = () => map.getZoom() >= 8.8;
 const colour = (tone) => (TONE[tone] || (/^#/.test(tone || "") ? tone : "#8f9ba2"));
 function paint() {
   if (!map?.ready) return;
-  const here = listed(), ids = new Set(here.map((f) => f.id)), features = [], runs = [], others = [], doc = view?.kind === "step" ? view.doc : null, chosen = view?.kind === "mark" ? view : null;
+  const here = listed().flatMap((f) => f.parts || [f]), ids = new Set(here.map((f) => f.id)), features = [], runs = [], others = [], doc = view?.kind === "step" ? view.doc : null, chosen = view?.kind === "mark" ? view : null;
   marks = new Map(); tally = new Map();
   const put = (m, sign, toned = false) => {
     if (!m.at || m.shape === "house" || ids.has(m.id) || marks.has(m.id)) return;
@@ -195,7 +195,7 @@ function paint() {
   upClose = closeUp(); drawChoice();
   for (const f of here) { marks.set(f.id, { mark: f.mark, fact: f }); features.push(feature(f.mark, `fact|${iconOf({ id: f.id, title: f.title, kind: f.kind, detail: f.line }) || f.kind}|${TONE[f.tone]}|${chosen?.id === f.id ? "1" : ""}`, f.tone === "bad" ? 0 : f.tone === "mid" ? 1 : 2)); }
   let alone = null; // what was opened from a list and is not drawn by itself: it gets its sign and its name
-  if (chosen?.m.at && !marks.has(chosen.id)) { marks.set(chosen.id, { mark: chosen.m }); features.push(feature(chosen.m, chosen.m.media ? `thing|cameras|${THING}|1` : `dot||${THING}|1`, 0)); alone = { id: chosen.id, at: chosen.m.at, color: "#edf1f3", tag: { code: short(chosen.m.title, 34), who: "", move: "" } }; }
+  if (chosen?.m.at && !chosen.m.points && !marks.has(chosen.id)) { marks.set(chosen.id, { mark: chosen.m }); features.push(feature(chosen.m, chosen.m.media ? `thing|cameras|${THING}|1` : `dot||${THING}|1`, 0)); alone = { id: chosen.id, at: chosen.m.at, color: "#edf1f3", tag: { code: short(chosen.m.title, 34), who: "", move: "" } }; }
   if (view?.kind === "point" && !view.home) features.push(feature({ id: "point", at: view.at }, "aim||#ffffff|", 0));
   // No name on the house: it would cover the facts close by.
   features.push({ type: "Feature", geometry: { type: "Point", coordinates: home }, properties: { id: "home", icon: home_(), size: 0.8, turn: 0, moving: false, label: "", order: 9 } });
@@ -352,7 +352,7 @@ async function neighbours(one, at, box, fact) {
   const eyes = SHOWN[0], own = Boolean(one.m?.media), ask = fact && fetch(`/api/past?lat=${at[1].toFixed(4)}&lon=${at[0].toFixed(4)}&kind=${fact.kind}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const [seen, air, before] = await Promise.all([gather(eyes.needs).then((d) => camerasBy(d, at)), gather(NEEDS_AROUND), ask]);
   if (!still(one)()) return;
-  const views = cameras(seen.filter((c) => c.id !== one.id), at, fact?.kind === "road" ? one.m.title : ""), [first, ...more] = views, close = others(all, at, one.id), measured = weather(air, at, now());
+  const views = cameras(seen.filter((c) => c.id !== one.id), at, fact?.kind === "road" ? one.m.title : ""), [first, ...more] = views, close = others(all.filter((f) => !f.parts?.some((p) => p.id === one.id)), at, one.id), measured = weather(air, at, now());
   const go = (m, f) => () => open({ kind: "mark", id: m.id, m, fact: f });
   const late = one.m?.run ? [] : things(SHOWN[1], await gather(["running"]), home).filter((m) => m.run?.train.late >= 5 && !all.some((f) => f.id === m.id)).map((m) => ({ m, d: others([{ id: m.id, at: m.at }], at, "", 12)[0]?.d })).filter((x) => x.d != null).sort((a, b) => a.d - b.d).slice(0, 2);
   if (!still(one)()) return;
@@ -397,7 +397,7 @@ function stepCard(one) {
     const items = doc.items.flatMap((m) => {
       const more = m.at || m.rows?.length || m.media || m.board || m.stories, t = plated(m.title, m.id), inside = [emblem({ ...m, id: m.id || "" }), el("span", {}, el("b", { textContent: t.text }), m.detail ? el("small", { textContent: m.detail }) : ""), t.roads.length ? shields(t.roads, 32) : "", m.end ? el("em", { textContent: m.end }) : ""], r = el(more ? "button" : "div", { className: `row ${m.tone || ""}` }, ...inside);
       r.style.setProperty("--tone", m.flag || TONE[m.tone] || "#56626a"); if (m.flag) r.classList.add("flag");
-      if (more) r.onclick = () => open({ kind: "mark", id: m.id || m.title, m: { id: m.id || m.title, ...m }, fact: all.find((f) => f.id === m.id) });
+      if (more) r.onclick = () => open({ kind: "mark", id: m.id || m.title, m: { id: m.id || m.title, ...m }, fact: known(all, m.id) });
       if (!m.group || m.group === group) return [r];
       group = m.group; const h = el("h3", { className: "band" }, m.flag ? el("i") : "", group); h.style.setProperty("--tone", m.flag); return [h, r];
     });
@@ -414,7 +414,7 @@ function stepCard(one) {
 // The roads: first each motorway with its sign and how it is; its notices open under it, and the map
 // goes there. One at a time, or the list would be as long as before.
 function roadsCard(one, s, doc) {
-  const ill = doc.ways.filter((w) => w.told.length), well = doc.ways.filter((w) => !w.told.length), entry = (m, title) => row({ id: m.id, tone: m.tone, title, line: m.detail, end: m.since ? clock(m.since) : "", here: false, go: () => open({ kind: "mark", id: m.id, m, fact: all.find((f) => f.id === m.id) }) });
+  const ill = doc.ways.filter((w) => w.told.length), well = doc.ways.filter((w) => !w.told.length), entry = (m, title) => row({ id: m.id, tone: m.tone, title, line: m.detail, end: m.since ? clock(m.since) : "", here: false, go: () => open({ kind: "mark", id: m.id, m, fact: known(all, m.id) }) });
   const ways = ill.map((w) => {
     const box = el("details", { className: `way-box ${w.tone}` }, el("summary", {}, shield(w.name, 44), el("span", {}, el("b", { textContent: GOES[w.name] || w.name }), el("small", { textContent: w.sum })), w.late ? el("em", { textContent: `+${w.late} min` }) : ""));
     const show = (move) => { if (box.children.length < 2) box.append(...w.told.map((m) => entry(m, m.brief))); if (move) to(w.told.map((m) => m.at)); };
@@ -575,7 +575,7 @@ function tell() {
     try { all = facts(recorded ? { ...dayAt(data, { replay: recorded }, at, home), situations: situationsAt(data.situations, at) } : rough(data, at), home, true); } finally { setClock(null); }
   } else all = facts(data, home);
   if (asked) { const text = $("bar").querySelector("input").value; search(text, true); }
-  const now_ = view?.kind === "mark" && all.find((f) => f.id === view.id);
+  const now_ = view?.kind === "mark" && known(all, view.id);
   if (now_) { view.fact = now_; view.m = { ...view.m, ...now_.mark }; }
   list(); day(); rail(); paint();
   if (refit) { refit = false; frame([], true); }
@@ -600,7 +600,7 @@ async function start() {
   if (map?.ready) { frame(); paint(); }
   document.body.dataset.ready = "yes";
   // The home page sends here with the event one has clicked.
-  const wanted = new URLSearchParams(location.hash.slice(1)).get("event"), first = wanted && all.find((f) => f.id === wanted);
+  const wanted = new URLSearchParams(location.hash.slice(1)).get("event"), first = wanted && known(all, wanted);
   if (first) { history.replaceState(null, "", location.pathname); open({ kind: "mark", id: first.id, m: first.mark, fact: first }, { move: true }); }
   gallery = makeGallery(); map && map.on("moveend", () => gallery.moved());
   const boards = () => { compare(); return board().then(wall).catch((error) => console.warn(error)); }; boards();

@@ -12,6 +12,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from conftest import FIXTURES
 from PIL import Image
 
+from chainhome.collectors import forecast
 from chainhome.collectors.alerts import Emergencies, MeteoAlarm
 from chainhome.collectors.exposed import FloodZones
 from chainhome.collectors.forecast import RainForecast, Wind, header
@@ -152,7 +153,8 @@ def grib(run, hour, values, low=0.0):
     return b"GRIB" + bytes(2) + b"\x00\x02" + struct.pack(">Q", 16 + len(body)) + body
 
 
-def test_only_the_rows_around_home_are_downloaded(config, db):
+def test_only_the_rows_around_home_are_downloaded(config, db, monkeypatch):
+    monkeypatch.setattr(forecast, "LATE", 10 ** 6)  # the run of the test is that of midnight
     fields = [np.zeros((60, 60))] + [np.full((60, 60), float(h)) for h in range(1, 25)]
     fields[3][45, 34] += 8  # a shower in one cell near home, in the third hour only
     for f in fields[4:]:
@@ -181,7 +183,39 @@ def test_only_the_rows_around_home_are_downloaded(config, db):
     assert asyncio.run(Fake(config, db, None).collect()).note.startswith("still")
 
 
-def test_wind_is_joined_and_told_for_home(config, db):
+def test_when_the_model_stops_another_one_stands_in(config, db):
+    now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+    main = {"run": f"{now - timedelta(hours=12):%Y%m%d%H}"}
+    asked = []
+
+    class Fake(RainForecast):
+        async def get(self, url, headers=None, params=None, **_):
+            if url.endswith("RUC/"):
+                return 200, f'<a href="{now - timedelta(hours=20):%Y%m%d%H}/">'.encode(), {}
+            if url.endswith("LEVELS/"):
+                return 200, f'<a href="{main["run"]}/">'.encode(), {}
+            asked.append(params)
+            return 200, json.dumps({"properties": {"timeseries": [
+                {"time": f"{now + timedelta(hours=h):%Y-%m-%dT%H:%M:%SZ}", "data": {
+                    "next_1_hours": {"details": {"precipitation_amount": max(h, 0) / 10}}}}
+                for h in range(-3, 40)]}}).encode(), {}
+
+    rain = Fake(config, db, None)
+    model, run = asyncio.run(rain.choose(now.timestamp()))
+    assert model is forecast.SECOND and run == main["run"]
+    assert forecast.mark(model, run, 0) != forecast.mark(model, run, 4 * 3600)
+    main["run"] = f"{now - timedelta(hours=40):%Y%m%d%H}"  # both have stopped
+    batch = asyncio.run(rain.collect())
+    home = batch.snapshot[0]
+    assert home.data["model"] == "norway" and len(home.data["hours"]) == 24
+    assert [h["mm"] for h in home.data["hours"][:4]] == [0.0, 0.0, 0.1, 0.2]
+    assert "gust" not in home.data["hours"][0] and "MET Norway" in batch.note
+    assert all(len(p["lat"].split(".")[1]) == 2 for p in asked)  # never the exact place of home
+    assert asyncio.run(rain.collect()).note == "still MET Norway"
+
+
+def test_wind_is_joined_and_told_for_home(config, db, monkeypatch):
+    monkeypatch.setattr(forecast, "LATE", 10 ** 6)
     calm = np.zeros((61, 62))
     east, north = calm + 10, calm + 0.0625  # the smallest step of the test files
     blobs = {name: b"".join(grib(0, h, f) for h in range(13))

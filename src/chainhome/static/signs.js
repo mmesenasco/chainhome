@@ -10,11 +10,11 @@ export const ground = (road) => (motorway(road) ? GREEN_SIGN : BLUE_SIGN);
 // "Nebbia, A15 Parma-La Spezia" becomes { text: "Nebbia, Parma-La Spezia", roads: ["A15"] }.
 export function apart(title) {
   const roads = []; let out = "", at = 0; const said = String(title ?? "");
-  for (const m of said.matchAll(ROAD)) { out += said.slice(at, m.index).replace(LINKS, " "); at = m.index + m[0].length; const road = m[1].replace(" ", ""); if (!roads.includes(road)) roads.push(road); }
+  for (const m of said.matchAll(ROAD)) { out += said.slice(at, m.index).replace(LINKS, " "); at = m.index + m[0].length; const road = m[1].replace(" ", ""); if (!roads.includes(road)) roads.push(road);
+    // "A15 Parma-La Spezia": the name of the motorway says again what the sign says.
+    const name = motorway(road) && /^ \p{Lu}[^,:]*?-\p{Lu}[^,:]*(?=,|$)/u.exec(said.slice(at)); if (name && (out.trim() || said.length > at + name[0].length)) at += name[0].length; }
   if (!roads.length) return { text: said, roads };
-  let text = (out + said.slice(at)).replace(/\(\s*\)/g, "").replace(/\s+/g, " ").replace(/(?:\s*[,:]\s*)+([,:])/g, "$1").replace(/\s+([,.:])/g, "$1").replace(/^[\s,:]+|[\s,:]+$/g, "");
-  // "Parma-La Spezia" after the sign of the A15 says the same thing twice.
-  for (const r of roads) if (GOES[r] && text !== GOES[r]) text = text.replace(new RegExp(`(?:^|, |\\s)${GOES[r]}(?=,|$)`), "").replace(/^[\s,:]+/, "");
+  const text = (out + said.slice(at)).replace(/\(\s*\)/g, "").replace(/\s+/g, " ").replace(/(?:\s*[,:]\s*)+([,:])/g, "$1").replace(/\s+([,.:])/g, "$1").replace(/^[\s,:]+|[\s,:]+$/g, "");
   return { text: text.replace(/^./u, (c) => c.toUpperCase()), roads };
 }
 const SVG = "http://www.w3.org/2000/svg";
@@ -47,7 +47,7 @@ export const ICONS = {
   power: "M13 2L5 14h6l-1 8 9-12h-7z", water: "M12 3l6 9a7 7 0 1 1-12 0z", train: "M6 3h12v14H6zM6 11h12M8 17l-2 4M16 17l2 4", planes: "M12 2v20M3 13l9-4 9 4M8 21h8", fire: "M12 3c1 5 6 7 6 12a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 4-2 4-5z", quake: "M2 12h5l3-8 4 16 3-8h5", air: "M4 9h16M4 14h12M8 19h12M8 4h8", wind: "M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3",
   rain: "M6 13a4 4 0 0 1 1-8 5 5 0 0 1 10 1 3.5 3.5 0 0 1 1 7zM8 17v3M12 17v4M16 17v3", cameras: "M3 7h12v10H3zM15 11l6-3v8l-6-3", net: "M3 9a13 13 0 0 1 18 0M7 14a7 7 0 0 1 10 0M12 19v.1", temp: "M12 3v10M9 14a4 4 0 1 0 6 0V3H9z", ships: "M3 14h18l-3 6H6zM12 14V4M7 9h10", pumps: "M5 21V4h9v17M3 21h13M7 8h5M14 11h3v6a2 2 0 0 0 4 0V8l-3-3", clock: "M12 7v6l4 2M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18",
 };
-const BY_ID = { cut: "power", river: "water", gauge: "water", train: "train", rail: "train", quake: "quake", shake: "quake", fire: "fire", air: "air", plane: "planes", liner: "planes", ship: "ships", cam: "cameras", wind: "wind", storm: "storm", cell: "storm", bolt: "storm", alert: "shield", town: "shield", siren: "shield", probe: "net", pump: "pumps", temp: "temp", trip: "clock" };
+const BY_ID = { cut: "power", river: "water", gauge: "water", train: "train", rail: "train", line: "train", quake: "quake", shake: "quake", fire: "fire", air: "air", plane: "planes", liner: "planes", ship: "ships", cam: "cameras", wind: "wind", storm: "storm", cell: "storm", bolt: "storm", alert: "shield", town: "shield", siren: "shield", probe: "net", pump: "pumps", temp: "temp", trip: "clock" };
 const BY_WORD = [[/^(?:incident|accident)/i, "crash"], [/^(?:cod[ae]|traffico|rallentament|queue|traffic|jam|slow)/i, "queue"], [/^(?:veicolo|stopped|broken)/i, "stopped"], [/^(?:lavori|corsia|works|roadworks|lane)/i, "works"], [/neve|ghiaccio|snow|\bice\b/i, "snow"], [/nebbia|\bfog/i, "fog"], [/frana|landslide/i, "slide"], [/allaga|alluvion|flood/i, "flood"],
   [/chius|closed|closure/i, "closed"], [/temporal|fulmin|thunder|lightning/i, "storm"], [/piogg|rain/i, "rain"], [/vento|raffic|wind|gust/i, "wind"], [/allert|warning/i, "shield"], [/guasto|corrente|power/i, "power"], [/terremot|scoss|quake/i, "quake"], [/incendi|fire/i, "fire"], [/\btren[oi]|\btrain/i, "train"], [/pericolo|ostacol|hazard|obstacle|animali|oggett/i, "hazard"]];
 const BY_KIND = { road: "hazard", train: "train", power: "power", weather: "rain", water: "water", sky: "planes", fire: "fire", quake: "quake", air: "air", net: "net" };
@@ -59,7 +59,7 @@ export function iconOf({ id = "", title = "", kind = "", detail = "" } = {}) {
   return BY_KIND[kind] || "";
 }
 // Names of places hold the name of a road too ("Rubiera SS 9" is a gauge): only what stands on a road has its sign.
-export const plated = (title, id = "") => (/^(?:river|gauge|air|st|temp|wind|cut|pump|plug|plane|liner|train)-/.test(id) ? { text: title, roads: [] } : apart(title));
+export const plated = (title, id = "") => (/^(?:river|gauge|air|st|temp|wind|cut|pump|plug|plane|liner|train|line)-/.test(id) ? { text: title, roads: [] } : apart(title));
 
 // Where each motorway of the north of Italy goes.
 export const GOES = { A1: "Milano-Napoli", A4: "Torino-Trieste", A5: "Torino-Aosta", A6: "Torino-Savona", A7: "Milano-Genova", A8: "Milano-Varese", A9: "Lainate-Chiasso", A10: "Genova-Ventimiglia", A11: "Firenze-Pisa", A12: "Genova-Rosignano", A13: "Bologna-Padova", A14: "Bologna-Taranto", A15: "Parma-La Spezia", A21: "Torino-Brescia", A22: "Modena-Brennero", A26: "Genova-Gravellona", A32: "Torino-Bardonecchia", A33: "Asti-Cuneo", A35: "Brescia-Milano", A36: "Pedemontana Lombarda", A50: "Tangenziale Ovest di Milano", A51: "Tangenziale Est di Milano", A52: "Tangenziale Nord di Milano", A55: "Tangenziale di Torino", A58: "Tangenziale Est Esterna di Milano" };
