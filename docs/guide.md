@@ -55,8 +55,8 @@ It is an aid, not a safety system. For emergencies follow IT-alert and the Prote
 | `fuel` | Fuel prices: every pump within 25 km and in the province of home, the middle price of each province and of Italy, with the last four quarters | 6 h | Ministry of Enterprises (MIMIT), IODL 2.0; each past quarter is an archive of about 50 MB, read once and deleted |
 | `seismograph` | Shaking of the ground at the nearest station, a minute after it happens | 5 min | INGV, CC BY 4.0; about 25 MB a day. One station cannot tell a quake from a blast or from works nearby |
 | `arpa_rain` | Rain fallen in 24 hours at 300 gauges, against the official thresholds | 30 min | Arpa Piemonte, CC BY 4.0; about an hour and a half late |
-| `rain_forecast` | Rain and gusts of the next 24 hours at home, and rain over the valleys upstream of Tortona | every 3 h | ICON-2I RUC of ItaliaMeteo, CC BY 4.0; only the rows around home are downloaded |
-| `wind` | Wind at ten metres over the whole of Italy, every hour for the next twelve, for the animated map | every 3 h | ICON-2I RUC of ItaliaMeteo, CC BY 4.0; about 240 MB a day |
+| `rain_forecast` | Rain and gusts of the next 24 hours at home, and rain over the valleys upstream of Tortona | every 3 h | ICON-2I RUC of ItaliaMeteo, CC BY 4.0; only the rows around home are downloaded. When its runs stop for 8 hours the main ICON-2I is read, then MET Norway (CC BY 4.0, place rounded to a kilometre, no gusts) |
+| `wind` | Wind at ten metres over the whole of Italy, every hour for the next twelve, for the animated map | every 3 h | ICON-2I RUC of ItaliaMeteo, CC BY 4.0; about 240 MB a day. When its runs stop, the main ICON-2I |
 | `national_stations` | Temperature, humidity, wind, snow and rain of about 1,000 stations of the north-west: the networks of Lombardy, Emilia-Romagna, Piedmont, Liguria and Tuscany, and the amateurs of MeteoNetwork | 20 min | Meteo-Hub of ItaliaMeteo, no key, CC BY 4.0. 10 to 40 minutes old, not checked by anybody. More than 30 mm in an hour within 80 km is a signal |
 | `air_measured` | Air as stations measure it: nitrogen dioxide, ozone, sulphur dioxide, benzene, ammonia, dust. With eight weeks of past values | 30 min | Arpa Lombardia, open data. |
 | `air_piedmont` | Air measured in Piedmont, in the whole region, with hydrogen fluoride and chloride at Spinetta Marengo; ten years of past days for the stations within 60 km | 2 h | Regione Piemonte, Aria Ambiente: the service behind the public page, undocumented, may change. The values of a day come out the day after |
@@ -169,6 +169,11 @@ The desk, at `/desk`, is for who knows what to look for. It shows the whole nort
   own heading. With a theme open the map keeps all its marks, but only those of the theme have a label.
 - The roads are told motorway by motorway, each with its sign: a click opens its notices and moves the map there. The sign
   stands beside the event everywhere, on the map too: green for motorways, blue for the other roads.
+- What stands in the list counts for somebody: how serious it is, for how many and how near are weighed together, so a queue
+  at 15 km comes before snow on a pass at 160. What is serious for a whole region keeps its place from any distance.
+  One late train is not an event; a line is, when at least three trains, and two in five, are 10 minutes late or more. A
+  fault with fewer than 50 customers counts only within 12 km.
+- The notices of one motorway are one line: a click shows them all, on the map too.
 - Every event has an icon for what it is (accident, queue, fog, snow, works, power cut, train...), the same in the lists and on
   the map; its colour says how serious it is.
 - "What has changed" says each thing in words ("River rising at Tornolo") and opens its card with a click. It keeps to the
