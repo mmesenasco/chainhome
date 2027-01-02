@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import re
 import time
 from datetime import datetime
@@ -21,11 +22,13 @@ import aiohttp
 from ..collector import Collector, parse_utc
 from ..config import Webcam
 from ..db import Batch, Track
+from ..geo import distance_km
 
 ITALY = "https://viabilita.autostrade.it/json/webcams.json"
 CLIPS = "https://video.autostrade.it/video-mp4_hq/"
 ROME = ZoneInfo("Europe/Rome")
 CLIP = re.compile(r"[\w-]+(?:/[\w-]+)*\.mp4")
+FEW = 0.05
 STILL = 2 * 3600  # a camera without a new clip for this long is out of order
 
 
@@ -222,8 +225,9 @@ class Cameras(Collector):
         live, gone = await self.live(now)
         note = (f"{len(found)} working of {len(doc['webcams'])} listed, {len(more)} of the others, "
                 f"{len(live)} live")
-        if silent + gone:
-            note += f"; PARTIAL, {silent + gone} do not answer"
+        if silent + gone:  # one or two out of order is every day's business, not a fault
+            many = silent + gone > FEW * (len(OTHERS) + len(STREAMS))
+            note += f"; {'PARTIAL, ' if many else ''}{silent + gone} do not answer"
         return Batch(snapshot=found + more + live, data_ts=now, note=note)
 
 
@@ -242,32 +246,50 @@ class Webcams(Collector):
     interval = 86400
     max_data_age = 3 * 86400
     attribution = "Webcams provided by windy.com"
-    CIRCLES = (60, 250, 500)  # km: all those close to home, then the most popular farther away
-    PAGE, MOST = 50, 1000  # limits of the free key
+    # Windy refuses a circle wider than about 250 km. So, in km: all those close to home, the most
+    # popular within 250, and farther away those of six circles around, which together reach 500.
+    CIRCLES, AROUND, REACH = (60, 250), 400, 500
+    PAGE, MOST, FAR = 50, 1000, 150  # the first two are limits of the free key
 
     def enabled(self) -> bool:
         return super().enabled() and bool(self.config.windy_key)
 
     async def collect(self) -> Batch:
-        c, found = self.config, {}
+        c, found, missing = self.config, {}, 0
         for radius in self.CIRCLES:
-            offset = total = 0
-            while offset <= min(total, self.MOST):
-                params = {
-                    "nearby": f"{c.lat:.2f},{c.lon:.2f},{radius}", "limit": str(self.PAGE),
-                    "offset": str(offset), "include": "location,categories",
-                    "sortKey": "popularity", "sortDirection": "desc"}
-                _, body, _ = await self.get(
-                    WINDY, headers={"x-windy-api-key": c.windy_key}, params=params)
-                doc = json.loads(body)
-                total = doc["total"]
-                page = doc.get("webcams") or []
-                found |= {w["webcamId"]: w for w in page}
-                offset += self.PAGE
-                if not page or offset >= total:
-                    break
-                await asyncio.sleep(0.5)
-        return self.build(list(found.values()), int(time.time()))
+            found |= await self.circle(c.lat, c.lon, radius, self.MOST)
+        for turn in range(0, 360, 60):
+            north = self.AROUND * math.cos(math.radians(turn)) / 111.2
+            east = self.AROUND * math.sin(math.radians(turn)) / (
+                111.2 * math.cos(math.radians(c.lat)))
+            try:
+                found |= await self.circle(c.lat + north, c.lon + east, 250, self.FAR)
+            except (aiohttp.ClientError, TimeoutError):
+                missing += 1  # those close to home are worth keeping anyway
+        batch = self.build(list(found.values()), int(time.time()))
+        if missing:
+            batch.note += f"; PARTIAL, {missing} of 6 areas far away do not answer"
+        return batch
+
+    async def circle(self, lat: float, lon: float, radius: int, most: int) -> dict[Any, Any]:
+        found: dict[Any, Any] = {}
+        offset = total = 0
+        while offset <= min(total, most):
+            params = {
+                "nearby": f"{lat:.2f},{lon:.2f},{radius}", "limit": str(self.PAGE),
+                "offset": str(offset), "include": "location,categories",
+                "sortKey": "popularity", "sortDirection": "desc"}
+            _, body, _ = await self.get(
+                WINDY, headers={"x-windy-api-key": self.config.windy_key}, params=params)
+            doc = json.loads(body)
+            total = doc["total"]
+            page = doc.get("webcams") or []
+            found |= {w["webcamId"]: w for w in page}
+            offset += self.PAGE
+            await asyncio.sleep(0.5)
+            if not page or offset >= total:
+                break
+        return found
 
     def build(self, webcams: list[dict[str, Any]], now: int) -> Batch:
         batch = Batch(snapshot=[], data_ts=now)
@@ -275,6 +297,9 @@ class Webcams(Collector):
             place = w.get("location") or {}
             if w.get("status") != "active" or not w.get("lastUpdatedOn") \
                     or place.get("latitude") is None or place.get("longitude") is None:
+                continue
+            if distance_km(self.config.lat, self.config.lon, place["latitude"],
+                           place["longitude"]) > self.REACH:
                 continue
             ts = parse_utc(w["lastUpdatedOn"])
             if now - ts > 2 * 86400:
