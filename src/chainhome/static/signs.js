@@ -2,6 +2,8 @@
 // roads, as they stand beside the road. It keeps its own shape, so it stands beside the words, never in
 // the middle of them: the name of the road is taken out of the text and becomes the sign.
 
+import { GLYPHS } from "./glyphs.js";
+
 const ROAD = /(?<![\p{L}\d-])(A\d{1,2}|T[1-4]|S[SP] ?\d{1,3}(?:bis|ter|var)?)(?![\p{L}\d])/gu;
 const LINKS = /(?:^|\s)(?:sulla|sulle|sull['’]|dalla|della|nella|alla|on the|of the)\s*$/i;
 export const GREEN_SIGN = "#00843d", BLUE_SIGN = "#0a58a8";
@@ -12,7 +14,7 @@ export function apart(title) {
   const roads = []; let out = "", at = 0; const said = String(title ?? "");
   for (const m of said.matchAll(ROAD)) { out += said.slice(at, m.index).replace(LINKS, " "); at = m.index + m[0].length; const road = m[1].replace(" ", ""); if (!roads.includes(road)) roads.push(road);
     // "A15 Parma-La Spezia": the name of the motorway says again what the sign says.
-    const name = motorway(road) && /^ \p{Lu}[^,:]*?-\p{Lu}[^,:]*(?=,|$)/u.exec(said.slice(at)); if (name && (out.trim() || said.length > at + name[0].length)) at += name[0].length; }
+    const name = motorway(road) && /^ \p{Lu}[^,:]*?\s?-\s?\p{Lu}[^,:]*(?=,|$)/u.exec(said.slice(at)); if (name && (out.trim() || said.length > at + name[0].length)) at += name[0].length; }
   if (!roads.length) return { text: said, roads };
   const text = (out + said.slice(at)).replace(/\(\s*\)/g, "").replace(/\s+/g, " ").replace(/(?:\s*[,:]\s*)+([,:])/g, "$1").replace(/\s+([,.:])/g, "$1").replace(/^[\s,:]+|[\s,:]+$/g, "");
   return { text: text.replace(/^./u, (c) => c.toUpperCase()), roads };
@@ -39,14 +41,24 @@ export function paintSign(pen, road, x, y, size) {
 export const wideOf = (road, size) => size * shape(road).wide / 100;
 
 // ---- the icon of an event: what it is, before reading. The same on the map and in the lists ----
-export const ICONS = {
-  crash: "M12 2l2.5 6 6-2-3 5.5 5 3.5-6.5 .5L15 22l-3-5-4 5 .5-6.5L2 14l5-3L4 5l6 3z", queue: "M2 10l1.5-5h7L12 10v3H2zM4.5 13v2M9.5 13v2M12 19l1.5-5h7L22 19v3H12zM2 19h7",
-  stopped: "M3 12l2.5-6h13L21 12v6H3zM3 12h18M6.5 18v2.500M17.5 18v2.5", works: "M10 3h4l5 16H5zM8.3 9h7.400M6.7 14h10.600M3 20.500h18", closed: "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18M7 12h10",
-  hazard: "M12 4L22 20H2zM12 10v4M12 17v.1", snow: "M12 2v20M3.5 7l17 10M20.5 7l-17 10M9 4l3 3 3-3M9 20l3-3 3 3", fog: "M4 6h16M7 11h13M4 16h12M9 21h10", flood: "M3 8c3-3 6 3 9 0s6 3 9 0M3 14c3-3 6 3 9 0s6 3 9 0M3 20c3-3 6 3 9 0s6 3 9 0",
-  slide: "M2 20L10 5l4 6M15 15h3v3h-3zM19 9h2v2h-2zM9 20h13", storm: "M6 13a4 4 0 0 1 1-8 5 5 0 0 1 10 1 3.5 3.5 0 0 1 1 7M13 11l-3 5h4l-3 6", shield: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM12 8v5M12 16v.1", notice: "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18M12 11v6M12 7v.1",
-  power: "M13 2L5 14h6l-1 8 9-12h-7z", water: "M12 3l6 9a7 7 0 1 1-12 0z", train: "M6 3h12v14H6zM6 11h12M8 17l-2 4M16 17l2 4", planes: "M12 2v20M3 13l9-4 9 4M8 21h8", fire: "M12 3c1 5 6 7 6 12a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 4-2 4-5z", quake: "M2 12h5l3-8 4 16 3-8h5", air: "M4 9h16M4 14h12M8 19h12M8 4h8", wind: "M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3",
-  rain: "M6 13a4 4 0 0 1 1-8 5 5 0 0 1 10 1 3.5 3.5 0 0 1 1 7zM8 17v3M12 17v4M16 17v3", cameras: "M3 7h12v10H3zM15 11l6-3v8l-6-3", net: "M3 9a13 13 0 0 1 18 0M7 14a7 7 0 0 1 10 0M12 19v.1", temp: "M12 3v10M9 14a4 4 0 1 0 6 0V3H9z", ships: "M3 14h18l-3 6H6zM12 14V4M7 9h10", pumps: "M5 21V4h9v17M3 21h13M7 8h5M14 11h3v6a2 2 0 0 0 4 0V8l-3-3", clock: "M12 7v6l4 2M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18",
+export const ICONS = { ...GLYPHS,
+  air: "M4 9h16M4 14h12M8 19h12M8 4h8", net: "M3 9a13 13 0 0 1 18 0M7 14a7 7 0 0 1 10 0M12 19v.1", temp: "M12 3v10M9 14a4 4 0 1 0 6 0V3H9z", clock: "M12 7v6l4 2M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18",
 };
+// The tile of an event is a small road sign: its ground says how serious it is.
+export const TILE = { bad: ["#d0161b", "#ffffff"], mid: ["#f5b94a", "#15110a"] };
+export const tile = (tone) => TILE[tone] || (/^#/.test(tone || "") ? [tone, "#15110a"] : ["#14181b", "#c9d1d6"]);
+// An icon on a canvas, on a square of 24.
+export function paintIcon(c, d, ink, w = 2.3) {
+  const g = typeof d === "string" ? { s: d, w } : d;
+  if (g.f) { c.fillStyle = ink; c.fill(new Path2D(g.f), "evenodd"); }
+  if (g.s) { c.lineWidth = g.w; c.strokeStyle = ink; c.stroke(new Path2D(g.s)); }
+}
+// The sign of an event for a map: a picture of 80 dots, twice as dense as the screen. `on` is the open one.
+export function paintTile(c, d, tone, on = false) {
+  const side = on ? 33 : 30, from = (40 - side) / 2, [back, line] = tile(tone), round = (grow, r) => { c.beginPath(); c.roundRect(from - grow, from - grow, side + grow * 2, side + grow * 2, r); };
+  round(on ? 2.5 : 1, 5); c.fillStyle = on ? "#ffffff" : "#0b0d0f"; c.fill(); round(0, 4); c.fillStyle = back; c.fill(); round(-1.6, 2.6); c.lineWidth = 1.4; c.strokeStyle = line; c.stroke();
+  const size = side * 0.7; c.translate(20 - size / 2, 20 - size / 2); c.scale(size / 24, size / 24); c.lineCap = "butt"; paintIcon(c, d, line);
+}
 const BY_ID = { cut: "power", river: "water", gauge: "water", train: "train", rail: "train", line: "train", quake: "quake", shake: "quake", fire: "fire", air: "air", plane: "planes", liner: "planes", ship: "ships", cam: "cameras", wind: "wind", storm: "storm", cell: "storm", bolt: "storm", alert: "shield", town: "shield", siren: "shield", probe: "net", pump: "pumps", temp: "temp", trip: "clock" };
 const BY_WORD = [[/^(?:incident|accident)/i, "crash"], [/^(?:cod[ae]|traffico|rallentament|queue|traffic|jam|slow)/i, "queue"], [/^(?:veicolo|stopped|broken)/i, "stopped"], [/^(?:lavori|corsia|works|roadworks|lane)/i, "works"], [/neve|ghiaccio|snow|\bice\b/i, "snow"], [/nebbia|\bfog/i, "fog"], [/frana|landslide/i, "slide"], [/allaga|alluvion|flood/i, "flood"],
   [/chius|closed|closure/i, "closed"], [/temporal|fulmin|thunder|lightning/i, "storm"], [/piogg|rain/i, "rain"], [/vento|raffic|wind|gust/i, "wind"], [/allert|warning/i, "shield"], [/guasto|corrente|power/i, "power"], [/terremot|scoss|quake/i, "quake"], [/incendi|fire/i, "fire"], [/\btren[oi]|\btrain/i, "train"], [/pericolo|ostacol|hazard|obstacle|animali|oggett/i, "hazard"]];

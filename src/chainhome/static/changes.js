@@ -1,5 +1,5 @@
 // What has changed in the last hours, in words. The server says what is new, over, worse or better.
-import { L, LOCALE, clock, inNw, now } from "./themes.js";
+import { L, LOCALE, WARNED, clock, inNw, now } from "./themes.js";
 import { plated, shields } from "./signs.js";
 import { el, emblem } from "./card.js";
 
@@ -42,7 +42,7 @@ const OF = { river: "river-", power: "cut-", trains: "train-", wind: "wind-", ai
 export const idOf = (o) => OF[o.what] || (["road", "sky"].includes(o.what) ? "road-" : "");
 const GREEN = "#6fcf97";
 function row({ o, w }, go) {
-  const id = OF[o.what] || "", t = plated(w.title, id), can = o.lat != null || go.all, b = el(can ? "button" : "div", { className: `change ${w.tone}`, title: w.way }, emblem({ id, title: w.title, kind: o.what === "road" ? "road" : "", flag: w.tone === "ok" ? GREEN : "" }, w.tone),
+  const id = OF[o.what] || "", t = plated(w.title, id), can = o.lat != null || go.all, b = el(can ? "button" : "div", { className: `change ${w.tone}`, title: w.way }, emblem({ id, title: w.title, kind: o.what === "road" ? "road" : "", flag: w.tone === "ok" ? GREEN : o.what === "alert" ? WARNED[o.new]?.[0] : "" }, w.tone),
     el("span", {}, el("b", { textContent: t.text }), w.line ? el("small", { textContent: w.line }) : ""), el("span", { className: "flank" }, t.roads.length ? shields(t.roads, 32) : "", el("em", { textContent: o.at ? clock(o.at) : "" }), o.km == null || t.roads.length ? "" : el("em", { className: "far", textContent: `${o.km} km` })));
   if (can) b.onclick = () => go(o.lat == null ? null : [o.lon, o.lat], o);
   return b;

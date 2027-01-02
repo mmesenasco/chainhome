@@ -1,7 +1,7 @@
 // The card of one thing: a picture, a level, the proofs, the links. The same on the guided page and on the desk.
 import { L, LOCALE, now, when } from "./themes.js";
 import { play } from "./live.js";
-import { ICONS, iconOf, plated, shields } from "./signs.js";
+import { ICONS, iconOf, plated, shields, tile } from "./signs.js";
 import { course } from "./situations.js";
 
 export const el = (tag, props = {}, ...children) => {
@@ -11,9 +11,10 @@ export const el = (tag, props = {}, ...children) => {
 };
 const SVG = "http://www.w3.org/2000/svg";
 export const icon = (d, size = 22) => {
-  const svg = document.createElementNS(SVG, "svg"), path = document.createElementNS(SVG, "path");
+  const svg = document.createElementNS(SVG, "svg"), line = (props) => { const path = document.createElementNS(SVG, "path"); for (const [k, v] of Object.entries(props)) path.setAttribute(k, v); svg.append(path); };
   for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: size, height: size, "aria-hidden": "true" })) svg.setAttribute(k, v);
-  path.setAttribute("d", d); svg.append(path);
+  if (typeof d === "string") line({ d });
+  else { if (d.f) line({ d: d.f, fill: "currentColor", "fill-rule": "evenodd", stroke: "none" }); if (d.s) line({ d: d.s, "stroke-width": d.w }); }
   return svg;
 };
 export function gauge({ value, thresholds }) {
@@ -70,10 +71,9 @@ function bars(trend) {
 // `boxed`: the page keeps in one box what is known of the thing itself, and puts what is around it
 // between the box and the rest. Gives then the three parts: picture, box, rest.
 // The icon of an event, framed in the colour of how serious it is, as on the map.
-const TONES = { bad: "#ff6a5c", mid: "#f5b94a" };
 export function emblem(m, tone = m.tone) {
   const d = ICONS[iconOf(m)]; if (!d) return el("i", { className: "plain" });
-  const box = el("i", { className: "emblem" }, icon(d, 17)); box.style.color = m.flag || TONES[tone] || "#c9d1d6"; return box;
+  const box = el("i", { className: "emblem" }, icon(d, 22)), [back, ink] = tile(m.flag || tone); box.style.background = back; box.style.color = ink; return box;
 }
 export function content(m, open, boxed = false) {
   const facts = el("dl", {}, ...(m.rows || []).flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));

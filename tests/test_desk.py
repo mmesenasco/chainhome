@@ -552,7 +552,8 @@ def test_roads_are_told_by_their_sign(tmp_path):
       const doc = step("travel/roads").build({ events, wide: 170 }, home);
       const of = (title, id, kind) => iconOf({ title, id, kind });
       console.log(JSON.stringify({ said: apart("Nebbia, A15 Parma-La Spezia"),
-        long: [apart("Incidente, A4 Milano-Brescia, verso Milano"), apart("A15 Parma-La Spezia")],
+        long: [apart("Incidente, A4 Milano-Brescia, verso Milano"), apart("A15 Parma-La Spezia"),
+          apart("Coda, A33 Asti - Cuneo, verso Asti")],
         more: [apart("Coda, A26"), apart("Nebbia sulla A15"), apart("SS12 chiusa"),
           apart("Neve: T1, SS42"), apart("Coda, A10 Genova-Ventimiglia, verso Savona")],
         none: apart("FA18 in volo, SAS 12"), river: plated("Rubiera SS 9", "river-1").roads,
@@ -567,7 +568,8 @@ def test_roads_are_told_by_their_sign(tmp_path):
     assert out["said"] == {"text": "Nebbia", "roads": ["A15"]}
     assert [m["text"] for m in out["more"]] == [
         "Coda", "Nebbia", "Chiusa", "Neve", "Coda, verso Savona"]
-    assert [m["text"] for m in out["long"]] == ["Incidente, verso Milano", "Parma-La Spezia"]
+    assert [m["text"] for m in out["long"]] == [
+        "Incidente, verso Milano", "Parma-La Spezia", "Coda, verso Asti"]
     assert out["more"][3]["roads"] == ["T1", "SS42"]
     assert out["none"]["roads"] == [] and out["river"] == []
     assert out["icons"] == ["crash", "queue", "fog", "power", "train", "notice", "hazard",
@@ -575,3 +577,16 @@ def test_roads_are_told_by_their_sign(tmp_path):
     assert out["same"] and not out["other"]
     ways = dict(out["ways"])
     assert ways["A7"] == 2 and ways["A26"] == 1 and ways["A21"] == 0
+
+
+@pytest.mark.skipif(not NODE, reason="needs node")
+def test_every_event_has_a_drawing(tmp_path):
+    out = run(tmp_path, """
+      const { ICONS, iconOf, tile } = await import("./signs.js");
+      const names = ["Incidente", "Coda", "Lavori", "Nebbia", "Neve", "Frana", "Strada chiusa",
+        "Allagamento", "Vento forte", "Temporale", "Pericolo", "Veicolo fermo"]
+        .map((title) => iconOf({ id: "road-1", title }));
+      console.log(JSON.stringify({ names, bare: names.filter((n) => !ICONS[n]),
+        grounds: new Set(["bad", "mid", "quiet"].map((t) => tile(t)[0])).size }));
+    """)
+    assert out["bare"] == [] and len(set(out["names"])) == 12 and out["grounds"] == 3

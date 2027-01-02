@@ -528,7 +528,7 @@ const coming = {
       news: soon.some((x) => x.rank >= 3) ? { rank: soon[0].rank, tone: soon[0].tone, text: soon[0].title } : heavy ? { rank: 4, tone: "bad", text: L("Pioggia intensa prevista", "Heavy rain expected") } : windy ? { rank: 3, tone: "mid", text: L("Vento forte previsto", "Strong wind expected") } : total >= 10 ? { rank: 2, tone: "mid", text: L(`Previsti ${number(total)} mm di pioggia`, `${number(total)} mm of rain expected`) } : null };
   },
 };
-const WARNED = ["", ["#ffe066", L("gialla", "yellow")], ["#ff9a3d", L("arancione", "orange")], ["#ff5a4d", L("rossa", "red")]];
+export const WARNED = ["", ["#ffe066", L("gialla", "yellow")], ["#ff9a3d", L("arancione", "orange")], ["#ff5a4d", L("rossa", "red")]];
 const COLOUR = [null, L("Allerta gialla", "Yellow alert"), L("Allerta arancione", "Orange alert"), L("Allerta rossa", "Red alert")];
 const RISK = { hydraulic: L("fiumi", "rivers"), hydrogeological: L("frane e allagamenti", "landslides and floods"), thunderstorm: L("temporali", "thunderstorms") };
 const warnings = {
