@@ -1,6 +1,7 @@
 // The card of one thing: a picture, a level, the proofs, the links. The same on the guided page and on the desk.
 import { L, LOCALE, now, when } from "./themes.js";
 import { play } from "./live.js";
+import { course } from "./situations.js";
 
 export const el = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
@@ -57,14 +58,25 @@ function grounds({ proofs, story }) {
   if (story.length > 1) box.append(el("h3", { textContent: L("Come è andata", "How it went") }), el("dl", {}, ...story.flatMap(([ts, text]) => [el("dt", { textContent: ts }), el("dd", { textContent: text })])));
   return box;
 }
+// The customers without power, reading after reading: a bar each, the last one bright.
+function bars(trend) {
+  const c = course(trend); if (!c || c.points.length < 3) return "";
+  const at = (ts) => new Date(ts * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" }), n = (v) => v.toLocaleString(LOCALE);
+  const row = el("div", { className: "columns" }, ...c.points.map(([ts, v]) => { const b = el("i", { title: `${at(ts)}: ${n(v)}` }); b.style.height = `${Math.max(3, Math.round(v / Math.max(1, c.top[1]) * 100))}%`; return b; }));
+  return el("div", { className: "trend", role: "img", ariaLabel: L(`Utenze senza corrente: massimo ${n(c.top[1])} alle ${at(c.top[0])}, ora ${n(c.last[1])}`, `Customers without power: at most ${n(c.top[1])} at ${at(c.top[0])}, now ${n(c.last[1])}`) }, row, el("p", {}, el("span", { textContent: at(c.points[0][0]) }), el("span", { textContent: L(`massimo ${n(c.top[1])}`, `at most ${n(c.top[1])}`) }), el("span", { textContent: at(c.last[0]) })));
+}
 // Everything under the title and the first line; `open` is called for a story inside another card.
-export function content(m, open) {
+// `boxed`: the page keeps in one box what is known of the thing itself, and puts what is around it
+// between the box and the rest. Gives then the three parts: picture, box, rest.
+export function content(m, open, boxed = false) {
   const facts = el("dl", {}, ...(m.rows || []).flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
-  return [m.media ? media(m.media) : "", m.gauge ? gauge(m.gauge) : "", m.warn ? el("p", { className: "warn", textContent: m.warn }) : "", facts, m.proofs ? grounds(m) : "",
+  const picture = m.media ? media(m.media) : "", level = m.gauge ? gauge(m.gauge) : "", warn = m.warn ? el("p", { className: "warn", textContent: m.warn }) : "";
+  const rest = [m.proofs ? grounds(m) : "",
     m.board ? el("ul", {}, ...(m.board.length ? m.board.map((t) => el("li", {}, el("b", { textContent: t.at }), el("span", { textContent: t.to }), el("em", { textContent: t.cancelled ? L("soppresso", "cancelled") : t.late > 0 ? `+${t.late}′` : L("in orario", "on time"), className: t.cancelled || t.late >= 5 ? "late" : "" }))) : [el("li", { textContent: L("Nessuna partenza in programma.", "No departure in sight.") })])) : "",
     m.stories ? el("div", { className: "stories" }, ...m.stories.map((s) => { const row = el("button", {}, el("b", { textContent: s.title }), el("small", { textContent: s.detail })); row.onclick = () => open(s); return row; })) : "",
     m.links ? el("div", { className: "links" }, ...m.links.map((l) => outside(l.url, l.text))) : "",
     m.note ? el("p", { className: "note", textContent: m.note }) : "", m.link ? el("p", {}, outside(m.link, L("Pagina della fonte", "Page of the source"))) : ""].filter(Boolean);
+  return boxed ? { picture, box: [level, facts, bars(m.trend), m.proofs ? "" : warn].filter(Boolean), rest } : [picture, level, warn, facts, ...rest].filter(Boolean);
 }
 // What is known of a ship is asked for when its card is opened.
 export function enrich(m, box, still) {

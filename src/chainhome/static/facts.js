@@ -20,9 +20,10 @@ export const NEEDS = [...new Set(STEPS.flatMap(([path]) => stageOf(path).needs))
 
 const late = (m) => m.run?.train.late ?? Infinity;
 const RANK = { bad: 0, mid: 1, quiet: 2 };
-const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+export const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const far = (d) => (d < 1 ? L("vicino a casa", "close to home") : L(`a ${Math.round(d).toLocaleString(LOCALE)} km da casa`, `${Math.round(d).toLocaleString(LOCALE)} km from home`));
-export const why = (f) => f.tone === "quiet" && !f.of ? L(`In lista perché è su un’autostrada, ${far(f.km)}.`, `Listed because it is on a motorway, ${far(f.km)}.`) : L(`In lista perché ${{ bad: "grave", mid: "da seguire", quiet: "ancora aperta, senza segnali nuovi" }[f.tone]}, ${far(f.km)}.`, `Listed because it is ${{ bad: "serious", mid: "worth following", quiet: "still open, with no new sign" }[f.tone]}, ${far(f.km)}.`);
+// A small fault at the door is serious for us, not in itself: the reason says which of the two.
+export const why = (f) => f.tone === "bad" && f.mark?.house >= 2 && f.mark.level < 3 ? L("In lista perché è molto vicino a casa.", "Listed because it is very close to home.") : f.tone === "quiet" && !f.of ? L(`In lista perché è su un’autostrada, ${far(f.km)}.`, `Listed because it is on a motorway, ${far(f.km)}.`) : L(`In lista perché ${{ bad: "grave", mid: "da seguire", quiet: "ancora aperta, senza segnali nuovi" }[f.tone]}, ${far(f.km)}.`, `Listed because it is ${{ bad: "serious", mid: "worth following", quiet: "still open, with no new sign" }[f.tone]}, ${far(f.km)}.`);
 
 // The situations as they were: those begun by then and not over yet.
 export const situationsAt = (doc, at) => doc && { ...doc, open: [...doc.open, ...doc.closed].filter((s) => s.start <= at && (!s.closed || s.closed > at)).map((s) => ({ ...s, closed: null, fading: false })), closed: [] };

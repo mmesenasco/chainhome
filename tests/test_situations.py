@@ -174,6 +174,22 @@ def test_power_cut_and_line_down_tell_the_same_story(world):
     assert seen["line"][0].facts["where"] == "power"
 
 
+def test_weather_is_a_cause_only_close_by_and_before(world):
+    world.put("power_cuts", snapshot=[cut(1500, (world.lat, world.lon))])  # since 20 minutes ago
+
+    def causes(ago, km):
+        world.put("wind_measured", events=[event(
+            "strong_wind", ago, world.lat + km / 111.2, world.lon, kmh=70,
+            title="Strong wind at Novi: 70 km/h")])
+        return [p for p in world.look()["power"][0].proofs if p.code == "weather"]
+
+    assert not causes(3600, 50)  # too far
+    assert not causes(6 * HOUR, 5)  # too long before
+    assert not causes(60, 5)  # after
+    [cause] = causes(3600, 9)
+    assert cause.facts == {"what": "strong_wind", "title": "Strong wind at Novi: 70 km/h", "km": 9}
+
+
 def test_where_the_line_is_broken(world):
     down = [Track("line", NOW, LAT, LON, {"up": False, "since": NOW - 900})]
     world.put("home_line", snapshot=down)

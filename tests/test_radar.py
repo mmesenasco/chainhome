@@ -1,6 +1,7 @@
 import asyncio
 import os
 import time
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import h5py
@@ -49,6 +50,7 @@ def test_prune_by_age_and_size(tmp_path):
 
 
 def test_download_retries_a_file_still_being_written(config, db, volume, monkeypatch):
+    config = replace(config, radar_retention_days=36_500)  # the scan is of December 2026
     whole = volume.read_bytes()
     body = {"data": whole[:-50]}
 
