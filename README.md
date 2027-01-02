@@ -25,7 +25,7 @@
   <a href="docs/guide.md">Guida tecnica (in inglese)</a>
 </p>
 
-![La pagina Adesso: a sinistra gli eventi più importanti, al centro la mappa con la pioggia, a destra strade, treni, allerte e fiumi](docs/images/adesso.jpg)
+![La Situation room: a sinistra gli eventi più importanti, al centro la mappa con la pioggia, a destra strade, treni, allerte e fiumi](docs/images/adesso.jpg)
 
 Piove forte sull'Appennino: la Scrivia sta salendo? La A7 è aperta? Il treno per Genova è in ritardo? A Novi è andata via la corrente o solo a casa mia?
 

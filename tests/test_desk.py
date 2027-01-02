@@ -58,7 +58,7 @@ def test_the_page_loads_only_its_own_files(config, db):
     script = (STATIC / "desk.js").read_text("utf-8")
     for name in re.findall(r'from "\./([^"]+)"', script):
         assert (STATIC / name).is_file(), name
-    places = re.findall(r'\["(/[a-z]*)", L\(', (STATIC / "nav.js").read_text("utf-8"))
+    places = re.findall(r'\["(/[a-z]*)", (?:L\(|ROOM)', (STATIC / "nav.js").read_text("utf-8"))
     assert places == ["/desk", "/", "/expert", "/status", "/settings"]
     for place in places:  # the bar is the same on every page, and each of its addresses answers
         [(_, body)] = ask(config, db, place)
