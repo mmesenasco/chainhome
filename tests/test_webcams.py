@@ -11,6 +11,7 @@ from chainhome.collectors import cameras
 from chainhome.collectors.cameras import Webcams, windy_view
 from chainhome.config import Config
 from chainhome.db import Batch, Track
+from chainhome.geo import distance_km
 from chainhome.web import build_app
 
 KEY = "secret-key-of-the-test"
@@ -58,7 +59,28 @@ def test_pages_are_read_within_the_limits_of_the_free_key(monkeypatch, config, d
     batch = asyncio.run(source.collect())
     assert [o for r, o in asked if r == "60"] == [0, 50]
     assert max(o for _, o in asked) == 1000 and len(batch.snapshot) == 1050
-    assert [r for r, o in asked if not o] == ["60", "250", "500"]
+    # Windy answers 400 to a circle of 500 km: farther away there are six of 250, and shorter.
+    assert [r for r, o in asked if not o] == ["60"] + ["250"] * 7
+    assert len(asked) == 2 + 21 + 6 * 4
+
+
+def test_far_areas_that_fail_do_not_lose_the_others(monkeypatch, config, db):
+    monkeypatch.setenv("CHAINHOME_WINDY_KEY", KEY)
+    source, asked = Webcams(Config.from_env(), db, None), []
+    monkeypatch.setattr(cameras.time, "time", lambda: 1_798_474_000)
+
+    async def circle(lat, lon, radius, most):
+        asked.append((lat, lon))
+        if len(asked) == 3:
+            raise TimeoutError
+        away = webcam(900) | {"location": {"latitude": 52.5, "longitude": 13.4}}  # Berlin
+        return {len(asked): webcam(len(asked)), 900: away}
+
+    monkeypatch.setattr(source, "circle", circle)
+    batch = asyncio.run(source.collect())
+    assert len(batch.snapshot) == 7 and "PARTIAL, 1 of 6" in batch.note
+    home = source.config
+    assert all(395 < distance_km(home.lat, home.lon, *one) < 405 for one in asked[2:])
 
 
 def test_only_addresses_of_windy_are_opened():

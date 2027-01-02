@@ -123,6 +123,16 @@ def test_page_and_request_in_both_languages(private, db):
     assert english.startswith("Help me solve")
 
 
+def test_whose_mistake_it_is():
+    def said(error):
+        return health.plainly({"error": error, "note": "", "state": "blind"}, "it")
+    address = "url='https://a.it/list?nearby=[lat],[lon],500&limit=50'"
+    assert "di Chainhome" in said(f"ClientResponseError: 400, message='Bad Request', {address}")
+    assert "guasto" in said(f"ClientResponseError: 502, message='Bad Gateway', {address}")
+    assert "ENTSO" not in said("RuntimeError: ENTSO-E answers 599") and "guasto" in said(
+        "RuntimeError: ENTSO-E answers 599")
+
+
 def test_a_healthy_source_has_details_and_no_request(config, db):
     db.store("broken", Batch(note="fine"), private=False)
     [(_, text)] = ask(config, db, "/status", lang="en")

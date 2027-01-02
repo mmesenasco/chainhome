@@ -251,6 +251,8 @@ CAUSES: tuple[tuple[str, str, str], ...] = (
      "La chiave o l’accesso sono rifiutati."),
     (r"timeout|timed out|\b504\b", "It takes too long to answer.",
      "Ci mette troppo a rispondere."),
+    (r"\b4(?:00|22)\b", "The request is refused: the mistake is in this program.",
+     "La richiesta è rifiutata: l’errore è di Chainhome, non della fonte."),
     (r"\b5\d\d\b", "The site of the source is broken.", "Il sito della fonte è guasto."),
     (r"\b404\b", "The page of the data is not there any more.",
      "La pagina dei dati non c’è più."),
@@ -263,8 +265,9 @@ def plainly(state: dict[str, Any], lang: str) -> str:
     it, error, note = lang == "it", state["error"] or "", state["note"] or ""
     if error:
         said = "La risposta non è quella attesa." if it else "The answer is not the expected one."
+        bare = re.sub(r"https?://[^\s'\"]+", "", error)  # an address can hold any number
         for pattern, english, italian in CAUSES:
-            if re.search(pattern, error, re.I):
+            if re.search(pattern, bare, re.I):
                 left = re.search(r"waiting (\d+)", error)
                 wait = (f" tra {_span(int(left[1]), WORDS[lang])}" if it
                         else f" in {_span(int(left[1]), WORDS[lang])}") if left else ""
