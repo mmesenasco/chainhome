@@ -1,6 +1,8 @@
 // Labels beside the marks, as on the screen of a controller: a small box tied to its mark by
 // a line, that looks for a free place around it. Where there is no room only the code stays, then
 // nothing; the mark under the pointer always shows all of it.
+import { paintSign, plated, wideOf } from "./signs.js";
+
 const INK = "#F1F4F6", DIM = "#C2CACE", BOX = "rgb(11 13 15 / .9)", FONT = "Archivo, system-ui, sans-serif";
 const PAD = 7, LINE = 17, NEAR = 20, FAR = 46;
 // Up and to the right first, as controllers have it; then around, near and further away.
@@ -47,9 +49,15 @@ export function tagsOn(map, walls, back = BOX) {
   let items = [], shown = new Map(), under = null, blocks = [], version = 0, last = "";
   const font = (weight, size) => `${weight} ${size}px ${FONT}`;
   const wide = (text, f) => { pen.font = f; return pen.measureText(text).width; };
+  // The road leaves the words and stands beside them as its sign.
+  const plate = (t, id) => {
+    if (!t) return t; const code = plated(t.code, id), kind = plated(t.kind || "", id), small = plated(t.short || "", id), road = code.roads[0] || kind.roads[0] || ""; if (!road) return t;
+    const [first, second] = code.text ? [code.text, kind.text] : [kind.text, ""];
+    return { ...t, road, code: first ? first[0].toUpperCase() + first.slice(1) : "", kind: second, short: small.text };
+  };
   const measure = (t) => {
-    const head = wide(t.code, font(700, 14)) + (t.kind ? 8 + wide(t.kind, font(500, 12.5)) : 0), rows = [t.who, t.move].filter(Boolean);
-    return [[Math.ceil(Math.max(head, ...rows.map((r) => wide(r, font(500, 13)))) + PAD * 2 + 3), PAD * 2 + LINE * (1 + rows.length) - 3], [Math.ceil(wide(t.short || t.code, font(700, 13)) + 13), 21]];
+    const head = wide(t.code, font(700, 14)) + (t.kind ? 8 + wide(t.kind, font(500, 12.5)) : 0), rows = [t.who, t.move].filter(Boolean), more = t.road ? wideOf(t.road, 32) + 8 : 0, less = t.road ? wideOf(t.road, 24) + 7 : 0;
+    return [[Math.ceil(Math.max(head, ...rows.map((r) => wide(r, font(500, 13)))) + PAD * 2 + 3 + more), Math.max(t.road ? 42 : 0, PAD * 2 + LINE * (1 + rows.length) - 3)], [Math.ceil(wide(t.short || t.code, font(700, 13)) + 13 + less), t.road ? 30 : 21]];
   };
   const draw = () => {
     const { clientWidth: w, clientHeight: h } = map.getContainer(), ratio = Math.min(devicePixelRatio, 2);
@@ -74,19 +82,20 @@ export function tagsOn(map, walls, back = BOX) {
       if (i.id === under) { pen.strokeStyle = i.color; pen.stroke(); }
       pen.fillStyle = i.color; pen.fillRect(l, t + 4, 2.5, b - t - 8);
       pen.fillStyle = INK;
-      if (s.size) { pen.font = font(700, 13); pen.fillText(i.tag.short || i.tag.code, l + 8, t + 15); continue; }
-      let y = t + PAD + 11; const x = l + PAD + 3;
+      if (s.size) { const on = i.tag.road; if (on) paintSign(pen, on, l + 6, t + 3, 24); pen.fillStyle = INK; pen.font = font(700, 13); pen.fillText(i.tag.short || i.tag.code, l + 8 + (on ? wideOf(on, 24) + 5 : 0), t + (on ? 19.5 : 15)); continue; }
+      const rows = [[i.tag.who, DIM], [i.tag.move, INK]].filter(([row]) => row), tall = LINE * (1 + rows.length) - 3, x = l + PAD + 3 + (i.tag.road ? wideOf(i.tag.road, 32) + 8 : 0); let y = t + (b - t - tall) / 2 + 11;
+      if (i.tag.road) { paintSign(pen, i.tag.road, l + PAD + 2, t + (b - t - 32) / 2, 32); pen.fillStyle = INK; }
       pen.font = font(700, 14); pen.fillText(i.tag.code, x, y);
       if (i.tag.kind) { const at = x + pen.measureText(i.tag.code).width + 8; pen.font = font(500, 12.5); pen.fillStyle = DIM; pen.fillText(i.tag.kind, at, y); }
       pen.font = font(500, 13);
-      for (const [row, ink] of [[i.tag.who, DIM], [i.tag.move, INK]]) if (row) { y += LINE; pen.fillStyle = ink; pen.fillText(row, x, y); }
+      for (const [row, ink] of rows) { y += LINE; pen.fillStyle = ink; pen.fillText(row, x, y); }
     }
   };
   const again = () => { version++; blocks = items.length ? walls() : []; draw(); };
   map.on("render", draw); map.on("resize", again); map.on("moveend", again);
   document.fonts?.ready.then(() => { for (const i of items) { i.sizes = i.tag && measure(i.tag); i.fullSizes = null; } again(); });
   return {
-    set(marks) { items = marks.map((m) => ({ id: m.id, at: m.at, color: m.color, tag: m.tag, full: m.full, small: m.tag?.small, mute: !m.tag, sizes: m.tag ? measure(m.tag) : [] })); if (!items.some((i) => i.id === under)) under = null; again(); },
+    set(marks) { items = marks.map((x) => ({ ...x, tag: plate(x.tag, x.id), full: plate(x.full, x.id) })).map((m) => ({ id: m.id, at: m.at, color: m.color, tag: m.tag, full: m.full, small: m.tag?.small, mute: !m.tag, sizes: m.tag ? measure(m.tag) : [] })); if (!items.some((i) => i.id === under)) under = null; again(); },
     again,
     // The mark whose label is at this point of the map.
     find({ x, y }) { for (const [id, s] of shown) if (x >= s.at[0] && x <= s.at[2] && y >= s.at[1] && y <= s.at[3]) return id; return null; },

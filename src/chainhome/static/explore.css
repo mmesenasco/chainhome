@@ -76,7 +76,7 @@ svg { flex: none; fill: none; stroke: currentcolor; stroke-width: 2; stroke-line
 .items > .down { color: var(--mid); }
 .item { width: 100%; min-height: 44px; padding: 7px 8px; margin-left: -8px; border: 0; border-radius: 3px; background: none; text-align: left; display: flex; gap: 11px; font-size: 16px; line-height: 1.32; }
 button.item:hover { background: var(--chip); }
-.item i { flex: none; width: 11px; height: 11px; margin-top: 5px; border-radius: 99px; }
+.item i:not(.emblem) { flex: none; width: 11px; height: 11px; margin-top: 5px; border-radius: 99px; }
 .item small { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--dim); font-size: 15px; }
 .item b { display: block; font-weight: 600; }
 .next { flex: none; min-height: 46px; padding: 0 16px; border: 0; border-radius: 3px; background: var(--chip); color: var(--tint); font-weight: 600; font-size: 16px; display: flex; align-items: center; justify-content: space-between; }
@@ -203,3 +203,8 @@ body > .wind-box { position: fixed; right: 24px; bottom: 34px; background: var(-
 .tags { position: absolute; inset: 0; pointer-events: none; }
 .sheet-table td:nth-child(2) { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 760px) { .pages { width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .pages a { padding: 0 9px; font-size: 15.5px; } }
+
+/* The signs of the roads and the icons of the events, as on the other pages. */
+.shield { flex: none; vertical-align: middle; } .shield text, .shield rect { stroke: none; } .emblem { flex: none; width: 27px; height: 27px; display: grid; place-items: center; border: 1.5px solid currentColor; background: #0b0d0f; } .emblem svg { stroke-width: 2.2; } .plates { flex: none; display: flex; gap: 4px; } .plate { display: flex; align-items: center; gap: 12px; }
+.item .plates, .stories .plates { margin-left: auto; } .item > i.emblem { border-radius: 0; }
+.chart.sheet-table svg.shield { display: inline-block; width: 26px; height: 26px; vertical-align: middle; }

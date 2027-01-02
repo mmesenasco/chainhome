@@ -1,5 +1,6 @@
 // The thematic paths: a cover, six themes, four steps each. Everything is chosen here so that
 // the reader only has to go forward. The page for experts stays at "/".
+import { plated, shields } from "./signs.js";
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
 import { choice, dayNow, style, look, leaveOut } from "./relief.js";
 import { dayAt } from "./past.js";
@@ -7,7 +8,7 @@ import { FARTHEST, FIRST, NEAREST, RADAR, bandAt, compose, reachAt, reachWords, 
 import { tagsOn } from "./tags.js";
 import { TONES, picture, trainFeatures } from "./symbols.js";
 import { compass, windBox, windOn } from "./wind.js";
-import { content, el, enrich, icon } from "./card.js";
+import { content, el, emblem, enrich, icon } from "./card.js";
 import { nav } from "./nav.js";
 import { FIXED, URLS, wet } from "./feed.js";
 import { L, LOCALE, THEMES, around, clock, compared, houseLevel, km, setCentre, setClock, skyline, when } from "./themes.js";
@@ -303,8 +304,8 @@ function stages() {
     if (on && doc) {
       const body = el("div", { className: "items" }, past != null ? el("p", { className: "down", textContent: `${L("Com’era ", "As it was ")}${when(past)}` }) : "", doc.down ? el("p", { className: "down", textContent: doc.down }) : "");
       for (const item of doc.items) {
-        const row = el(item.at || item.links ? "button" : "div", { className: "item" }, el("i"), el("span", {}, el("b", { textContent: item.title }), el("small", { textContent: item.detail || "" })));
-        row.firstChild.style.background = colour(item.tone, theme);
+        const row = el(item.at || item.links ? "button" : "div", { className: "item" }, item.at ? emblem(item) : el("i"), el("span", {}, el("b", { textContent: plated(item.title, item.id).text }), el("small", { textContent: item.detail || "" })), plated(item.title, item.id).roads.length ? shields(plated(item.title, item.id).roads, 32) : "");
+        row.firstChild.style[row.firstChild.className === "emblem" ? "color" : "background"] = colour(item.tone, theme);
         if (item.at || item.links) row.onclick = () => choose(doc.marks.find((m) => m.id === item.id) || item, true);
         body.append(row);
       }
@@ -532,7 +533,7 @@ function pick(m) {
   box.style.setProperty("--tint", view.theme.color);
   const close = el("button", { className: "close", ariaLabel: L("Chiudi", "Close") }, icon(CLOSE, 20)), more = el("div", { className: "chips" });
   close.onclick = () => pick(null);
-  box.replaceChildren(close, el("h2", { textContent: m.title }), el("p", { textContent: m.detail || "" }), ...content(m, pick), more);
+  box.replaceChildren(close, el("h2", { className: "plate" }, plated(m.title, m.id).roads.length ? shields(plated(m.title, m.id).roads, 44) : "", el("span", { textContent: plated(m.title, m.id).text })), el("p", { textContent: m.detail || "" }), ...content(m, pick), more);
   box.scrollTop = 0;
   enrich(m, box, () => chosen === m);
   if (m.at && past == null) neighbours(m, more);

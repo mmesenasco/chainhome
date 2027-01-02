@@ -143,7 +143,7 @@ class Changes:
     def rivers(self) -> None:
         for r in self.db.rows("SELECT * FROM places WHERE series LIKE 'level_m/%'"):
             away = self.km(r["lat"], r["lon"])
-            if away > REACH:
+            if away > NEAR_RIVER:  # as far as the tile of the rivers looks
                 continue
             found = self.pair(r["source"], r["series"], 3 * 3600)
             if not found:
@@ -151,11 +151,12 @@ class Changes:
             (before, after, ts), about = found, json.loads(r["data"] or "{}")
             limits = [v for v in about.get("thresholds") or [] if v is not None]
             old, new = (sum(v >= x for x in limits) for v in (before, after))
-            if old == new and (away > NEAR_RIVER or abs(after - before) < RISE):
+            if old == new and abs(after - before) < RISE:
                 continue
             way = "worse" if after > before else "better"
             self.add("river", way, at=ts, old=round(before, 2), new=round(after, 2),
-                     lat=r["lat"], lon=r["lon"], name=r["name"], river=about.get("river"),
+                     lat=r["lat"], lon=r["lon"], name=r["name"], series=r["series"],
+                     river=about.get("river"),
                      level=new, was=old, grave=new if way == "worse" else 0)
 
     def weather(self) -> None:

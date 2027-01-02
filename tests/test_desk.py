@@ -16,7 +16,9 @@ NODE = shutil.which("node")
 SETUP = """
 Object.defineProperty(globalThis, "navigator",
   { value: { language: "it-IT" }, configurable: true });
-const made = () => ({ style: {}, dataset: {}, setAttribute() {}, append() {}, replaceChildren() {},
+const made = () => ({ style: {}, dataset: {}, firstChild: { style: {} }, setAttribute() {},
+  append() {},
+  replaceChildren() {},
   addEventListener() {}, classList: { add() {}, toggle() {} } });
 globalThis.document = { createElement: made, createElementNS: made };
 const { NEEDS, counts, facts, find, rough, situationsAt, step, understand, why } =
@@ -285,10 +287,11 @@ def test_the_words_of_the_changes(tmp_path):
         say({ what: "river", way: "worse", old: 0.8, new: 1.2, was: 0, level: 1, grave: 1,
           river: "Scrivia", name: "Serravalle" })]));
     """)
-    assert out[0] == ["A10 chiusa", "Tratto chiuso tra X e Y", "bad", "nuovo"]
+    assert out[0] == ["Strada chiusa, A10", "Tratto chiuso tra X e Y", "bad", "nuovo"]
     assert out[1][:3] == ["Neve o ghiaccio: A5, A32", "2 strade", "mid"]
-    assert out[2] == ["Treni in ritardo", "da 9 a 2", "ok", "migliora"]
-    assert out[3][1] == "da 0,8 a 1,2 m, sopra la prima soglia"
+    assert out[2] == ["Meno treni in ritardo", "da 9 a 2", "ok", "migliora"]
+    assert out[3][0] == "Scrivia in salita a Serravalle"
+    assert out[3][1] == "da 0,8 a 1,2 m, sopra la soglia di attenzione"
 
 
 @pytest.mark.skipif(not NODE, reason="needs node")
@@ -479,3 +482,69 @@ def test_the_weather_of_home_has_hours_and_days(tmp_path):
     assert (out["first"], out["n"], out["days"]) == (2, 47, 6)  # what is over is not shown
     assert (out["own"], out["old"], out["none"]) == (4.2, None, None)
     assert out["sky"] == ["sun", "cloud", "fog", "rain", "snow", "storm"]
+
+
+@pytest.mark.skipif(not NODE, reason="needs node")
+def test_a_card_tells_what_its_tile_tells(tmp_path):
+    out = run(tmp_path, """
+      const gauge = (series, name, km, value, over, river) => ({ type: "Feature", geometry: at(km),
+        properties: { kind: "level_m", series, name, river, value, over, ts: now - 600,
+        change_1h: 0, thresholds: [1, 2, 3] } });
+      const cut = (name, km, customers) => ({ type: "Feature", geometry: at(km), properties: {
+        entity: name, name, customers, province: "AL", fault: true, since: now - 900 } });
+      const gust = (name, km, kmh, g) => ({ type: "Feature", geometry: at(km), properties: {
+        entity: name, name, kmh, gust: g, from: 90, ts: now - 600 } });
+      const d = { stations: fc(gauge("a", "Guazzora Scrivia", 12, 0.8, 0, "Scrivia"),
+          gauge("b", "Pradella", -90, 1.5, 1), gauge("c", "Vetto", 150, 2.5, 2)),
+        cuts: fc(cut("Novi", 10, 30), cut("Ivrea", 80, 500), cut("Roma", -400, 9000)),
+        windStations: fc(gust("Novi", 10, 20, 25), gust("Giovi", -40, 15, 80)) };
+      const card = (id) => step(id).build({ ...d, wide: 170 }, home);
+      const tile = (id) => tell(id, d, home, { doc: null, brief: "" });
+      const r = card("water/rivers"), c = card("energy/cuts"), w = card("water/wind");
+      console.log(JSON.stringify({
+        rivers: [tile("water/rivers").value, r.brief, r.items.map((m) => [m.title, m.group || ""])],
+        named: r.marks.map((m) => m.tag?.code || null),
+        cuts: [tile("energy/cuts").value, c.brief, c.items.map((m) => m.title)],
+        wind: [tile("water/wind").value, w.brief] }));
+    """)
+    tile, brief, items = out["rivers"]
+    assert tile == "1" and brief == "1 sopra soglia"
+    assert [t for t, g in items[:2]] == ["Fiume a Pradella", "Scrivia, Guazzora"]
+    assert items[2][0] == "Fiume a Vetto" and "Oltre 110 km" in items[2][1]
+    assert set(out["named"]) == {"Scrivia", "Pradella", "Vetto"}
+    assert out["cuts"][0] == "530" and out["cuts"][1].startswith("530 utenze")
+    assert out["cuts"][2][:2] == ["Guasto a Novi", "Guasto a Ivrea"]
+    assert out["wind"] == ["80 km/h", "raffiche fino a 80 km/h"]
+
+
+@pytest.mark.skipif(not NODE, reason="needs node")
+def test_roads_are_told_by_their_sign(tmp_path):
+    out = run(tmp_path, """
+      const { apart, ground, iconOf, plated } = await import("./signs.js");
+      const events = { type: "FeatureCollection", features: [
+        notice("1", 20, "accident", "A7"), notice("2", 30, "works", "A7"),
+        notice("3", 40, "accident", "A26")] };
+      const doc = step("travel/roads").build({ events, wide: 170 }, home);
+      const of = (title, id, kind) => iconOf({ title, id, kind });
+      console.log(JSON.stringify({ said: apart("Nebbia, A15 Parma-La Spezia"),
+        more: [apart("Coda, A26"), apart("Nebbia sulla A15"), apart("SS12 chiusa"),
+          apart("Neve: T1, SS42"), apart("Coda, A10 Genova-Ventimiglia, verso Savona")],
+        none: apart("FA18 in volo, SAS 12"), river: plated("Rubiera SS 9", "river-1").roads,
+        icons: [of("Incidente, A7", "road-1"), of("Coda", "jam-1"), of("Nebbia", "road-2"),
+          of("Guasto a Fiumara", "cut-1"), of("Zurigo → La Spezia", "train-1"),
+          of("Avviso", "road-3"), iconOf({ id: "road-6", title: "Avviso",
+            detail: "Oggetti in carreggiata all’uscita" }), of("Veicolo fermo", "road-4"),
+          of("Lavori", "road-5")],
+        same: ground("A7") === ground("A26"), other: ground("A7") === ground("SS35"),
+        ways: doc.ways.map((w) => [w.name, w.told.length]) }));
+    """)
+    assert out["said"] == {"text": "Nebbia", "roads": ["A15"]}
+    assert [m["text"] for m in out["more"]] == [
+        "Coda", "Nebbia", "Chiusa", "Neve", "Coda, verso Savona"]
+    assert out["more"][3]["roads"] == ["T1", "SS42"]
+    assert out["none"]["roads"] == [] and out["river"] == []
+    assert out["icons"] == ["crash", "queue", "fog", "power", "train", "notice", "hazard",
+                            "stopped", "works"]
+    assert out["same"] and not out["other"]
+    ways = dict(out["ways"])
+    assert ways["A7"] == 2 and ways["A26"] == 1 and ways["A21"] == 0
