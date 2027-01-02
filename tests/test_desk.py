@@ -196,7 +196,7 @@ def test_panels_say_what_the_north_west_is_doing(tmp_path):
         km: [(north[1] - 45) * 111.2, (old[1] - 45) * 111.2],
         wall: wall.map((w) => [w.m.id, w.name]) }));
     """)
-    assert out["cuts"]["value"] == "750" and out["cuts"]["tone"] == "mid"
+    assert out["cuts"]["value"] == "750" and out["cuts"]["tone"] == ""  # a common day
     assert out["fog"] == "1" and out["none"]
     assert out["stream"] == ["Nebbia, A7 Milano-Genova", "Guasto elettrico a Asti",
                              "Guasto elettrico a Novi"]
@@ -401,3 +401,81 @@ def test_how_a_power_cut_is_going(tmp_path):
     assert out["down"].startswith("in calo: 45 alle") and ", erano 596 alle" in out["down"]
     assert out["up"].startswith("in aumento: 300 alle") and out["up"].endswith("prima 100")
     assert out["flat"].startswith("stabile dalle")
+
+
+@pytest.mark.skipif(not NODE, reason="needs node")
+def test_tiles_say_how_much_and_where(tmp_path):
+    out = run(tmp_path, """
+      const { gathered } = await import("./panels.js");
+      const { lineOf, worstLine } = await import("./lines.js");
+      const cut = (name, lat, customers, province) => ({ type: "Feature",
+        geometry: { type: "Point", coordinates: [8.8, lat] },
+        properties: { name, customers, province, fault: true } });
+      const train = (late, ...stops) => ({ late, from: stops[0], to: stops.at(-1),
+        stops: stops.map((s, i) => [s, now + (i - 0.5) * 1800]) });
+      const genoa = (late) => train(late, "Milano Centrale", "Pavia", "Voghera", "Tortona",
+        "Genova Piazza Principe");
+      const turin = (late) => train(late, "Torino Porta Nuova", "Asti", "Alessandria",
+        "Genova Brignole");
+      const cuts = fc(cut("Novi", 44.76, 300, "Alessandria"));
+      const usual = (level) => tell("energy/cuts", { cuts, normal: { measures: [
+        { key: "no_power", level, usual: 100, value: 300 }] } }, home, { doc: null, brief: "" });
+      console.log(JSON.stringify({
+        near: gathered([cut("Novi", 44.76, 300, "AL"), cut("Gavi", 44.69, 200, "AL"),
+          cut("Asti", 45.9, 100, "AT")]),
+        wide: gathered([cut("A", 44, 100, "Cuneo"), cut("B", 44.3, 90, "Cuneo"),
+          cut("C", 45, 80, "Torino"), cut("D", 45.5, 80, "Novara")]),
+        lines: [lineOf(genoa(0), now), lineOf(turin(0), now),
+          lineOf(train(0, "Lecce", "Bari"), now)],
+        worst: worstLine([genoa(6), genoa(0), turin(7), turin(40), turin(0)], now),
+        more: usual(1).line, same: usual(0).line }));
+    """)
+    assert out["near"]["place"] == "entro 10 km da Novi" and round(out["near"]["share"]) == 83
+    assert out["wide"]["place"] == "in provincia di Cuneo"
+    assert out["lines"] == ["Milano-Genova", "Torino-Genova", None]
+    assert (out["worst"]["name"], out["worst"]["late"], out["worst"]["all"]) == (
+        "Torino-Genova", 2, 3)
+    assert out["more"].endswith("3 volte il solito") and out["same"].endswith("come al solito")
+
+
+@pytest.mark.skipif(not NODE, reason="needs node")
+def test_warnings_tell_first_what_is_feared(tmp_path):
+    out = run(tmp_path, """
+      const day = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("sv-SE");
+      const warning = (zone, km, severity, n, risks) => ({ type: "Feature", geometry: at(km),
+        properties: { uid: zone + n, kind: "weather_alert", ts: now - 3600, zone, severity,
+          valid: day(n), risks } });
+      const both = { hydraulic: 2, hydrogeological: 1, thunderstorm: 0 };
+      const many = Array.from({ length: 9 }, (_, i) => warning(`Z${i}`, 60 + i, 1, 0,
+        { hydraulic: 1 }));
+      const events = fc(...many, warning("Scrivia", 20, 2, 0, both),
+        warning("Scrivia", 20, 2, 1, both));
+      const doc = step("water/alerts").build({ events }, home);
+      console.log(JSON.stringify({ n: doc.items.length, first: doc.items[0], brief: doc.brief }));
+    """)
+    first = out["first"]
+    assert out["n"] == 10 and out["brief"] == "10 zone"
+    assert first["title"] == "Fiumi" and first["end"] == "oggi e domani"
+    assert first["detail"].startswith("Scrivia, a 20 km") and "frane" in first["detail"]
+    assert first["group"] == "Allerta arancione, 1 zona" and first["flag"] == "#ff9a3d"
+
+
+@pytest.mark.skipif(not NODE, reason="needs node")
+def test_the_weather_of_home_has_hours_and_days(tmp_path):
+    out = run(tmp_path, """
+      const { choose, sky } = await import("./homeweather.js");
+      const hours = Array.from({ length: 49 }, (_, i) => ({ ts: now - 7200 + i * 3600, temp: i }));
+      const days = Array.from({ length: 7 }, (_, i) => ({ ts: now - 90000 + i * 86400, min: 0,
+        max: 5 }));
+      const week = fc({ type: "Feature", geometry: at(0), properties: { ts: now, hours, days } });
+      const station = (ago) => fc({ type: "Feature", geometry: at(0),
+        properties: { ts: now - ago, temp: 4.2 } });
+      const w = choose({ week, station: station(300) });
+      const old = choose({ week, station: station(9000) });
+      console.log(JSON.stringify({ first: w.hours[0].temp, n: w.hours.length, days: w.days.length,
+        own: w.own?.temp, old: old.own, none: choose({}), sky: [0, 3, 45, 61, 75, 95].map((c) =>
+          sky(c)[0]) }));
+    """)
+    assert (out["first"], out["n"], out["days"]) == (2, 47, 6)  # what is over is not shown
+    assert (out["own"], out["old"], out["none"]) == (4.2, None, None)
+    assert out["sky"] == ["sun", "cloud", "fog", "rain", "snow", "storm"]

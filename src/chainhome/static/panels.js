@@ -2,6 +2,8 @@
 // small drawing of it. Each opens the step of the guided paths that tells the whole.
 import { L, LOCALE, clock, km, now } from "./themes.js";
 import { el } from "./card.js";
+import { worstLine } from "./lines.js";
+import { trainAt } from "./symbols.js";
 
 const HOUR = 3600, DAY = 24 * HOUR, list = (doc) => doc?.features || [], spot = (f) => f.geometry.coordinates;
 const number = (v, d = 0) => v.toLocaleString(LOCALE, { maximumFractionDigits: d }).replace("-", "−");
@@ -33,6 +35,15 @@ export function level(value, limits) {
 }
 const SKY = (code) => (code == null ? "" : code <= 1 ? L("sereno", "clear") : code === 2 ? L("poco nuvoloso", "partly cloudy") : code === 3 ? L("coperto", "overcast") : code <= 48 ? L("nebbia", "fog") : code <= 57 ? L("pioviggine", "drizzle") : code <= 67 ? L("pioggia", "rain") : code <= 77 ? L("neve", "snow") : code <= 82 ? L("rovesci", "showers") : code <= 86 ? L("neve", "snow") : L("temporale", "storm"));
 
+// Where most of a power cut is: around one town when half of it or more is within ten km of it,
+// otherwise in the province that has most of it.
+export function gathered(cuts) {
+  const sum = cuts.reduce((n, f) => n + f.properties.customers, 0); if (!sum) return null;
+  const added = cuts.map((f) => ({ f, n: cuts.filter((g) => km(spot(f), spot(g)) <= 10).reduce((n, g) => n + g.properties.customers, 0) })).sort((a, b) => b.n - a.n || b.f.properties.customers - a.f.properties.customers)[0], by = new Map();
+  for (const f of cuts) by.set(f.properties.province, (by.get(f.properties.province) || 0) + f.properties.customers);
+  const [province, most] = [...by].sort((a, b) => b[1] - a[1])[0];
+  return added.n >= sum / 2 || !province ? { share: added.n / sum * 100, place: L(`entro 10 km da ${added.f.properties.name}`, `within 10 km of ${added.f.properties.name}`) } : { share: most / sum * 100, place: L(`in provincia di ${province}`, `in the province of ${province}`) };
+}
 // ---- what each tile says ----
 // draw() gets the data, home and the answer of its step: { value, line, tone, art }. Without draw the
 // answer of the step is shown as it is.
@@ -50,9 +61,12 @@ const OWN = {
     return { value: ill.length ? String(ill.length) : L("libere", "clear"), line: ill.length ? L(ill.length === 1 ? "autostrada con problemi" : "autostrade con problemi", ill.length === 1 ? "motorway in trouble" : "motorways in trouble") : L("nessun problema serio", "no serious trouble"), tone: ill.some((w) => w.tone === "bad") ? "bad" : ill.length ? "mid" : "", art: rows(chips, ill[0] ? el("p", { textContent: `${ill[0].name}: ${ill[0].text}` }) : "") };
   },
   "travel/trains"(d) {
-    const all = (d.running?.trains || []).filter((t) => t.stops.some(([, ts]) => ts > now())), late = all.filter((t) => t.late >= 5).sort((a, b) => b.late - a.late); if (!d.running) return null;
-    const share = (test) => all.filter(test).length / (all.length || 1) * 100, bar = el("i", { className: "parts" }, ...[["ok", (t) => !(t.late >= 5)], ["mid", (t) => t.late >= 5 && t.late < 30], ["bad", (t) => t.late >= 30]].map(([name, test]) => { const b = el("b", { className: name }); b.style.width = `${share(test)}%`; return b; }));
-    return { value: String(all.length), line: L("in viaggio adesso", "on the way now"), tone: late.some((t) => t.late >= 30) ? "bad" : late.some((t) => t.late >= 15) ? "mid" : "", art: rows(bar, el("p", { textContent: late.length ? L(`${late.length} in ritardo, il peggiore ${late[0].late} min`, `${late.length} late, the worst ${late[0].late} min`) : L("Tutti in orario", "All on time") })) };
+    if (!d.running) return null;
+    // A share says more than a number; then where: the line with most trains late.
+    const t = now(), all = d.running.trains.filter((x) => { const at = trainAt(x, d.running.ways, t); return at && inside(at); }), late = all.filter((x) => x.late >= 5).sort((a, b) => b.late - a.late); if (!all.length) return { value: "0", line: L("treni in viaggio adesso", "trains on the way now"), tone: "" };
+    const share = (test) => all.filter(test).length / all.length * 100, pc = share((x) => x.late >= 5), bar = el("i", { className: "parts" }, ...[["ok", (x) => !(x.late >= 5)], ["mid", (x) => x.late >= 5 && x.late < 30], ["bad", (x) => x.late >= 30]].map(([name, test]) => { const b = el("b", { className: name }); b.style.width = `${share(test)}%`; return b; })), worst = worstLine(late.length ? all : [], t), [top] = late;
+    return { value: `${number(pc)}%`, line: L(`dei treni in ritardo, ${late.length} su ${all.length}`, `of the trains late, ${late.length} of ${all.length}`), tone: pc >= 30 && late.length >= 5 ? "bad" : pc >= 15 && late.length >= 3 || top?.late >= 30 ? "mid" : "",
+      art: rows(bar, worst?.late > 1 ? el("p", { textContent: L(`Di più sulla ${worst.name}: ${worst.late} su ${worst.all}`, `Most on ${worst.name}: ${worst.late} of ${worst.all}`) }) : "", el("p", { textContent: top ? L(`Il peggiore: +${top.late} min, per ${top.to}`, `The worst: +${top.late} min, to ${top.to}`) : L("Tutti in orario", "All on time") })) };
   },
   "water/rivers"(d, home) {
     const all = near(list(d.stations).filter((f) => f.properties.kind === "level_m" && f.properties.value < 20 && !/diga|lago/i.test(f.properties.name) && // not the lakes of the dams, measured from the sea
@@ -74,8 +88,15 @@ const OWN = {
   },
   "energy/cuts"(d) {
     if (!d.cuts) return null;
-    const all = list(d.cuts).filter((f) => f.geometry && inside(spot(f)) && f.properties.fault), sum = all.reduce((n, f) => n + f.properties.customers, 0), top = all.sort((a, b) => b.properties.customers - a.properties.customers).slice(0, 2);
-    return { value: sum ? number(sum) : "0", line: L("utenze senza corrente", "customers without power"), tone: sum >= 5000 ? "bad" : sum >= 500 ? "mid" : "", art: top.length ? rows(...top.map((f) => line("", f.properties.name, number(f.properties.customers)))) : null };
+    const all = list(d.cuts).filter((f) => f.geometry && inside(spot(f)) && f.properties.fault), sum = all.reduce((n, f) => n + f.properties.customers, 0), much = gathered(all), m = (d.normal?.measures || []).find((x) => x.key === "no_power"), known = m?.level != null;
+    const against = known ? (m.level > 0 ? (m.usual >= 1 && m.value / m.usual >= 1.5 ? L(`${number(m.value / m.usual, m.value / m.usual < 10 ? 1 : 0)} volte il solito`, `${number(m.value / m.usual, m.value / m.usual < 10 ? 1 : 0)} times the usual`) : L("più del solito", "more than usual")) : m.level < 0 ? L("meno del solito", "less than usual") : L("come al solito", "as usual")) : "";
+    return { value: sum ? number(sum) : "0", line: `${L("utenze senza corrente", "customers without power")}${against ? `, ${against}` : ""}`, tone: sum >= 5000 && (!known || m.level > 0) ? "bad" : known ? (m.level > 0 ? "mid" : "") : sum >= 1500 ? "mid" : "",
+      art: much ? rows(el("i", { className: "parts" }, ...[["mid", much.share], ["rest", 100 - much.share]].map(([c, v]) => { const b = el("b", { className: c }); b.style.width = `${v}%`; return b; })), el("p", { textContent: L(`Il ${number(much.share)}% ${much.place}`, `${number(much.share)}% ${much.place}`) })) : null };
+  },
+  "water/wind"(d, home, got) {
+    const t = now(), all = [...list(d.windStations), ...list(d.weatherNet), ...list(d.piedmont)].filter((f) => f.geometry && f.properties.kmh != null && t - f.properties.ts < 3 * HOUR && inside(spot(f))), gust = (f) => Math.max(f.properties.gust || 0, f.properties.kmh), top = all.reduce((m, f) => (gust(f) > (m ? gust(m) : -1) ? f : m), null); if (!top) return null;
+    const v = gust(top), here = near(all, home, 25)[0];
+    return { value: `${number(v)} km/h`, line: L(`la raffica più forte, ${top.properties.name}`, `the strongest gust, ${top.properties.name}`), tone: v >= 90 ? "bad" : v >= 60 ? "mid" : "", art: here ? rows(el("p", { textContent: L(`Vicino a casa ${number(here.p.kmh)} km/h`, `Near home ${number(here.p.kmh)} km/h`) })) : null };
   },
   "internet/line"(d, home, got) {
     const p = list(d.line)[0]?.properties; if (!p) return null;
@@ -107,10 +128,10 @@ const OWN = {
   "water/alerts"(d) {
     const day = (n) => new Date((now() + n * DAY) * 1000).toLocaleDateString("sv-SE"), worst = (n) => list(d.events).filter((f) => f.properties.kind === "weather_alert" && f.properties.valid === day(n) && f.geometry && inside(spot(f))).sort((a, b) => b.properties.severity - a.properties.severity)[0]?.properties, COLOUR = [L("verde", "green"), L("gialla", "yellow"), L("arancione", "orange"), L("rossa", "red")]; if (!d.events) return null;
     const a = worst(0), b = worst(1), s = a?.severity || 0;
-    return { value: COLOUR[s], line: L("allerta di oggi nel Nord-Ovest", "warning today in the north-west"), tone: ["", "mid", "bad", "bad"][s], art: rows(line(["", "mid", "bad", "bad"][b?.severity || 0], L("Domani", "Tomorrow"), COLOUR[b?.severity || 0])) };
+    return { value: COLOUR[s], line: L("allerta di oggi nel Nord-Ovest", "warning today in the north-west"), tone: ["", "mid", "orange", "bad"][s], art: rows(line(["", "mid", "orange", "bad"][b?.severity || 0], L("Domani", "Tomorrow"), COLOUR[b?.severity || 0])) };
   },
 };
-const MORE = { "water/rain": ["forecasts"], "internet/line": ["line24"] };
+const MORE = { "water/rain": ["forecasts"], "internet/line": ["line24"], "energy/cuts": ["normal"] };
 const NAMES = { "water/rain": L("Meteo a casa", "Weather at home"), "travel/roads": L("Autostrade", "Motorways"), "travel/trains": L("Treni", "Trains"), "energy/cuts": L("Corrente", "Electricity"), "internet/line": "Internet", "internet/online": L("Servizi online", "Online services"), "sky/overhead": L("In volo", "In the air"), "energy/fuels": L("Carburanti", "Fuel"), "energy/power": L("Rete elettrica", "Power grid"), "land/quakes": L("Ultimo terremoto", "Last earthquake"), "water/alerts": L("Protezione Civile", "Civil Protection"), "land/air": L("Aria a casa", "Air at home"), "sea/watch": L("Navi fuori posto", "Ships out of place") };
 export const PANELS = ["water/rain", "travel/roads", "travel/trains", "water/rivers", "water/alerts", "land/air", "travel/fog", "water/wind", "energy/cuts", "sky/overhead", "internet/line", "internet/online", "land/quakes", "land/fires", "water/seen", "energy/fuels", "energy/power", "energy/tariff", "sea/watch"];
 const WIDE = new Set(["water/rain", "travel/roads", "water/rivers"]);

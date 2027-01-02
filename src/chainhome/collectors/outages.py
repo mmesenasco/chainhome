@@ -8,8 +8,12 @@ customer: they are added up by place, and the position is rounded, before anythi
 from __future__ import annotations
 
 import json
+import re
 import time
+import unicodedata
 from datetime import datetime
+from functools import cache
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -23,6 +27,9 @@ FIELDS = ("objectid1,causa_disalimentazione,num_cli_disalim,descrizione_territor
           "provincia,data_interruzione,data_prev_ripristino,dataultimoaggiornamento,"
           "latitudine,longitudine")
 ROME = ZoneInfo("Europe/Rome")
+WEST, EAST, SOUTH, NORTH = 6.6, 10.1, 43.75, 46.5  # the north-west, as the page has it
+SMALL = re.compile(r"(?<=[ '])(?:A|Al|Alla|Con|D|Da|De'|Degli|Dei|Del|Dell|Della|Delle|Dello|Di|E|"
+                   r"In|Lo|Ne'|Sul|Sulla|Sullo)(?=[ '])")
 PAGE, PAGES = 1000, 20
 NEAR = 60  # km
 HOME = 25  # km: the cuts that make one situation
@@ -36,6 +43,49 @@ def clock(text: str | None) -> int | None:
         return int(datetime.strptime(text or "", "%d/%m/%Y %H:%M").replace(tzinfo=ROME).timestamp())
     except ValueError:
         return None
+
+
+def bare(name: str) -> str:
+    """Letters only, without accents; the character that the source has lost becomes a '?'."""
+    text = unicodedata.normalize("NFKD", name.lower())
+    return "".join(c if c.isalnum() else "?" if c == "\ufffd" else "" for c in text)
+
+
+@cache
+def towns() -> dict[str, list[tuple[str, float, float]]]:
+    out: dict[str, list[tuple[str, float, float]]] = {}
+    for name, lat, lon, _ in json.loads(
+            (Path(__file__).parent.parent / "towns.json").read_text("utf-8")):
+        out.setdefault(bare(name), []).append((name, lat, lon))
+    return out
+
+
+def town_name(text: str, lat: float, lon: float) -> str:
+    """'RICC\ufffd DEL GOLFO DI SPEZIA', as it comes, is Riccò del Golfo di Spezia.
+
+    Accented letters arrive already lost: the name is looked for among the towns close by.
+    """
+    key = bare(text)
+    found = towns().get(key, [])
+    if "?" in key:
+        form = re.compile(re.escape(key).replace(r"\?", "."))
+        found = [t for k, some in towns().items() if form.fullmatch(k) for t in some]
+    close = [(distance_km(lat, lon, t[1], t[2]), t[0]) for t in found]
+    if close and min(close)[0] < 25:
+        return min(close)[1]
+    return SMALL.sub(lambda m: m[0].lower(), " ".join(
+        mended(w, lat, lon) if "\ufffd" in w else w.title() for w in text.split()))
+
+
+def mended(word: str, lat: float, lon: float) -> str:
+    """One word that has lost a letter, from the same word in the name of the closest town."""
+    form, best = re.compile(re.escape(bare(word)).replace(r"\?", ".")), (80.0, "")
+    for some in towns().values():
+        for name, *at in some:
+            for w in name.split():
+                if not w.isascii() and form.fullmatch(bare(w)):
+                    best = min(best, (distance_km(lat, lon, *at), w))
+    return best[1] or word.title().replace("\ufffd", "’")
 
 
 def severity(customers: int) -> int:
@@ -80,14 +130,14 @@ class PowerCuts(Collector):
             clock(r["dataultimoaggiornamento"]) or 0 for r in rows) or None)
         total = {True: 0, False: 0}
         close = {True: 0, False: 0}
-        home = 0
+        home = west = 0
         for (town, fault), found in groups.items():
             customers = sum(r["num_cli_disalim"] for r in found)
             lat = round(sum(r["latitudine"] for r in found) / len(found), 2)
             lon = round(sum(r["longitudine"] for r in found) / len(found), 2)
             began = min((t for r in found if (t := clock(r["data_interruzione"]))), default=now)
             ends = [clock(r["data_prev_ripristino"]) for r in found]
-            name = str(found[0]["descrizione_territoriale"] or "").title()
+            name = town_name(str(found[0]["descrizione_territoriale"] or ""), lat, lon)
             km = distance_km(self.config.lat, self.config.lon, lat, lon)
             data = {"layer": "power_cut", "name": name, "province": found[0]["provincia"],
                     "fault": fault, "customers": customers, "since": began,
@@ -100,6 +150,8 @@ class PowerCuts(Collector):
             batch.snapshot.append(Track(entity,
                                         batch.data_ts or now, lat, lon, data))
             total[fault] += customers
+            if fault and SOUTH <= lat <= NORTH and WEST <= lon <= EAST:
+                west += customers
             if km > NEAR:
                 continue
             close[fault] += customers
@@ -114,7 +166,7 @@ class PowerCuts(Collector):
         for fault, word in ((True, "fault"), (False, "works")):
             batch.samples += [Sample(f"{word}/italy", ts, total[fault]),
                               Sample(f"{word}/near", ts, close[fault])]
-        batch.samples.append(Sample("fault/home", ts, home))
+        batch.samples += [Sample("fault/home", ts, home), Sample("fault/nw", ts, west)]
         batch.note = (f"{total[True]} customers without power for faults and {total[False]} for "
                       f"works in Italy, {close[True]} and {close[False]} within {NEAR} km")
         return batch

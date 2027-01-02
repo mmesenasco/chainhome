@@ -37,6 +37,7 @@ class Measure:
 MEASURES = (
     Measure("airliners", "adsb_area", "count/airborne", 60, week=True, near=True),
     Measure("late_trains", "trains", "late", 4, week=True, near=True),
+    Measure("no_power", "power_cuts", "fault/nw", 400, hours=2, near=True),
     Measure("queues", "roads", "count/queue", 4, week=True, near=True),
     Measure("dust", "air", "pm2_5/home", 15, hours=4, near=True),
     Measure("answer", "home_line", "ms", 15, near=True),

@@ -13,6 +13,7 @@ import { background } from "./under.js";
 import { changesList, changesTile } from "./changes.js";
 import { eyes } from "./eyes.js";
 import { nav } from "./nav.js";
+import { homeWeather } from "./homeweather.js";
 import { gradient, windOn } from "./wind.js";
 import { ROWS, choice, clean, layersOf, rowOf } from "./choice.js";
 import { NORTH_WEST, PANELS, ago, glide, inside, more, panel, stream, tell as said, watched } from "./panels.js";
@@ -176,7 +177,7 @@ function paint() {
     if (m.run) { runs.push(m.run); return; }
     features.push(MOVING.includes(m.shape) ? feature(m, `way|${m.shape}|${ink}|${on}`, 5, 0.85) : m.shape === "arrow" ? feature(m, `way|arrow|${ink}|${on}`, 6 - m.size, m.size * 0.8) : sign && m.shape !== "dot" ? feature(m, `thing|${sign}|${ink}|${on}`, 5) : feature(m, `dot||${ink}|${on}`, 6, toned && ink === THING ? 0.75 : 0.9));
   };
-  for (const m of doc?.marks || []) put(m, m.media ? "cameras" : "", true);
+  for (const m of doc?.marks || []) put(m.flag ? { ...m, tone: m.flag } : m, m.media ? "cameras" : "", true);
   if (view?.eye) put(view.eye, "cameras");
   for (const x of asked && found ? found.things : []) put(x.mark, ["cameras", "ships"].includes(x.layer) ? x.layer : "");
   for (const layer of moment ? [] : SHOWN.filter((l) => shown.has(l.id) && extra[l.id])) for (const m of extra[layer.id]) {
@@ -277,7 +278,7 @@ async function openMap(tiles) {
   for (const [id, colour] of [["rails-edge", "#0b0d0f"], ["rails", "#6b777e"], ["rails-ties", "#1d2226"]]) map.setPaintProperty(id, "line-color", colour);
   map.setPaintProperty("rails", "line-width", ["interpolate", ["linear"], ["zoom"], 6, 1, 12, 3]); map.setPaintProperty("rails-ties", "line-width", ["interpolate", ["linear"], ["zoom"], 6, 0.5, 12, 1.8]);
   for (const id of ["labels"]) map.setPaintProperty(id, "text-halo-color", "#0b0d0f");
-  map.tags = tagsOn(map, () => [], "rgb(11 13 15 / .95)");
+  map.tags = tagsOn(map, () => ["rain", "breeze", "stamp"].flatMap((id) => { const n = $(id); if (!n || n.hidden) return []; const r = n.getBoundingClientRect(), m = $("map").getBoundingClientRect(); return [[r.left - m.left, r.top - m.top, r.right - m.left, r.bottom - m.top]]; }), "rgb(11 13 15 / .95)");
   const LAYERS = { layers: ["marks", "moving"] }, under = (p, r) => map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], LAYERS).map((f) => ({ id: f.properties.id, d: Math.hypot(map.project(f.geometry.coordinates).x - p.x, map.project(f.geometry.coordinates).y - p.y) - (marks.get(f.properties.id)?.fact ? 6 : ["home", "point"].includes(f.properties.id) ? -6 : 0) })).sort((a, b) => a.d - b.d)[0]?.id;
   map.on("click", (e) => { const id = under(e.point, 12) || map.tags.find(e.point); if (id === "point") { open(null); return; } if (id === "home") { open({ kind: "point", id: "home", at: home, home: true }); return; } const hit = marks.get(id) || nearTrain(e.point), at = [e.lngLat.lng, e.lngLat.lat]; open(hit ? { kind: "mark", id: hit.mark.id, m: hit.mark, fact: hit.fact } : { kind: "point", id: at.join(), at }); });
   map.on("mousemove", (e) => { const id = under(e.point, 8) || nearTrain(e.point)?.mark.id || null; map.tags.point(id); map.getCanvas().style.cursor = id ? "pointer" : "crosshair"; });
@@ -367,19 +368,36 @@ first_ ? "" : sky,
   paint();
 }
 // One of the lines of the board, whole: what it says, its marks on the map, its charts.
+const list_ = (doc) => doc?.features || [];
 function stepCard(one) {
   const s = step(one.id), fill = (got) => {
     const { doc } = one.answer = got; one.doc = doc;
     if (!doc) { sheet(one, s.name, el("p", { textContent: L("Nessun dato in questo momento.", "No data at the moment.") })); return; }
-    const items = doc.items.map((m) => {
-      const more = m.at || m.rows?.length || m.media || m.board || m.stories, inside = [el("i"), el("span", {}, el("b", { textContent: m.title }), m.detail ? el("small", { textContent: m.detail }) : "")], r = el(more ? "button" : "div", { className: `row ${m.tone || ""}` }, ...inside);
-      r.style.setProperty("--tone", TONE[m.tone] || "#56626a");
+    if (one.id === "water/rain" && !moment) {
+      // The weather of home has a card of its own; the rain of the radar and the lightning stay in it.
+      const risks = (answers.get("water/week")?.doc?.items || []).filter((m) => ["bad", "mid"].includes(m.tone)), live = [...risks, ...doc.items].filter((m) => !/^−?\d+(?:[.,]\d)?°/.test(m.title));
+      Promise.all([gather(["week", "station"]), gather(NEEDS_AROUND)]).then(([d, air]) => {
+        if (!still(one)()) return;
+        const own = homeWeather(d, { live, nearby: list_(d.station).length ? [] : weather(air, home, now()) }), open_ = $("card").querySelector("details")?.open; if (!own) { plainly(); return; }
+        sheet(one, L("Meteo a casa", "Weather at home"), ...own); if (open_) $("card").querySelector("details").open = true; paint();
+      }).catch((error) => { console.warn(error); plainly(); });
+      if (!$("card").querySelector(".sky-now")) sheet(one, L("Meteo a casa", "Weather at home"), el("p", { textContent: L("Carico…", "Loading…") }));
+      return;
+    }
+    plainly();
+    function plainly() {
+    let group = "";
+    const items = doc.items.flatMap((m) => {
+      const more = m.at || m.rows?.length || m.media || m.board || m.stories, inside = [el("i"), el("span", {}, el("b", { textContent: m.title }), m.detail ? el("small", { textContent: m.detail }) : ""), m.end ? el("em", { textContent: m.end }) : ""], r = el(more ? "button" : "div", { className: `row ${m.tone || ""}` }, ...inside);
+      r.style.setProperty("--tone", m.flag || TONE[m.tone] || "#56626a"); if (m.flag) r.classList.add("flag");
       if (more) r.onclick = () => open({ kind: "mark", id: m.id || m.title, m: { id: m.id || m.title, ...m }, fact: all.find((f) => f.id === m.id) });
-      return r;
+      if (!m.group || m.group === group) return [r];
+      group = m.group; const h = el("h3", { className: "band" }, el("i"), group); h.style.setProperty("--tone", m.flag); return [h, r];
     });
     sheet(one, s.name, got.brief && got.brief !== s.name ? el("p", { className: "brief", textContent: got.brief.replace(/^./, (c) => c.toUpperCase()) }) : "", items.length ? el("div", { className: "items" }, ...items) : doc.empty ? el("p", { textContent: doc.empty }) : "", ...(doc.charts || []).filter(Boolean),
       doc.legend?.length ? el("p", { className: "legend" }, ...doc.legend.filter(([t]) => TONE[t] || /^#/.test(t)).map(([t, text]) => { const k = el("span", {}, el("i"), text); k.style.setProperty("--tone", colour(t)); return k; })) : "", doc.more ? el("p", { className: "note", textContent: doc.more }) : "");
     paint();
+    }
   };
   const known = one.answer || answers.get(one.id);
   if (known && !moment) fill(known); else if (!known) sheet(one, s.name, el("p", { textContent: L("Carico…", "Loading…") }));
