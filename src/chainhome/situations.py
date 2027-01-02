@@ -499,10 +499,14 @@ def power(v: View) -> list[Case]:
     ends = [x["until"] for x in cuts if x["until"]]
     # The biggest cut names the situation; the place is where it is.
     top = cuts[0]
-    return [Case("power", "home", level, house, min(x["since"] for x in cuts),
+    began = min(x["since"] for x in cuts)
+    trend = [[ts, round(n)] for ts, n in v.series("power_cuts", "fault/home", DAY)
+             if ts >= began - 1800]
+    return [Case("power", "home", level, house, began,
                  max(x["ts"] for x in cuts), top["lat"], top["lon"], proofs,
                  {"customers": total, "towns": len(cuts), "name": top["name"],
-                  "until": max(ends) if ends else None, "km": round(top["km"])}, quiet=2700)]
+                  "until": max(ends) if ends else None, "km": round(top["km"]),
+                  "trend": trend}, quiet=2700)]
 
 
 def line(v: View) -> list[Case]:

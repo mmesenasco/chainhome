@@ -25,6 +25,8 @@ FIELDS = ("objectid1,causa_disalimentazione,num_cli_disalim,descrizione_territor
 ROME = ZoneInfo("Europe/Rome")
 PAGE, PAGES = 1000, 20
 NEAR = 60  # km
+HOME = 25  # km: the cuts that make one situation
+TREND = 24  # readings of each cut that are kept, half a day
 LEAST = 50  # customers: a fault that leaves out fewer is not told as an event
 
 
@@ -72,10 +74,13 @@ class PowerCuts(Collector):
         # Nothing at all in the whole of Italy is a fault of the map, not a quiet day.
         if not groups:
             raise ValueError("the map of the interruptions is empty")
+        before = {r["entity"]: json.loads(r["data"]).get("trend") or [] for r in self.db.rows(
+            "SELECT entity, data FROM snapshot WHERE source=?", (self.name,))}
         batch = Batch(snapshot=[], data_ts=max(
             clock(r["dataultimoaggiornamento"]) or 0 for r in rows) or None)
         total = {True: 0, False: 0}
         close = {True: 0, False: 0}
+        home = 0
         for (town, fault), found in groups.items():
             customers = sum(r["num_cli_disalim"] for r in found)
             lat = round(sum(r["latitudine"] for r in found) / len(found), 2)
@@ -88,12 +93,17 @@ class PowerCuts(Collector):
                     "fault": fault, "customers": customers, "since": began,
                     # One place may have several repairs: the last one counts, if all are known.
                     "until": max(ends) if all(ends) else None}
-            batch.snapshot.append(Track(f"{town}-{'fault' if fault else 'works'}",
+            entity, ts = f"{town}-{'fault' if fault else 'works'}", batch.data_ts or now
+            if km <= NEAR and fault:  # how many were without power at each reading
+                data["trend"] = [x for x in before.get(entity, []) if began - 1800 <= x[0] < ts
+                                 ][1 - TREND:] + [[ts, customers]]
+            batch.snapshot.append(Track(entity,
                                         batch.data_ts or now, lat, lon, data))
             total[fault] += customers
             if km > NEAR:
                 continue
             close[fault] += customers
+            home += customers if fault and km <= HOME else 0
             if fault and customers >= LEAST:
                 batch.events.append(Event(
                     uid=f"{town}-{began}", kind="power_cut", ts=began, lat=lat, lon=lon,
@@ -104,6 +114,7 @@ class PowerCuts(Collector):
         for fault, word in ((True, "fault"), (False, "works")):
             batch.samples += [Sample(f"{word}/italy", ts, total[fault]),
                               Sample(f"{word}/near", ts, close[fault])]
+        batch.samples.append(Sample("fault/home", ts, home))
         batch.note = (f"{total[True]} customers without power for faults and {total[False]} for "
                       f"works in Italy, {close[True]} and {close[False]} within {NEAR} km")
         return batch

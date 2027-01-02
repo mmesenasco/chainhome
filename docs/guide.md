@@ -178,7 +178,8 @@ The desk, at `/desk`, is for who knows what to look for. It shows the whole nort
 - At the top, how many seconds ago the page read its data.
 - The card of an event starts with a box that has what matters most: what, where, since when, when it should end, how
   serious, who says so. Then the nearest camera and the weather, in the opposite order when the weather may be the cause;
-  the proofs are at the end. Wind and lightning count as a possible cause of a power cut only within 20 km of it and in
+  the proofs are at the end. A power cut also tells how it is going, with the customers counted every half hour (the last
+  twelve hours). Wind and lightning count as a possible cause of a power cut only within 20 km of it and in
   the three hours before.
 - A click on an event opens its card, and marks on the map the camera the card shows: why it is listed, the nearest camera on the same road, the weather measured near
   there, the other events close by, and what was already recorded at that place in the last thirty days (`/api/past`).

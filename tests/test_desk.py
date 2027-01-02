@@ -386,3 +386,18 @@ def test_the_box_of_a_power_cut(tmp_path):
     assert box["Gravità"] == "Lieve, ma vicino a casa"
     assert box["Confermato da"].startswith("e-distribuzione, alle")
     assert out["road"][0] == "Primo segnale" and "grave" not in out["why"]
+
+
+@pytest.mark.skipif(not NODE, reason="needs node")
+def test_how_a_power_cut_is_going(tmp_path):
+    out = run(tmp_path, """
+      const { course, speak } = await import("./situations.js"), say = speak(true);
+      const t = (...v) => v.map((n, i) => [now - (v.length - i) * 1800, n]);
+      console.log(JSON.stringify({ one: course(t(5)), none: say.going(undefined),
+        down: say.going(t(596, 596, 45)), up: say.going(t(100, 300)),
+        flat: say.going(t(200, 596, 596, 590)) }));
+    """)
+    assert out["one"] is None and out["none"] == ""
+    assert out["down"].startswith("in calo: 45 alle") and ", erano 596 alle" in out["down"]
+    assert out["up"].startswith("in aumento: 300 alle") and out["up"].endswith("prima 100")
+    assert out["flat"].startswith("stabile dalle")

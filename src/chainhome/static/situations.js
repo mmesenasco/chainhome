@@ -9,6 +9,12 @@ const SOURCE = { ingv: "INGV", emsc: "EMSC", seismograph: ["Sismografo più vici
   fires: ["Satelliti NASA", "NASA satellites"], fires_now: ["Meteosat", "Meteosat"], storm_cells: ["Meteosat, temporali", "Meteosat, storms"], flood_seen: ["Radar di Sentinel-1, Copernicus", "Radar of Sentinel-1, Copernicus"], local_news: ["Giornali della zona", "Local papers"], adsb_area: ["Aerei in volo", "Aircraft in flight"], adsb_military: ["Aerei militari", "Military aircraft"], power_cuts: "e-distribuzione", home_line: ["Linea di casa", "Line of the house"], atlas: ["Sonde RIPE Atlas", "RIPE Atlas probes"], networks: "IODA", grid: ["Rete elettrica europea", "European grid"], entsoe: "ENTSO-E", plants: ["Centrali, ENTSO-E", "Power plants, ENTSO-E"], rail: "RFI", trains: ["Tabelloni RFI", "Boards of RFI"], strikes: ["Ministero dei Trasporti", "Ministry of Transport"], roads: "CCISS", road_flow: ["Sensori 5T", "Sensors of 5T"], air: ["Stima CAMS", "CAMS estimate"], air_piedmont: "Arpa Piemonte", air_measured: "Arpa Lombardia", noaa_scales: "NOAA", emergencies: ["GDACS e Copernicus", "GDACS and Copernicus"], easa_airspace: "EASA", seveso: ["Elenco Seveso", "Seveso list"], sirens: ["Sirene ucraine", "Ukrainian sirens"], gdelt: "GDELT", openwaters_ais: "AIS", normal: ["Confronto con i giorni scorsi", "Comparison with past days"] };
 export const SHAPE = { quake: "ring", storm: "bolt", flood: "drop", fire: "flame", power: "bolt", line: "house", network: "dot", trains: "train", road: "sign", air: "dot", warning: "sign", grid: "bolt", gnss: "dot", space: "ring", tension: "plane", aircraft: "heli", disaster: "ring" };
 
+// How a power cut is going, from the customers counted at each reading.
+export function course(trend) {
+  const t = (trend || []).slice(-24); if (t.length < 2) return null;
+  const last = t.at(-1), before = t.at(-2), top = t.reduce((a, b) => (b[1] >= a[1] ? b : a));
+  return { points: t, last, top, way: last[1] > before[1] * 1.05 ? "up" : last[1] < top[1] * 0.9 ? "down" : "flat" };
+}
 export function speak(italian) {
   const L = (it, en) => (italian ? it : en), W = (pair) => (Array.isArray(pair) ? pair[italian ? 0 : 1] : pair || ""), locale = italian ? "it-IT" : "en-GB";
   const n = (v, digits = 0) => Number(v).toLocaleString(locale, { maximumFractionDigits: digits }).replace("-", "−");
@@ -68,16 +74,21 @@ export function speak(italian) {
   // What one wants to know first of each situation, in a few lines: what, where, since when, how long
   // still, why, how serious, and who says so.
   const spell = (s) => { const m = Math.max(1, Math.round(s / 60)), h = Math.floor(m / 60), d = Math.floor(h / 24); return d ? L(`${d} ${d === 1 ? "giorno" : "giorni"}`, `${d} ${d === 1 ? "day" : "days"}`) : h ? `${h}\u00a0h${m % 60 ? ` ${m % 60}\u00a0min` : ""}` : `${m}\u00a0min`; };
+  const going = (trend) => {
+    const c = course(trend); if (!c) return "";
+    return c.way === "up" ? L(`in aumento: ${n(c.last[1])} alle ${clock(c.last[0])}, prima ${n(c.points.at(-2)[1])}`, `growing: ${n(c.last[1])} at ${clock(c.last[0])}, ${n(c.points.at(-2)[1])} before`)
+      : c.way === "down" ? L(`in calo: ${n(c.last[1])} alle ${clock(c.last[0])}, erano ${n(c.top[1])} alle ${clock(c.top[0])}`, `falling: ${n(c.last[1])} at ${clock(c.last[0])}, ${n(c.top[1])} at ${clock(c.top[0])}`) : L(`stabile dalle ${clock(c.points.find((p, i) => c.points.slice(i).every((q) => Math.abs(q[1] - c.last[1]) <= c.last[1] * 0.1))[0])}`, `steady since ${clock(c.points.find((p, i) => c.points.slice(i).every((q) => Math.abs(q[1] - c.last[1]) <= c.last[1] * 0.1))[0])}`);
+  };
   const digest = (s, now) => {
     const f = s.facts, ended = s.closed, us = s.proofs.filter((p) => p.weight > 0), rows = [], who = [...new Set(us.map((p) => W(SOURCE[p.source.split("/")[0]]) || p.source))];
     if (s.kind === "power") {
       const more = us.filter((p) => p.code === "cut" && p.facts.name !== f.name).map((p) => `${p.facts.name} (${n(p.facts.customers)})`), cause = s.proofs.filter((p) => p.code === "weather");
-      rows.push([L("Senza corrente", "Without power"), people(f.customers)], [L("Dove", "Where"), `${f.name}${f.km == null ? "" : L(`, ${far(f.km)} da casa`, `, ${far(f.km)} from home`)}`], [L("Anche a", "Also at"), more.join(", ")]);
+      rows.push([L("Senza corrente", "Without power"), people(f.customers)], [L("Andamento", "Trend"), ended ? "" : going(f.trend)], [L("Dove", "Where"), `${f.name}${f.km == null ? "" : L(`, ${far(f.km)} da casa`, `, ${far(f.km)} from home`)}`], [L("Anche a", "Also at"), more.join(", ")]);
       if (!ended) rows.push([L("Ritorno", "Back"), !f.until ? L("non ancora indicato", "not given yet") : f.until > now ? L(`previsto alle ${when(f.until)}`, `expected at ${when(f.until)}`) : L(`era previsto alle ${when(f.until)}`, `it was expected at ${when(f.until)}`)]);
       rows.push([L("Possibile causa", "Possible cause"), cause.map((p) => safe(said, p.code, p.facts)).join("; ")]);
     }
     const began = s.kind === "power" ? L("Iniziato", "Started") : L("Primo segnale", "First sign");
-    rows.splice(s.kind === "power" ? 3 : 0, 0, [began, `${L("alle ", "at ")}${when(s.start)}, ${ended ? L("durata", "lasted") : L("da", "for")} ${spell((ended || now) - s.start)}`]);
+    rows.splice(s.kind === "power" ? 4 : 0, 0, [began, `${L("alle ", "at ")}${when(s.start)}, ${ended ? L("durata", "lasted") : L("da", "for")} ${spell((ended || now) - s.start)}`]);
     if (ended) rows.push([L("Finito", "Over"), `${L("alle ", "at ")}${when(ended)}`]);
     const level = [L("nessuna", "none"), L("lieve", "minor"), L("moderata", "moderate"), L("grave", "severe"), L("molto grave", "extreme")][ended ? s.top : s.level];
     rows.push([L("Gravità", "Gravity"), `${level.replace(/^./, (c) => c.toUpperCase())}${!ended && s.house >= 2 && s.level < 3 ? L(", ma vicino a casa", ", but close to home") : ""}`]);
@@ -95,7 +106,7 @@ export function speak(italian) {
     sure: (s) => [L("Da confermare", "To be confirmed"), L("Probabile", "Likely"), L("Confermata", "Confirmed")][s.sure],
     level: (s) => [L("nessuna", "none"), L("lieve", "minor"), L("moderata", "moderate"), L("grave", "severe"), L("molto grave", "extreme")][s.level],
     house: (level) => [L("Nessuna situazione che ci riguardi, nei dati raccolti", "No situation that concerns us, in the data collected"), L("Da tenere d’occhio", "Worth watching"), L("Meglio prepararsi", "Better get ready"), L("Agire subito", "Act now")][level],
-    source: (name) => W(SOURCE[name]) || name, digest, advice, story, when, tone: (s) => (s.fading || s.closed ? "quiet" : s.house >= 2 || s.level >= 3 ? "bad" : "mid"),
+    source: (name) => W(SOURCE[name]) || name, digest, going, advice, story, when, tone: (s) => (s.fading || s.closed ? "quiet" : s.house >= 2 || s.level >= 3 ? "bad" : "mid"),
     lasted: (s) => { const minutes = Math.max(1, Math.round((s.closed - s.start) / 60)); return minutes < 90 ? L(`durata ${minutes} minuti`, `lasted ${minutes} minutes`) : L(`durata ${n(minutes / 60)} ore`, `lasted ${n(minutes / 60)} hours`); },
   };
 }

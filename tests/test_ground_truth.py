@@ -41,10 +41,27 @@ def test_power_cuts_are_added_up_by_town(config, db):
     assert (first.lat, first.lon) == (44.71, 8.86)  # never the house of a single customer
     assert [e.title for e in batch.events] == ["Power cut at San Cristoforo: 60 customers"]
     assert {s.series: s.value for s in batch.samples} == {
-        "fault/italy": 960, "fault/near": 60, "works/italy": 5, "works/near": 5}
+        "fault/italy": 960, "fault/near": 60, "works/italy": 5, "works/near": 5,
+        "fault/home": 60}
     assert batch.data_ts == clock("29/12/2026 13:31") == NOW - 2540
     with pytest.raises(ValueError, match="empty"):  # a dead map is not a quiet day
         PowerCuts(config, db, None).build([], NOW)
+
+
+def test_each_cut_keeps_how_it_went(config, db):
+    source = PowerCuts(config, db, None)
+
+    def read(at, customers):
+        rows = [cut(1, customers) | {"dataultimoaggiornamento": f"29/12/2026 {at}"}]
+        batch = source.build(rows, NOW)
+        db.store("power_cuts", batch, private=False)
+        return [n for _, n in batch.snapshot[0].data["trend"]]
+
+    assert read("12:31", 596) == [596] and read("13:01", 300) == [596, 300]
+    assert read("13:01", 300) == [596, 300]  # the same reading twice counts once
+    assert read("13:31", 45) == [596, 300, 45]
+    kept = db.rows("SELECT value FROM samples WHERE series='fault/home' ORDER BY ts")
+    assert [r["value"] for r in kept] == [596, 300, 45]
 
 
 def test_the_seismograph_feels_a_real_quake(config, db):
