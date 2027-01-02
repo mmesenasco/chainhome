@@ -174,8 +174,9 @@ The desk, at `/desk`, is for who knows what to look for. It shows the whole nort
   One late train is not an event; a line is, when at least three trains, and two in five, are 10 minutes late or more. A
   fault with fewer than 50 customers counts only within 12 km.
 - The notices of one motorway are one line: a click shows them all, on the map too.
-- Every event has an icon for what it is (accident, queue, fog, snow, works, power cut, train...), the same in the lists and on
-  the map; its colour says how serious it is.
+- Every event has an icon for what it is, after the Italian road signs where there is one (accident, queue, works, falling
+  rocks, side wind, no entry), the same in the lists and on the map. The ground of the sign says how serious it is: red, amber,
+  dark. The drawings are in `glyphs.js`.
 - "What has changed" says each thing in words ("River rising at Tornolo") and opens its card with a click. It keeps to the
   north-west, and the rivers to 110 km, as their tile does.
 - The page `/desk` is called "Situation room". The home page shows its first three lines under "Worth watching": a click opens

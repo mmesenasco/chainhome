@@ -1,6 +1,6 @@
 // The thematic paths: a cover, six themes, four steps each. Everything is chosen here so that
 // the reader only has to go forward. The page for experts stays at "/".
-import { plated, shields } from "./signs.js";
+import { ICONS, iconOf, paintTile, plated, shields } from "./signs.js";
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
 import { choice, dayNow, style, look, leaveOut } from "./relief.js";
 import { dayAt } from "./past.js";
@@ -81,14 +81,20 @@ const isDay = () => dayNow(home, choice.get());
 // ---- the map ----
 function drawIcon(map, id) {
   const [shape, fill] = id.split("|");
-  if (!map.hasImage(id)) map.addImage(id, picture(shape, fill), { pixelRatio: 2 });
+  if (map.hasImage(id)) return;
+  if (shape !== "tile") { map.addImage(id, picture(shape, fill), { pixelRatio: 2 }); return; }
+  const c = Object.assign(document.createElement("canvas"), { width: 80, height: 80 }).getContext("2d"); c.scale(2, 2);
+  paintTile(c, ICONS[fill], id.split("|")[2]); map.addImage(id, c.getImageData(0, 0, 80, 80), { pixelRatio: 2 });
 }
 function makeMap(container, options = {}) {
   const map = new maplibregl.Map({ container, style: style(config.tiles), attributionControl: false, maxPitch: 75, pixelRatio: Math.min(devicePixelRatio, 2), ...options });
   map.on("error", (e) => console.warn(e.error?.message));
   return map;
 }
-const point = (m, theme) => ({ type: "Feature", geometry: { type: "Point", coordinates: m.at }, properties: { id: m.id, icon: `${m.shape}|${colour(m.tone, theme)}`, size: m.size || 1, turn: m.turn || 0, moving: ["plane", "heli", "ship"].includes(m.shape), label: m.label || "", order: m.tone === "bad" ? 0 : m.tone === "mid" ? 1 : m.label ? 2 : 3 } });
+// What is an event has its sign, as in the situation room; the rest keeps its plain shape.
+const EVENT = /^(?:road|jam|rail|line|cut|sit|fog-A)/, SIDE = { bad: "bad", mid: "mid" };
+const shapeOf = (m, theme) => { const which = EVENT.test(m.id || "") && m.tone !== "quiet" && iconOf(m); return which && ICONS[which] ? `tile|${which}|${SIDE[m.tone] || ""}` : `${m.shape}|${colour(m.tone, theme)}`; };
+const point = (m, theme) => ({ type: "Feature", geometry: { type: "Point", coordinates: m.at }, properties: { id: m.id, icon: shapeOf(m, theme), size: shapeOf(m, theme).startsWith("tile") ? (m.tone === "theme" ? 0.7 : 0.9) : m.size || 1, turn: m.turn || 0, moving: ["plane", "heli", "ship"].includes(m.shape), label: m.label || "", order: m.tone === "bad" ? 0 : m.tone === "mid" ? 1 : m.label ? 2 : 3 } });
 const BLANK = { url: "/static/blank.png", coordinates: [[-0.01, 0.01], [0.01, 0.01], [0.01, -0.01], [-0.01, -0.01]] };
 // Drawn again at every zoom: their length on the map changes with it.
 const setTrains = (map) => map.getSource("trains").setData(fc((map.running || []).flatMap(({ train, ways }) => trainFeatures(train, ways, now(), map.getZoom()))));
@@ -305,7 +311,7 @@ function stages() {
       const body = el("div", { className: "items" }, past != null ? el("p", { className: "down", textContent: `${L("Com’era ", "As it was ")}${when(past)}` }) : "", doc.down ? el("p", { className: "down", textContent: doc.down }) : "");
       for (const item of doc.items) {
         const row = el(item.at || item.links ? "button" : "div", { className: "item" }, item.at ? emblem(item) : el("i"), el("span", {}, el("b", { textContent: plated(item.title, item.id).text }), el("small", { textContent: item.detail || "" })), plated(item.title, item.id).roads.length ? shields(plated(item.title, item.id).roads, 32) : "");
-        row.firstChild.style[row.firstChild.className === "emblem" ? "color" : "background"] = colour(item.tone, theme);
+        if (row.firstChild.className !== "emblem") row.firstChild.style.background = colour(item.tone, theme);
         if (item.at || item.links) row.onclick = () => choose(doc.marks.find((m) => m.id === item.id) || item, true);
         body.append(row);
       }

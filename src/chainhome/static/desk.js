@@ -13,7 +13,7 @@ import { background } from "./under.js";
 import { changesList, changesTile, idOf, words } from "./changes.js";
 import { eyes } from "./eyes.js";
 import { ROOM, nav } from "./nav.js";
-import { GOES, ICONS, iconOf, plated, shield, shields } from "./signs.js";
+import { GOES, ICONS, iconOf, paintIcon, paintTile, plated, shield, shields } from "./signs.js";
 import { homeWeather } from "./homeweather.js";
 import { gradient, windOn } from "./wind.js";
 import { ROWS, choice, clean, layersOf, rowOf } from "./choice.js";
@@ -33,7 +33,7 @@ const SIGN = {
   events: "M9 6h11M9 12h11M9 18h11M4 6v.1M4 12v.1M4 18v.1", show: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5", ground: "M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14",
 };
 Object.assign(SIGN, ICONS);
-const SIGNS = { rain: SIGN.rain, temps: SIGN.temp, stations: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0", wind: SIGN.wind, gusts: "M12 3l6 9h-4v9h-4v-9H6z", storms: SIGN.weather, fogs: SIGN.fogs, rivers: SIGN.water, quakes: SIGN.quake, fires: SIGN.fire, trains: SIGN.trains, halts: SIGN.place, planes: SIGN.planes, ships: SIGN.ships, cameras: SIGN.cameras, cuts: SIGN.power, works: SIGN.clock, pumps: SIGN.pumps, probes: SIGN.net };
+const SIGNS = { rain: SIGN.rain, temps: SIGN.temp, stations: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0", wind: SIGN.wind, gusts: "M12 3l6 9h-4v9h-4v-9H6z", storms: SIGN.storm, fogs: SIGN.fog, rivers: SIGN.water, quakes: SIGN.quake, fires: SIGN.fire, trains: SIGN.train, halts: SIGN.place, planes: SIGN.planes, ships: SIGN.ships, cameras: SIGN.cameras, cuts: SIGN.power, works: SIGN.clock, pumps: SIGN.pumps, probes: SIGN.net };
 
 // ---- data: each address once a minute at most, the lists that hardly change much less ----
 const SLOW = { space: 120, cameras: 600, webcams: 600, mine: 600, charging: 3600, pumps: 1800, news: 300, records: 1800, normal: 600, meteoalarm: 600, week: 900, power: 900, prices: 900, services7: 900, events: 55 }, memory = new Map();
@@ -151,13 +151,14 @@ async function lookUp() {
 function drawing(id) {
   const [form, sign, colour, on] = id.split("|"), canvas = Object.assign(document.createElement("canvas"), { width: 80, height: 80 }), c = canvas.getContext("2d");
   c.scale(2, 2); c.lineJoin = "miter"; c.lineCap = "square";
-  const side = form === "fact" ? (on ? 32 : 28) : 22, from = (40 - side) / 2, fill = on ? "#edf1f3" : "#0b0d0f", ink = on ? "#0b0d0f" : colour;
+  const side = 22, from = (40 - side) / 2, fill = on ? "#edf1f3" : "#0b0d0f", ink = on ? "#0b0d0f" : colour;
   if (form === "way") { const shape = new Path2D(SHAPES[sign]); c.lineWidth = 4; c.strokeStyle = "#0b0d0f"; c.stroke(shape); c.fillStyle = on ? "#fff" : colour; c.fill(shape); return c.getImageData(0, 0, 80, 80); }
   if (form === "aim") { // a sight: here one has clicked
     const s = new Path2D("M29 20a9 9 0 1 1-18 0 9 9 0 0 1 18 0M20 5v9M20 26v9M5 20h9M26 20h9"); c.lineCap = "butt"; c.lineWidth = 5; c.strokeStyle = "#0b0d0f"; c.stroke(s); c.lineWidth = 2; c.strokeStyle = colour; c.stroke(s); return c.getImageData(0, 0, 80, 80); }
   if (form === "dot") { c.beginPath(); c.arc(20, 20, 6, 0, 7); c.fillStyle = on ? "#fff" : colour; c.fill(); c.lineWidth = 2; c.strokeStyle = "#0b0d0f"; c.stroke(); return c.getImageData(0, 0, 80, 80); }
-  c.fillStyle = fill; c.fillRect(from, from, side, side); c.lineWidth = form === "fact" ? 1.8 : 1; c.strokeStyle = on ? "#edf1f3" : form === "fact" ? colour : "#5a666d"; c.strokeRect(from, from, side, side);
-  const size = side * 0.62; c.translate(20 - size / 2, 20 - size / 2); c.scale(size / 24, size / 24); c.lineWidth = 2.3; c.strokeStyle = ink; c.stroke(new Path2D(SIGN[sign]));
+  if (form === "fact") { paintTile(c, SIGN[sign], colour === TONE.bad ? "bad" : colour === TONE.mid ? "mid" : "", Boolean(on)); return c.getImageData(0, 0, 80, 80); }
+  c.beginPath(); c.roundRect(from, from, side, side, 3); c.fillStyle = fill; c.fill(); c.lineWidth = 1; c.strokeStyle = on ? "#edf1f3" : "#5a666d"; c.stroke();
+  const size = side * 0.68; c.translate(20 - size / 2, 20 - size / 2); c.scale(size / 24, size / 24); paintIcon(c, SIGN[sign], ink);
   return c.getImageData(0, 0, 80, 80);
 }
 const MOVING = ["plane", "heli", "ship"];
