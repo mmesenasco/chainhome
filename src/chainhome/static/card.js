@@ -58,13 +58,17 @@ function grounds({ proofs, story }) {
   return box;
 }
 // Everything under the title and the first line; `open` is called for a story inside another card.
-export function content(m, open) {
+// `boxed`: the page keeps in one box what is known of the thing itself, and puts what is around it
+// between the box and the rest. Gives then the three parts: picture, box, rest.
+export function content(m, open, boxed = false) {
   const facts = el("dl", {}, ...(m.rows || []).flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
-  return [m.media ? media(m.media) : "", m.gauge ? gauge(m.gauge) : "", m.warn ? el("p", { className: "warn", textContent: m.warn }) : "", facts, m.proofs ? grounds(m) : "",
+  const picture = m.media ? media(m.media) : "", level = m.gauge ? gauge(m.gauge) : "", warn = m.warn ? el("p", { className: "warn", textContent: m.warn }) : "";
+  const rest = [m.proofs ? grounds(m) : "",
     m.board ? el("ul", {}, ...(m.board.length ? m.board.map((t) => el("li", {}, el("b", { textContent: t.at }), el("span", { textContent: t.to }), el("em", { textContent: t.cancelled ? L("soppresso", "cancelled") : t.late > 0 ? `+${t.late}′` : L("in orario", "on time"), className: t.cancelled || t.late >= 5 ? "late" : "" }))) : [el("li", { textContent: L("Nessuna partenza in programma.", "No departure in sight.") })])) : "",
     m.stories ? el("div", { className: "stories" }, ...m.stories.map((s) => { const row = el("button", {}, el("b", { textContent: s.title }), el("small", { textContent: s.detail })); row.onclick = () => open(s); return row; })) : "",
     m.links ? el("div", { className: "links" }, ...m.links.map((l) => outside(l.url, l.text))) : "",
     m.note ? el("p", { className: "note", textContent: m.note }) : "", m.link ? el("p", {}, outside(m.link, L("Pagina della fonte", "Page of the source"))) : ""].filter(Boolean);
+  return boxed ? { picture, box: [level, facts, m.proofs ? "" : warn].filter(Boolean), rest } : [picture, level, warn, facts, ...rest].filter(Boolean);
 }
 // What is known of a ship is asked for when its card is opened.
 export function enrich(m, box, still) {

@@ -356,3 +356,33 @@ def test_what_is_listed_is_called_an_event():
     for name in ("desk.js", "choice.js"):
         script = (STATIC / name).read_text("utf-8")
         assert not re.findall(r'L\([`"][^`"]*\bfatt[oi]\b', script), name
+
+
+@pytest.mark.skipif(not NODE, reason="needs node")
+def test_the_box_of_a_power_cut(tmp_path):
+    out = run(tmp_path, """
+      const { speak } = await import("./situations.js"), say = speak(true);
+      const proof = (code, weight, facts, source = "power_cuts") =>
+        ({ code, weight, facts, source, ts: now - 300 });
+      const cut = sit("p", "power", 2, { level: 1, house: 2, sure: 2, start: now - 8160,
+        facts: { customers: 596, towns: 2, name: "Tortona", km: 2, until: null },
+        proofs: [proof("cut", 3, { name: "Tortona", customers: 496 }),
+          proof("cut", 3, { name: "Carbonara", customers: 100 }),
+          proof("weather", 0, { what: "strong_wind", title: "Strong wind at Novi: 70 km/h",
+            km: 9 }, "wind_measured")] });
+      const back = { ...cut, facts: { ...cut.facts, until: now + 3600 } };
+      console.log(JSON.stringify({ box: Object.fromEntries(say.digest(cut, now)),
+        back: Object.fromEntries(say.digest(back, now)),
+        road: say.digest(sit("r", "road", 5), now).map((r) => r[0]),
+        why: why({ tone: "bad", km: 2, mark: { house: 2, level: 1 } }) }));
+    """)
+    box = out["box"]
+    assert box["Senza corrente"] == "596 utenze" and box["Dove"] == "Tortona, a 2 km da casa"
+    assert box["Anche a"] == "Carbonara (100)"
+    assert box["Iniziato"].endswith("da 2\u00a0h 16\u00a0min")
+    assert box["Ritorno"] == "non ancora indicato"
+    assert out["back"]["Ritorno"].startswith("previsto alle")
+    assert box["Possibile causa"] == "Vento forte a Novi: 70 km/h, a 9 km dal guasto"
+    assert box["Gravità"] == "Lieve, ma vicino a casa"
+    assert box["Confermato da"].startswith("e-distribuzione, alle")
+    assert out["road"][0] == "Primo segnale" and "grave" not in out["why"]

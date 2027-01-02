@@ -459,6 +459,21 @@ def burning(v: View, key: str, at: tuple[float, float], level: int, start: int,
                 facts | {"km": round(km)}, quiet=18 * HOUR, join_km=3)
 
 
+def weather_of(v: View, kind: str, cut: dict[str, Any]) -> Proof | None:
+    """Wind or lightning close to a power cut, in the three hours before it: a possible cause."""
+    since, found = cut["since"], []
+    for e in v.events(kind, 2 * DAY, 60):
+        end = max(e["ts"], _moment(e["data"].get("until")))
+        km = distance_km(cut["lat"], cut["lon"], e["lat"], e["lon"])
+        if e["ts"] <= since + 900 and end >= since - 3 * HOUR and km <= 20:
+            found.append((km, e))
+    if not found:
+        return None
+    km, e = min(found, key=lambda x: x[0])
+    return Proof(e["source"], "weather", CONTEXT, e["ts"], {
+        "what": kind, "title": e["title"], "km": round(km)})
+
+
 def power(v: View) -> list[Case]:
     cuts = [x for x in v.present("power_cuts", 2 * HOUR) if x["fault"] and x["km"] <= 25]
     total = sum(x["customers"] for x in cuts)
@@ -477,8 +492,8 @@ def power(v: View) -> list[Case]:
             proofs.append(Proof("atlas", "probes_off", MEASURES, e["ts"]))
     proofs += [Proof("grid", "frequency", MEASURES, e["ts"]) for e in
                v.events("grid_frequency", HOUR)[:1]]
-    proofs += [Proof(e["source"], "weather", CONTEXT, e["ts"]) for kind in (
-        "lightning", "strong_wind") for e in v.events(kind, 4 * HOUR, 60)[:1]]
+    proofs += [p for kind in ("strong_wind", "lightning")
+               if (p := weather_of(v, kind, cuts[0]))]
     level = 3 if total >= 10_000 else 2 if total >= 1000 else 1
     house = 2 if door >= 100 else 1 if door or total >= 1000 else 0
     ends = [x["until"] for x in cuts if x["until"]]

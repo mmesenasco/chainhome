@@ -16,7 +16,7 @@ import { nav } from "./nav.js";
 import { gradient, windOn } from "./wind.js";
 import { ROWS, choice, clean, layersOf, rowOf } from "./choice.js";
 import { NORTH_WEST, PANELS, ago, glide, inside, more, panel, stream, tell as said, watched } from "./panels.js";
-import { MOST, NEEDS, SHOWN, answer, counts, facts, find, rough, situationsAt, sparse, step, things, understand, why } from "./facts.js";
+import { MOST, NEEDS, SHOWN, answer, counts, facts, find, rough, situationsAt, sparse, step, things, understand, upper, why } from "./facts.js";
 
 const $ = (id) => document.getElementById(id), now = () => Date.now() / 1000, fc = (features) => ({ type: "FeatureCollection", features });
 const calm = matchMedia("(prefers-reduced-motion: reduce)"), phone = matchMedia("(max-width: 860px)"), say = speak(LOCALE === "it-IT");
@@ -319,9 +319,12 @@ function sheet(one, title, ...inside) {
 const link = (sign, title, line, go, id) => { const b = el("button", { className: "tie" }, icon(SIGN[sign], 17), el("span", {}, el("b", { textContent: title }), line ? el("small", { textContent: line }) : "")); b.onclick = go; if (id) { b.onmouseenter = b.onfocus = () => map?.tags?.point(id); b.onmouseleave = b.onblur = () => map?.tags?.point(null); } return b; }; // the row under the pointer shows its name on the map
 
 function markCard(one) {
-  // Of a camera one wants to see the picture, then what is around it.
-  const { m, fact } = one, near = el("div", { className: "near" }), inside = content(m, (s) => open({ kind: "mark", id: s.id || s.title, m: { at: m.at, ...s } }));
-  sheet(one, m.title, m.detail ? el("p", { textContent: m.detail }) : "", fact && !moment ? el("p", { className: "less", textContent: why(fact) }) : "", ...(m.media ? [...inside, near] : [near, ...inside]));
+  // First what is known of the thing itself, in one box; then what is around it; then the proofs. Of a
+  // camera one wants to see the picture before anything else.
+  const { m, fact } = one, near = el("div", { className: "near" }), { picture, box, rest } = content(m, (s) => open({ kind: "mark", id: s.id || s.title, m: { at: m.at, ...s } }), true);
+  one.past = el("p", { className: "less past" });
+  const first = m.told ?? m.detail, told = first ? el("p", { textContent: first }) : "", reason = fact && !moment ? el("p", { className: "less", textContent: why(fact) }) : "";
+  sheet(one, m.title, picture, el("section", { className: "digest" }, told, ...box, reason, one.past), near, ...rest);
   enrich(m, $("card"), still(one));
   if (m.at && !moment) neighbours(one, m.at, near, fact || null).catch((error) => console.warn(error));
 }
@@ -347,14 +350,19 @@ async function neighbours(one, at, box, fact) {
   const late = one.m?.run ? [] : things(SHOWN[1], await gather(["running"]), home).filter((m) => m.run?.train.late >= 5 && !all.some((f) => f.id === m.id)).map((m) => ({ m, d: others([{ id: m.id, at: m.at }], at, "", 12)[0]?.d })).filter((x) => x.d != null).sort((a, b) => a.d - b.d).slice(0, 2);
   if (!still(one)()) return;
   one.eye = !own && first ? { ...first.m, tag: { code: L("Telecamera", "Camera"), who: "", move: "" } } : null; // the one in the card, to find it on the map
+  // The weather comes before the camera when it may be the cause.
+  const sky = measured.length ? el("div", {}, el("h3", { textContent: L("Il tempo lì vicino", "The weather near there") }), el("dl", {}, ...measured.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]))) : "", first_ = one.m?.sky;
+  // Of the others the distance from here is told, not that from home, which their own line has.
+  const line = (f) => short((f.line || "").split(". ").filter((x) => !/^(?:Confermata|Probabile|Da confermare|Confirmed|Likely|To be confirmed)\.?$/.test(x)).join(". ").replace(/(?:^|, )(?:a (?:meno di )?\d+ km|(?:under )?\d+ km away)(?=,|\.|$)/gi, "").replace(/^[,. ]+|[. ]+$/g, ""), 70);
+  if (before && one.past) one.past.textContent = already(before, fact.kind, now(), fact.mark.since || null);
   box.replaceChildren(...[
+    first_ ? sky : "",
     !own && first ? el("div", { className: "eye" }, el("h3", { textContent: L("La telecamera più vicina", "The nearest camera") }), media(first.m.media), el("p", { className: "less", textContent: `${first.m.title}, ${apart(first.d)}` })) : "",
-    measured.length ? el("div", {}, el("h3", { textContent: L("Il tempo lì vicino", "The weather near there") }), el("dl", {}, ...measured.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]))) : "",
+first_ ? "" : sky,
     close.length || more.length || late.length || (own && first) ? el("h3", { textContent: L("Lì vicino", "Close by") }) : "",
-    ...close.map(({ f, d }) => link(f.kind, f.title, `${f.line ? `${short(f.line, 70)}. ` : ""}${apart(d).replace(/^./, (c) => c.toUpperCase())}`, go(f.mark, f), f.id)),
+    ...close.map(({ f, d }) => link(f.kind, f.title, `${line(f) ? `${upper(line(f))}. ` : ""}${apart(d).replace(/^./, (c) => c.toUpperCase())}`, go(f.mark, f), f.id)),
     ...late.map(({ m, d }) => link("train", m.title, `${short(m.detail, 70)}. ${apart(d).replace(/^./, (c) => c.toUpperCase())}`, go(m))),
     ...(own && first ? views : more).map(({ m, d }) => link("cameras", m.title, apart(d), go(m))),
-    before ? el("div", { className: "tie said" }, icon(SIGN.clock, 17), el("span", { textContent: already(before, fact.kind, now(), fact.mark.since || null) })) : "",
   ].filter(Boolean));
   paint();
 }

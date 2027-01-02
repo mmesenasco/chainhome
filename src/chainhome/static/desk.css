@@ -105,6 +105,8 @@ button.tie:hover b { text-decoration: underline; text-underline-offset: 3px; }
 #card dt { padding-right: 16px; color: var(--dim); }
 #card .warn { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--mid); border-radius: 3px; font-weight: 600; }
 #card h3 { padding-top: 20px; color: var(--dim); font-size: 14px; font-weight: 500; }
+.digest { margin-top: 12px; padding: 4px 14px 12px; border: 1px solid var(--edge); border-radius: 3px; background: #11161a; } .digest > p { padding-top: 8px; } .digest:not(:has(dl:not(:empty), p:not(:empty), .gauge)) { display: none; } .digest p:empty { display: none; } .digest:not(:has(dt, .gauge)) { padding: 0; border: 0; background: none; }
+#card .digest dl { margin-top: 0; border-top: 0; } .digest dd { font-weight: 600; } .digest > p:first-child { font-weight: 600; }
 .proofs p { display: flex; gap: 10px; padding-top: 10px; }
 .proofs i { flex: none; width: 12px; font-style: normal; font-weight: 700; }
 .proofs small { display: block; color: var(--dim); font-size: 14px; }

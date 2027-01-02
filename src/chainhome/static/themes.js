@@ -1131,8 +1131,8 @@ const town = papers("town", L("Eventi e città", "Events and town life"), ["even
 const say = speak(ITALIAN), OURS = 60; // km
 const situation = (s) => {
   const ended = s.closed, tone = say.tone(s), detail = [say.detail(s), ended ? `${when(ended)}, ${say.lasted(s)}` : s.fading ? L("nessun segnale nuovo", "no new sign") : ""].filter(Boolean).map((v) => upper(v).replace(/\.$/, "")).join(". ");
-  return { id: `sit-${s.id}`, at: [s.lon, s.lat], shape: SHAPE[s.kind] || "dot", tone, size: s.level >= 2 ? 1.3 : 1.05, tag: { code: say.title(s).split(", ")[0], who: say.title(s).split(", ").slice(1).join(", ") }, title: say.title(s), detail: `${ended ? "" : `${say.sure(s)}. `}${upper(detail)}`,
-    rows: [[L("Certezza", "Certainty"), ended ? "" : say.sure(s)], [L("Gravità", "Gravity"), upper(say.level(ended ? { level: s.top } : s))], [L("Primo segnale", "First sign"), when(s.start)], [L("Ultimo segnale", "Last sign"), when(s.seen)]].filter((r) => r[1]), warn: say.advice(s),
+  return { id: `sit-${s.id}`, at: [s.lon, s.lat], shape: SHAPE[s.kind] || "dot", tone, size: s.level >= 2 ? 1.3 : 1.05, tag: { code: say.title(s).split(", ")[0], who: say.title(s).split(", ").slice(1).join(", ") }, title: say.title(s), detail: [ended ? "" : say.sure(s), upper(detail)].filter(Boolean).join(". "), house: s.house, level: s.level, told: s.kind === "power" ? "" : upper(detail), sky: s.proofs.some((p) => p.code === "weather" && p.facts.what),
+    rows: say.digest(s, now()), warn: say.advice(s),
     proofs: s.proofs.map(say.proof), story: s.story.slice(-8).map((e) => [say.when(e.ts), say.story(e)]),
     note: s.unseen ? L("La fonte che la segue ora non risponde: potrebbe essere finita o peggiorata.", "The source that follows it does not answer now: it may be over, or worse.") : s.kind === "fire" && !s.facts.mw ? L("Il segno è sul paese, non sul punto dell’incendio.", "The mark is the town, not the place of the fire.") : "" };
 };

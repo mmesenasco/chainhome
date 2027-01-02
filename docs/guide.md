@@ -176,6 +176,10 @@ The desk, at `/desk`, is for who knows what to look for. It shows the whole nort
   north-west, what the map shows, the nearest to home, a town, or a motorway in order of kilometre. A place can be
   added by name. First come those next to an accident. The choice stays in the browser.
 - At the top, how many seconds ago the page read its data.
+- The card of an event starts with a box that has what matters most: what, where, since when, when it should end, how
+  serious, who says so. Then the nearest camera and the weather, in the opposite order when the weather may be the cause;
+  the proofs are at the end. Wind and lightning count as a possible cause of a power cut only within 20 km of it and in
+  the three hours before.
 - A click on an event opens its card, and marks on the map the camera the card shows: why it is listed, the nearest camera on the same road, the weather measured near
   there, the other events close by, and what was already recorded at that place in the last thirty days (`/api/past`).
 - A click anywhere on the map tells what is there, and leaves a sight on the chosen point; a click on the sight closes it.
