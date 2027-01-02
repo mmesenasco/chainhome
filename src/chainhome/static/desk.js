@@ -5,14 +5,15 @@ import { SHAPES, lateTone, trainFeatures } from "./symbols.js";
 import { tagsOn } from "./tags.js";
 import { dayAt } from "./past.js";
 import { apart, cameras, NEEDS_AROUND, others, past as already, weather } from "./around.js";
-import { content, el, enrich, icon, media } from "./card.js";
+import { emblem, content, el, enrich, icon, media } from "./card.js";
 import { FIXED, URLS, wet } from "./feed.js";
 import { L, LOCALE, clock, km, setClock, when } from "./themes.js";
 import { speak } from "./situations.js";
 import { background } from "./under.js";
-import { changesList, changesTile } from "./changes.js";
+import { changesList, changesTile, idOf, words } from "./changes.js";
 import { eyes } from "./eyes.js";
 import { nav } from "./nav.js";
+import { GOES, ICONS, iconOf, plated, shield, shields } from "./signs.js";
 import { homeWeather } from "./homeweather.js";
 import { gradient, windOn } from "./wind.js";
 import { ROWS, choice, clean, layersOf, rowOf } from "./choice.js";
@@ -31,6 +32,7 @@ const SIGN = {
   pumps: "M5 21V4h9v17M3 21h13M7 8h5M14 11h3v6a2 2 0 0 0 4 0V8l-3-3",
   events: "M9 6h11M9 12h11M9 18h11M4 6v.1M4 12v.1M4 18v.1", show: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5", ground: "M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14",
 };
+Object.assign(SIGN, ICONS);
 const SIGNS = { rain: SIGN.rain, temps: SIGN.temp, stations: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0", wind: SIGN.wind, gusts: "M12 3l6 9h-4v9h-4v-9H6z", storms: SIGN.weather, fogs: SIGN.fogs, rivers: SIGN.water, quakes: SIGN.quake, fires: SIGN.fire, trains: SIGN.trains, halts: SIGN.place, planes: SIGN.planes, ships: SIGN.ships, cameras: SIGN.cameras, cuts: SIGN.power, works: SIGN.clock, pumps: SIGN.pumps, probes: SIGN.net };
 
 // ---- data: each address once a minute at most, the lists that hardly change much less ----
@@ -75,14 +77,14 @@ function topBar() {
 }
 
 // ---- the list ----
-function row({ id, tone = "", title, line, end, sign, go, here }) {
-  const r = el("button", { className: `row ${tone}` }, sign ? icon(SIGN[sign], 17) : el("i"), el("span", {}, el("b", { textContent: title }), line ? el("small", { textContent: line }) : ""), end ? el("em", { textContent: end }) : "");
+function row({ id, tone = "", title, line, end, sign, go, here, kind }) {
+  const t = plated(title, id), r = el("button", { className: `row ${tone}` }, sign ? icon(SIGN[sign], 17) : emblem({ id, title, kind, detail: line || "" }, tone), el("span", {}, el("b", { textContent: t.text }), line ? el("small", { textContent: line }) : ""), t.roads.length ? el("span", { className: "flank" }, shields(t.roads.slice(0, 2), 32), end ? el("em", { textContent: end }) : "") : end ? el("em", { textContent: end }) : "");
   r.dataset.id = id; r.style.setProperty("--tone", TONE[tone] || THING);
   if (here) r.setAttribute("aria-current", "true");
   r.onclick = go;
   return r;
 }
-const factRow = (f) => row({ id: f.id, tone: f.tone, title: f.title, line: short(f.line || "", 90), end: distance(f.km), here: same(view, { kind: "mark", id: f.id }), go: () => open({ kind: "mark", id: f.id, m: f.mark, fact: f }, { move: true }) });
+const factRow = (f) => row({ id: f.id, kind: f.kind, tone: f.tone, title: f.title, line: short(f.line || "", 90), end: distance(f.km), here: same(view, { kind: "mark", id: f.id }), go: () => open({ kind: "mark", id: f.id, m: f.mark, fact: f }, { move: true }) });
 function boardRow(path) {
   const one = step(path), got = answers.get(path), r = el("button", { className: `line ${got?.tone || ""}` }, el("span", { textContent: one.name }), el("em", { textContent: got ? got.brief : "…" }));
   r.dataset.id = path; r.style.setProperty("--tone", TONE[got?.tone] || "transparent");
@@ -91,7 +93,7 @@ function boardRow(path) {
   return r;
 }
 function streamRow(x) {
-  const r = el(x.url ? "a" : "button", { className: `event ${x.tone === "bad" ? "bad" : ""}` }, el("time", { textContent: clock(x.ts) }), el("span", {}, el("b", { textContent: x.title }), x.line ? el("small", { textContent: short(x.line, 80) }) : ""));
+  const t = x.url ? { text: x.title, roads: [] } : plated(x.title, x.mark?.id), r = el(x.url ? "a" : "button", { className: `event ${x.tone === "bad" ? "bad" : ""}` }, el("time", { textContent: clock(x.ts) }), x.url ? "" : emblem({ id: x.mark?.id, title: x.title, kind: x.sign }, x.tone), el("span", {}, el("b", { textContent: t.text }), x.line ? el("small", { textContent: short(x.line, 80) }) : ""), t.roads.length ? shields(t.roads, 30) : "");
   r.dataset.id = `s-${x.ts}-${x.title}`;
   if (x.url) Object.assign(r, { href: x.url, target: "_blank", rel: "noopener noreferrer" });
   else r.onclick = () => (x.mark ? open({ kind: "mark", id: x.mark.id, m: x.mark, fact: all.find((f) => f.id === x.mark.id) }, { move: true }) : x.at && open({ kind: "point", id: x.at.join(), at: x.at }, { move: true }));
@@ -177,7 +179,7 @@ function paint() {
     if (m.run) { runs.push(m.run); return; }
     features.push(MOVING.includes(m.shape) ? feature(m, `way|${m.shape}|${ink}|${on}`, 5, 0.85) : m.shape === "arrow" ? feature(m, `way|arrow|${ink}|${on}`, 6 - m.size, m.size * 0.8) : sign && m.shape !== "dot" ? feature(m, `thing|${sign}|${ink}|${on}`, 5) : feature(m, `dot||${ink}|${on}`, 6, toned && ink === THING ? 0.75 : 0.9));
   };
-  for (const m of doc?.marks || []) put(m.flag ? { ...m, tone: m.flag } : m, m.media ? "cameras" : "", true);
+  for (const m of doc?.marks || []) put(m.flag ? { ...m, tone: m.flag } : m, m.media ? "cameras" : /^(?:road|jam)-/.test(m.id) ? iconOf(m) : "", true);
   if (view?.eye) put(view.eye, "cameras");
   for (const x of asked && found ? found.things : []) put(x.mark, ["cameras", "ships"].includes(x.layer) ? x.layer : "");
   for (const layer of moment ? [] : SHOWN.filter((l) => shown.has(l.id) && extra[l.id])) for (const m of extra[layer.id]) {
@@ -191,7 +193,7 @@ function paint() {
     put(layer.id === "cuts" && m.tone !== "bad" ? { ...m, tag: null } : m, layer.sign ?? (["cameras", "ships"].includes(layer.id) ? layer.id : ""), layer.sign != null);
   }
   upClose = closeUp(); drawChoice();
-  for (const f of here) { marks.set(f.id, { mark: f.mark, fact: f }); features.push(feature(f.mark, `fact|${f.kind}|${TONE[f.tone]}|${chosen?.id === f.id ? "1" : ""}`, f.tone === "bad" ? 0 : f.tone === "mid" ? 1 : 2)); }
+  for (const f of here) { marks.set(f.id, { mark: f.mark, fact: f }); features.push(feature(f.mark, `fact|${iconOf({ id: f.id, title: f.title, kind: f.kind, detail: f.line }) || f.kind}|${TONE[f.tone]}|${chosen?.id === f.id ? "1" : ""}`, f.tone === "bad" ? 0 : f.tone === "mid" ? 1 : 2)); }
   let alone = null; // what was opened from a list and is not drawn by itself: it gets its sign and its name
   if (chosen?.m.at && !marks.has(chosen.id)) { marks.set(chosen.id, { mark: chosen.m }); features.push(feature(chosen.m, chosen.m.media ? `thing|cameras|${THING}|1` : `dot||${THING}|1`, 0)); alone = { id: chosen.id, at: chosen.m.at, color: "#edf1f3", tag: { code: short(chosen.m.title, 34), who: "", move: "" } }; }
   if (view?.kind === "point" && !view.home) features.push(feature({ id: "point", at: view.at }, "aim||#ffffff|", 0));
@@ -211,7 +213,11 @@ function paint() {
   // Names only under the pointer, the list already has them; but numbers are there to be read.
   // The point one clicked says what it is; the house does when the pointer is on it.
   const own = [{ id: "home", at: home, color: "#edf1f3", tag: null, full: { code: L("Casa", "Home"), who: "", move: "" } }, ...(view?.kind === "point" && !view.home ? [{ id: "point", at: view.at, color: "#edf1f3", tag: { code: L("Punto scelto", "Chosen point"), who: "", move: "" } }] : [])];
-  map.tags.set([...own, ...(alone ? [alone] : []), ...[...here.map((f) => f.mark), ...others].map((m) => ({ id: m.id, at: m.at, color: m.toned && (TONE[m.tone] || /^#/.test(m.tone || "")) ? colour(m.tone) : m.id.startsWith("temp-") && /^#/.test(m.tone) ? m.tone : "#edf1f3", tag: m.id.startsWith("temp-") || m.id.startsWith("wind-") || m.id === view?.eye?.id || (m.toned && m.tag) ? m.tag : null, full: { code: short(m.title, 46), who: short(m.detail || "", 60), move: "" } }))]);
+  // With a theme open only its marks have a label, those that are also an event of the list among them;
+  // with one event open, that one alone. The other marks stay, without words: they are about something else.
+  const theme = doc && new Map((doc.marks || []).map((m) => [m.id, m])), inked = (m) => TONE[m.tone] || /^#/.test(m.tone || "");
+  const label = (m) => (m.id === view?.eye?.id ? m.tag : theme ? theme.get(m.id)?.tag : chosen ? (m.id === chosen.id && m.toned ? m.tag : null) : m.id.startsWith("temp-") || m.id.startsWith("wind-") || m.toned ? m.tag : null) || null;
+  map.tags.set([...own, ...(alone ? [alone] : []), ...[...here.map((f) => f.mark), ...others].map((m) => ({ id: m.id, at: m.at, color: (m.toned || theme?.has(m.id)) && inked(m) ? colour(m.tone) : m.id.startsWith("temp-") && /^#/.test(m.tone) ? m.tone : "#edf1f3", tag: label(m), full: { code: short(m.title, 46), who: short(m.detail || "", 60), move: "" } }))]);
 }
 // Under the marks: the picture of the step that is open, or the fog and the rain of the last hour, moving.
 function underlay(doc) {
@@ -313,11 +319,11 @@ const still = (one) => () => view === one || same(view, one);
 function sheet(one, title, ...inside) {
   const close = el("button", { className: "close", ariaLabel: L("Chiudi", "Close") }, icon(CLOSE, 18)), id = one.id;
   close.onclick = () => { open(null); $("list").querySelector(`[data-id="${CSS.escape(id)}"]`)?.focus(); };
-  const before = trail.at(-1), back = before ? el("button", { className: "before" }, icon(BACK, 15), before.m?.title || (before.kind === "step" ? step(before.id).name : before.home ? L("A casa", "At home") : L("Punto scelto", "Chosen point"))) : "";
+  const t = plated(title, one.kind === "mark" ? one.id : ""), before = trail.at(-1), back = before ? el("button", { className: "before" }, icon(BACK, 15), before.m?.title || (before.kind === "step" ? step(before.id).name : before.home ? L("A casa", "At home") : L("Punto scelto", "Chosen point"))) : "";
   if (back) back.onclick = () => open(trail.pop(), { back: true });
-  $("card").replaceChildren(back, el("div", { className: "title" }, el("h2", { textContent: title }), close), ...inside);
+  $("card").replaceChildren(back, el("div", { className: "title" }, t.roads.length ? shields(t.roads, 46) : "", el("h2", {}, t.text, GOES[t.roads[0]] && t.text !== GOES[t.roads[0]] ? el("small", { textContent: GOES[t.roads[0]] }) : ""), close), ...inside);
 }
-const link = (sign, title, line, go, id) => { const b = el("button", { className: "tie" }, icon(SIGN[sign], 17), el("span", {}, el("b", { textContent: title }), line ? el("small", { textContent: line }) : "")); b.onclick = go; if (id) { b.onmouseenter = b.onfocus = () => map?.tags?.point(id); b.onmouseleave = b.onblur = () => map?.tags?.point(null); } return b; }; // the row under the pointer shows its name on the map
+const link = (sign, title, line, go, id) => { const t = plated(title, id), which = iconOf({ id, title: sign === "cameras" ? "" : title, kind: sign }), b = el("button", { className: "tie" }, icon(SIGN[sign === "cameras" ? sign : which] || SIGN[sign], 19), el("span", {}, el("b", { textContent: t.text }), line ? el("small", { textContent: line }) : ""), t.roads.length ? shields(t.roads, 30) : ""); b.onclick = go; if (id) { b.onmouseenter = b.onfocus = () => map?.tags?.point(id); b.onmouseleave = b.onblur = () => map?.tags?.point(null); } return b; }; // the row under the pointer shows its name on the map
 
 function markCard(one) {
   // First what is known of the thing itself, in one box; then what is around it; then the proofs. Of a
@@ -384,15 +390,16 @@ function stepCard(one) {
       if (!$("card").querySelector(".sky-now")) sheet(one, L("Meteo a casa", "Weather at home"), el("p", { textContent: L("Carico…", "Loading…") }));
       return;
     }
+    if (doc.ways?.length && !moment) { roadsCard(one, s, doc); return; }
     plainly();
     function plainly() {
     let group = "";
     const items = doc.items.flatMap((m) => {
-      const more = m.at || m.rows?.length || m.media || m.board || m.stories, inside = [el("i"), el("span", {}, el("b", { textContent: m.title }), m.detail ? el("small", { textContent: m.detail }) : ""), m.end ? el("em", { textContent: m.end }) : ""], r = el(more ? "button" : "div", { className: `row ${m.tone || ""}` }, ...inside);
+      const more = m.at || m.rows?.length || m.media || m.board || m.stories, t = plated(m.title, m.id), inside = [emblem({ ...m, id: m.id || "" }), el("span", {}, el("b", { textContent: t.text }), m.detail ? el("small", { textContent: m.detail }) : ""), t.roads.length ? shields(t.roads, 32) : "", m.end ? el("em", { textContent: m.end }) : ""], r = el(more ? "button" : "div", { className: `row ${m.tone || ""}` }, ...inside);
       r.style.setProperty("--tone", m.flag || TONE[m.tone] || "#56626a"); if (m.flag) r.classList.add("flag");
       if (more) r.onclick = () => open({ kind: "mark", id: m.id || m.title, m: { id: m.id || m.title, ...m }, fact: all.find((f) => f.id === m.id) });
       if (!m.group || m.group === group) return [r];
-      group = m.group; const h = el("h3", { className: "band" }, el("i"), group); h.style.setProperty("--tone", m.flag); return [h, r];
+      group = m.group; const h = el("h3", { className: "band" }, m.flag ? el("i") : "", group); h.style.setProperty("--tone", m.flag); return [h, r];
     });
     sheet(one, s.name, got.brief && got.brief !== s.name ? el("p", { className: "brief", textContent: got.brief.replace(/^./, (c) => c.toUpperCase()) }) : "", items.length ? el("div", { className: "items" }, ...items) : doc.empty ? el("p", { textContent: doc.empty }) : "", ...(doc.charts || []).filter(Boolean),
       doc.legend?.length ? el("p", { className: "legend" }, ...doc.legend.filter(([t]) => TONE[t] || /^#/.test(t)).map(([t, text]) => { const k = el("span", {}, el("i"), text); k.style.setProperty("--tone", colour(t)); return k; })) : "", doc.more ? el("p", { className: "note", textContent: doc.more }) : "");
@@ -402,7 +409,29 @@ function stepCard(one) {
   const known = one.answer || answers.get(one.id);
   if (known && !moment) fill(known); else if (!known) sheet(one, s.name, el("p", { textContent: L("Carico…", "Loading…") }));
   // The queues of TomTom are counted: they are asked for only here, when one opens the roads.
-  gather(s.needs).then((d) => { if (!still(one)() || moment) return; const first = !one.framed, got = answer(s, { ...d, wide: 170 }, home); one = view; one.framed = true; if (!/jams|trips/.test(s.needs.join())) answers.set(one.id, got); if (document.activeElement?.closest("#card .items") || document.querySelector("#card video")) return; fill(got); if (first) lookAt(s, d); });
+  gather(s.needs).then((d) => { if (!still(one)() || moment) return; const first = !one.framed, got = answer(s, { ...d, wide: 170, roads: data.roads }, home); one = view; one.framed = true; if (!/jams|trips/.test(s.needs.join())) answers.set(one.id, got); if (document.activeElement?.closest("#card .items, #card .way-box") || document.querySelector("#card video")) return; fill(got); const w = one.way && got.doc?.ways?.find((x) => x.name === one.way); if (first && w) to(w.told.map((m) => m.at)); else if (first && got.doc?.frame?.length > 1) to(got.doc.frame); else if (first) lookAt(s, d); });
+}
+// The roads: first each motorway with its sign and how it is; its notices open under it, and the map
+// goes there. One at a time, or the list would be as long as before.
+function roadsCard(one, s, doc) {
+  const ill = doc.ways.filter((w) => w.told.length), well = doc.ways.filter((w) => !w.told.length), entry = (m, title) => row({ id: m.id, tone: m.tone, title, line: m.detail, end: m.since ? clock(m.since) : "", here: false, go: () => open({ kind: "mark", id: m.id, m, fact: all.find((f) => f.id === m.id) }) });
+  const ways = ill.map((w) => {
+    const box = el("details", { className: `way-box ${w.tone}` }, el("summary", {}, shield(w.name, 44), el("span", {}, el("b", { textContent: GOES[w.name] || w.name }), el("small", { textContent: w.sum })), w.late ? el("em", { textContent: `+${w.late} min` }) : ""));
+    const show = (move) => { if (box.children.length < 2) box.append(...w.told.map((m) => entry(m, m.brief))); if (move) to(w.told.map((m) => m.at)); };
+    if (one.way === w.name) { box.open = true; show(false); }
+    box.ontoggle = () => { if (!box.open) { if (one.way === w.name) one.way = null; return; } if (one.way === w.name && box.children.length > 1 && box.dataset.seen) return; box.dataset.seen = "1"; one.way = w.name; for (const o of $("card").querySelectorAll(".way-box[open]")) if (o !== box) o.open = false; show(true); };
+    return box;
+  });
+  const bad = ill.filter((w) => w.tone).length;
+  sheet(one, s.name, el("p", { className: "brief", textContent: bad ? L(`${bad} ${bad === 1 ? "autostrada con problemi" : "autostrade con problemi"}`, `${bad} ${bad === 1 ? "motorway" : "motorways"} in trouble`) : L("Nessun problema serio in autostrada", "No serious trouble on the motorways") }), el("div", { className: "items" }, ...ways),
+    well.length ? el("div", { className: "well" }, el("h3", { textContent: L("Senza problemi", "No trouble") }), ...well.map((w) => shield(w.name, 34))) : "",
+    doc.others?.length ? el("h3", { textContent: L("Altre strade", "Other roads") }) : "", doc.others?.length ? el("div", { className: "items" }, ...doc.others.map((m) => entry(m, m.title))) : "", doc.more ? el("p", { className: "note", textContent: doc.more }) : "");
+  paint();
+}
+function to(points) {
+  if (!map?.ready || !points.length) return;
+  const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
+  map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: phone.matches ? 30 : { top: 70, left: 70, right: 70, bottom: 90 }, duration: calm.matches ? 0 : 700, maxZoom: 10.5 });
 }
 function lookAt(s, d) {
   if (!map?.ready || !s.view) return;
@@ -484,7 +513,7 @@ async function board() {
   if (!document.activeElement?.closest("#panels")) wallOfPanels();
 }
 const faces = new Map();
-const face = (path) => panel(path, step(path).name, faces.get(path)?.said, { stopped: faces.get(path)?.down, here: same(view, { kind: "step", id: path }), go: () => open({ kind: "step", id: path }, { move: true }) });
+const face = (path) => panel(path, step(path).name, faces.get(path)?.said, { stopped: faces.get(path)?.down, here: same(view, { kind: "step", id: path }), go: (e) => { const way = e.target.closest?.("[data-way]")?.dataset.way; open({ kind: "step", id: path, way }, { move: true }); } });
 // A tile with nothing to say is left out: its source may be off, or want a key.
 const wallOfPanels = () => $("panels").replaceChildren(diffTile(), el("p", { className: "then", textContent: L("I riquadri e le telecamere restano su adesso", "The tiles and the cameras stay on now") }), ...PANELS.filter((path) => !faces.get(path)?.said?.mute).map(face));
 
@@ -501,9 +530,21 @@ async function compare(hours = diff.hours) {
   const doc = await fetch(`/api/changes?hours=${hours}`, { signal: AbortSignal.timeout(20_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   if (hours === diff.hours && doc) { diff.doc = doc; drawDiff(); }
 }
-const diffTile = () => changesTile(diff.doc, { hours: diff.hours, set: compare, find: sitWords, open: () => { diff.on = !diff.on; showList(); list(); if (phone.matches) $("list").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth" }); } });
+const diffTile = () => changesTile(diff.doc, { hours: diff.hours, set: compare, go: goChange, find: sitWords, open: () => { diff.on = !diff.on; showList(); list(); if (phone.matches) $("list").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth" }); } });
 function drawDiff() { const old = $("panels").querySelector(".changed"); if (old) old.replaceWith(diffTile()); if (diff.on && !asked) list(); }
-const goChange = (at, o) => { const f = all.find((x) => km(x.at, at) < 3 && (o.what === "road" ? x.kind === "road" : true)); open(f ? { kind: "mark", id: f.id, m: f.mark, fact: f } : { kind: "point", id: at.join(), at }, { move: true }); };
+const OPENS = { trains: "travel/trains", air: "land/air", alert: "water/alerts", line: "internet/line", service: "internet/online" };
+const goChange = async (at, o) => {
+  if (OPENS[o.what]) { open({ kind: "step", id: OPENS[o.what] }, { move: true }); return; }
+  if (!at) return;
+  const show = (m, fact) => open({ kind: "mark", id: m.id, m, fact }, { move: true });
+  if (o.what === "river") { const one = answer(step("water/rivers"), { ...await gather(["stations"]), wide: 170 }, home).doc?.marks.find((m) => m.id === `river-${o.series}`); if (one) { show(one); return; } }
+  const kind = { road: "road", sky: "road", power: "power", quake: "quake" }[o.what], f = all.find((x) => km(x.at, at) < 3 && (!kind || x.kind === kind)); if (f) { show(f.mark, f); return; }
+  // Not in the list any more, or never there: what is known of the change itself, then what is around it.
+  const near_ = o.what === "road" && (data.roads || []).find((m) => km(m.at, at) < 1.5); if (near_) { show(near_); return; }
+  const w = words(o, sitWords); if (!w) { open({ kind: "point", id: at.join(), at }, { move: true }); return; }
+  show({ id: `${idOf(o)}change-${at.join()}`, at, title: w.title, detail: w.line, tone: w.tone, rows: [[L("Stato", "State"), upper(w.way)], [L("Distanza", "Distance"), o.km == null ? null : L(`a ${o.km} km da casa`, `${o.km} km from home`)], [o.way === "over" ? L("Finito", "Over") : L("Da", "Since"), o.at ? clock(o.at) : null]].filter((r) => r[1]) });
+};
+goChange.all = true;
 
 // ---- the last day ----
 const told = { rough: new Map(), exact: new Map() };

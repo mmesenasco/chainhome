@@ -1,4 +1,5 @@
 // Small charts for both pages, and the arrows of the electricity that crosses the border.
+import { shield } from "./signs.js";
 const NS = "http://www.w3.org/2000/svg";
 export const BLUE = "#4f8fe8", AMBER = "#d98a1f", GREEN = "#3fa66b", GREY = "#8b979e";
 const INK = "#edf1f3", DIM = "#a3aeb4", GRID = "rgb(139 151 158 / .24)", W = 320;
@@ -104,7 +105,7 @@ export function statusStrip({ title, note = "", rows, days, now, names, none, st
 // heads: names of the columns; rows: cells as text, or { text, url, colour, strong }.
 export function table({ title, heads, rows, note = "" }) {
   if (!rows.length) return null;
-  const cell = (c) => { const v = c && typeof c === "object" ? c : { text: c }, td = node("td", { className: v.strong ? "strong" : "" }); if (v.colour) { const i = document.createElement("i"); i.style.background = v.colour; td.append(i); } td.append(v.url ? node("a", { href: v.url, target: "_blank", rel: "noopener noreferrer", textContent: v.text }) : v.text ?? ""); return td; };
+  const cell = (c) => { const v = c && typeof c === "object" ? c : { text: c }, td = node("td", { className: v.strong ? "strong" : "" }); if (v.colour) { const i = document.createElement("i"); i.style.background = v.colour; td.append(i); } td.append(v.url ? node("a", { href: v.url, target: "_blank", rel: "noopener noreferrer", textContent: v.text }) : v.road ? shield(v.road, 28) : v.text ?? ""); return td; };
   return div("chart sheet-table", node("b", { textContent: title }), ...(note ? [div("chart-said", note)] : []), node("table", {}, node("thead", {}, node("tr", {}, ...heads.map((h) => node("th", { textContent: h })))), node("tbody", {}, ...rows.map((r) => node("tr", {}, ...r.map(cell))))));
 }
 // A few numbers that sum up the rest.

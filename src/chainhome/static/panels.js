@@ -1,15 +1,16 @@
 // The panels of the desk: every subject in a tile that is read at a glance, with its figure and a
 // small drawing of it. Each opens the step of the guided paths that tells the whole.
-import { L, LOCALE, clock, km, now } from "./themes.js";
+import { L, LOCALE, clock, km, now, flightsNw, inNw, riversOf } from "./themes.js";
 import { el } from "./card.js";
 import { worstLine } from "./lines.js";
+import { apart, shield, shields } from "./signs.js";
 import { trainAt } from "./symbols.js";
 
 const HOUR = 3600, DAY = 24 * HOUR, list = (doc) => doc?.features || [], spot = (f) => f.geometry.coordinates;
 const number = (v, d = 0) => v.toLocaleString(LOCALE, { maximumFractionDigits: d }).replace("-", "−");
 // The north-west of Italy: Piedmont, Liguria, Aosta valley and the west of Lombardy.
 export const NORTH_WEST = [[6.6, 43.75], [10.1, 46.25]];
-export const inside = ([lon, lat]) => lon >= 6.6 && lon <= 10.1 && lat >= 43.75 && lat <= 46.5;
+export const inside = inNw;
 const near = (rows, home, reach = 9999) => rows.filter((f) => f.geometry).map((f) => ({ p: f.properties, at: spot(f), d: km(home, spot(f)) })).filter((x) => x.d <= reach).sort((a, b) => a.d - b.d);
 
 // ---- small drawings ----
@@ -57,7 +58,7 @@ const OWN = {
   },
   "travel/roads"(d, home, got) {
     const ways = got.doc?.ways; if (!ways?.length) return null;
-    const ill = ways.filter((w) => w.tone), chips = el("div", { className: "chips" }, ...ways.slice(0, 10).map((w) => el("b", { className: w.tone || (w.light ? "light" : ""), textContent: w.name, title: w.text })));
+    const ill = ways.filter((w) => w.tone), chips = el("div", { className: "chips" }, ...ways.slice(0, 14).map((w) => { const b = el("b", { className: w.tone || (w.light ? "light" : ""), title: w.text }, shield(w.name, 34)); if (b.dataset) b.dataset.way = w.name; return b; }));
     return { value: ill.length ? String(ill.length) : L("libere", "clear"), line: ill.length ? L(ill.length === 1 ? "autostrada con problemi" : "autostrade con problemi", ill.length === 1 ? "motorway in trouble" : "motorways in trouble") : L("nessun problema serio", "no serious trouble"), tone: ill.some((w) => w.tone === "bad") ? "bad" : ill.length ? "mid" : "", art: rows(chips, ill[0] ? el("p", { textContent: `${ill[0].name}: ${ill[0].text}` }) : "") };
   },
   "travel/trains"(d) {
@@ -69,16 +70,12 @@ const OWN = {
       art: rows(bar, worst?.late > 1 ? el("p", { textContent: L(`Di più sulla ${worst.name}: ${worst.late} su ${worst.all}`, `Most on ${worst.name}: ${worst.late} of ${worst.all}`) }) : "", el("p", { textContent: top ? L(`Il peggiore: +${top.late} min, per ${top.to}`, `The worst: +${top.late} min, to ${top.to}`) : L("Tutti in orario", "All on time") })) };
   },
   "water/rivers"(d, home) {
-    const all = near(list(d.stations).filter((f) => f.properties.kind === "level_m" && f.properties.value < 20 && !/diga|lago/i.test(f.properties.name) && // not the lakes of the dams, measured from the sea
-       f.properties.value != null && now() - f.properties.ts < 6 * HOUR && (f.properties.thresholds || []).filter((v) => v != null).length), home, 110); if (!all.length) return null;
-    const full = (x) => { const t = x.p.thresholds.filter((v) => v != null); return x.p.over * 10 + x.p.value / t[0]; }, name = (x) => (x.p.river || x.p.name).replace(/^(?:Fiume|Torrente) /i, "").toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()), best = new Map();
-    for (const x of all) { const k = name(x), old = best.get(k); if (!old || x.p.over > old.p.over || (x.p.over === old.p.over && x.d < old.d)) best.set(k, x); }
-    const first = ["Scrivia", "Po", "Tanaro", "Bormida", "Ticino"], shown = [...best.entries()].sort(([a, x], [b, y]) => y.p.over - x.p.over || (first.includes(b) - first.includes(a)) || full(y) - full(x)).slice(0, 5), high = all.filter((x) => x.p.over > 0);
-    return { value: high.length ? String(high.length) : L("calmi", "calm"), line: high.length ? L("sopra la soglia", "over the threshold") : L("tutti sotto le soglie", "all below thresholds"), tone: high.some((x) => x.p.over > 1) ? "bad" : high.length ? "mid" : "", art: rows(...shown.map(([k, x]) => line(["", "mid", "bad", "bad"][x.p.over], k, `${number(x.p.value, 1)} m${x.p.change_1h >= 0.03 ? " ↑" : x.p.change_1h <= -0.03 ? " ↓" : ""}`, level(x.p.value, x.p.thresholds)))) };
+    const { all, first, high } = riversOf(d, home); if (!all.length) return null;
+    return { value: high.length ? String(high.length) : L("calmi", "calm"), line: high.length ? L("sopra la soglia", "over the threshold") : L("tutti sotto le soglie", "all below thresholds"), tone: high.some((x) => x.p.over > 1) ? "bad" : high.length ? "mid" : "", art: rows(...first.map(({ river: k, x }) => line(["", "mid", "bad", "bad"][x.p.over], k, `${number(x.p.value, 1)} m${x.p.change_1h >= 0.03 ? " ↑" : x.p.change_1h <= -0.03 ? " ↓" : ""}`, level(x.p.value, x.p.thresholds)))) };
   },
   "travel/fog"(d, home, got) {
     const told = (d.roads || []).filter((m) => /^(?:Nebbia|Fog)/i.test(m.title)), names = [...new Set(told.map((m) => m.title.replace(/^[^,]+, /, "").split(",")[0]))]; if (!told.length) return null;
-    return { value: String(names.length), line: names.length === 1 ? L("autostrada con nebbia", "motorway in fog") : L("autostrade con nebbia", "motorways in fog"), tone: "mid", art: rows(el("p", { textContent: names.slice(0, 3).join(", ") })) };
+    return { value: String(names.length), line: names.length === 1 ? L("autostrada con nebbia", "motorway in fog") : L("autostrade con nebbia", "motorways in fog"), tone: "mid", art: rows(el("p", { className: "plate" }, shields(names.flatMap((n) => apart(n).roads), 32), el("span", { textContent: names.length === 1 ? apart(names[0]).text : "" }))) };
   },
   "land/air"(d, home) {
     const a = d.air?.active ? d.air : null, pm = a?.substances?.pm2_5; if (!pm || pm.home == null) return null;
@@ -109,8 +106,7 @@ const OWN = {
     return { value: ill.length ? `${ill.length} su ${all.length}`.replace(" su ", L(" su ", " of ")) : String(all.length), line: ill.length ? L("servizi con problemi", "services in trouble") : L("servizi, tutti regolari", "services, all working"), tone: ill.some((p) => p.level > 1) ? "mid" : "", art: ill.length ? rows(el("p", { textContent: ill.slice(0, 3).map((p) => p.name).join(", ") })) : null };
   },
   "sky/overhead"(d, home) {
-    const t = now(), all = new Map(); for (const f of [...list(d.planes), ...list(d.military), ...list(d.airliners)]) if (f.geometry && t - f.properties.ts < 600 && inside(spot(f))) all.set(f.properties.entity, f);
-    const flights = near([...all.values()], home), [x] = flights, who = x && (x.p.from && x.p.to ? `${x.p.from} → ${x.p.to}` : [x.p.flight || x.p.reg, x.p.type].filter(Boolean).join(", "));
+    const flights = flightsNw(d, home), [x] = flights, who = x && (x.p.from && x.p.to ? `${x.p.from} → ${x.p.to}` : [x.p.flight || x.p.reg, x.p.type].filter(Boolean).join(", "));
     return { value: String(flights.length), line: L("aerei seguiti nel Nord-Ovest", "aircraft followed in the north-west"), art: x ? rows(el("p", { textContent: L(`Il più vicino a ${number(x.d)} km: ${who}`, `The nearest ${number(x.d)} km away: ${who}`) })) : null };
   },
   "land/quakes"(d) {

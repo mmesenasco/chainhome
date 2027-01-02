@@ -134,13 +134,13 @@ def test_stations_show_the_last_value_and_its_change(config, db):
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 def test_the_guided_view_in_words(tmp_path):
-    for name in ("themes", "situations", "chart", "plain", "past", "symbols"):
+    for name in ("themes", "situations", "chart", "plain", "past", "symbols", "signs"):
         text = (STATIC / f"{name}.js").read_text("utf-8")
         (tmp_path / f"{name}.mjs").write_text(re.sub(r'"\./(\w+)\.js"', r'"./\1.mjs"', text))
     (tmp_path / "check.mjs").write_text("""
       Object.defineProperty(globalThis, "navigator",
         { value: { language: "it-IT" } });
-      const made = (tag) => ({ tag, inside: [], style: {},
+      const made = (tag) => ({ tag, inside: [], style: {}, setAttribute() {},
         append(...x) { this.inside.push(...x); },
         get text() {
           return [this.textContent, ...this.inside.map((x) => x.text ?? x)].join(" "); } });
@@ -235,7 +235,7 @@ def test_the_guided_view_in_words(tmp_path):
     assert set(out["big"]) == {"road-new", "jam-lane-near", "jam-far"}
     assert set(out["small"]) == {"jam-old", "jam-small"}  # the far ones are not drawn at all
     assert out["way"] == ["jam-a7"]  # whatever happens on a motorway is
-    assert out["brief"] == "3 da sapere" and "A7" in out["ways"] and "+12′" in out["ways"]
+    assert out["brief"] == "3 da sapere" and "A 7" in out["ways"] and "+12′" in out["ways"]
     assert out["gps"] == [["Mar Baltico",
                            "Posizione imprecisa per 20 aerei su 100, in 2 zone"]]
     # Abroad it is no news; over Italy, also in part, it is. One slight square is not enough.

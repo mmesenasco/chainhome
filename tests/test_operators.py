@@ -50,6 +50,8 @@ def test_the_operator_comes_with_the_track_and_owners_do_not(config, db):
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 def test_labels_keep_apart(tmp_path):
+    (tmp_path / "signs.js").write_text((STATIC / "signs.js").read_text("utf-8"))
+    (tmp_path / "package.json").write_text('{"type": "module"}')
     (tmp_path / "tags.mjs").write_text((STATIC / "tags.js").read_text("utf-8"))
     (tmp_path / "check.mjs").write_text("""
       const { arrange } = await import("./tags.mjs");

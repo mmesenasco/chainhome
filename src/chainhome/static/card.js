@@ -1,6 +1,7 @@
 // The card of one thing: a picture, a level, the proofs, the links. The same on the guided page and on the desk.
 import { L, LOCALE, now, when } from "./themes.js";
 import { play } from "./live.js";
+import { ICONS, iconOf, plated, shields } from "./signs.js";
 import { course } from "./situations.js";
 
 export const el = (tag, props = {}, ...children) => {
@@ -68,15 +69,22 @@ function bars(trend) {
 // Everything under the title and the first line; `open` is called for a story inside another card.
 // `boxed`: the page keeps in one box what is known of the thing itself, and puts what is around it
 // between the box and the rest. Gives then the three parts: picture, box, rest.
+// The icon of an event, framed in the colour of how serious it is, as on the map.
+const TONES = { bad: "#ff6a5c", mid: "#f5b94a" };
+export function emblem(m, tone = m.tone) {
+  const d = ICONS[iconOf(m)]; if (!d) return el("i", { className: "plain" });
+  const box = el("i", { className: "emblem" }, icon(d, 17)); box.style.color = m.flag || TONES[tone] || "#c9d1d6"; return box;
+}
 export function content(m, open, boxed = false) {
   const facts = el("dl", {}, ...(m.rows || []).flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
   const picture = m.media ? media(m.media) : "", level = m.gauge ? gauge(m.gauge) : "", warn = m.warn ? el("p", { className: "warn", textContent: m.warn }) : "";
-  const rest = [m.proofs ? grounds(m) : "",
-    m.board ? el("ul", {}, ...(m.board.length ? m.board.map((t) => el("li", {}, el("b", { textContent: t.at }), el("span", { textContent: t.to }), el("em", { textContent: t.cancelled ? L("soppresso", "cancelled") : t.late > 0 ? `+${t.late}′` : L("in orario", "on time"), className: t.cancelled || t.late >= 5 ? "late" : "" }))) : [el("li", { textContent: L("Nessuna partenza in programma.", "No departure in sight.") })])) : "",
-    m.stories ? el("div", { className: "stories" }, ...m.stories.map((s) => { const row = el("button", {}, el("b", { textContent: s.title }), el("small", { textContent: s.detail })); row.onclick = () => open(s); return row; })) : "",
-    m.links ? el("div", { className: "links" }, ...m.links.map((l) => outside(l.url, l.text))) : "",
-    m.note ? el("p", { className: "note", textContent: m.note }) : "", m.link ? el("p", {}, outside(m.link, L("Pagina della fonte", "Page of the source"))) : ""].filter(Boolean);
-  return boxed ? { picture, box: [level, facts, bars(m.trend), m.proofs ? "" : warn].filter(Boolean), rest } : [picture, level, warn, facts, ...rest].filter(Boolean);
+  const board = [m.board ? el("ul", {}, ...(m.board.length ? m.board.map((t) => el("li", {}, el("b", { textContent: t.at }), el("span", { textContent: t.to }), el("em", { textContent: t.cancelled ? L("soppresso", "cancelled") : t.late > 0 ? `+${t.late}′` : L("in orario", "on time"), className: t.cancelled || t.late >= 5 ? "late" : "" }))) : [el("li", { textContent: L("Nessuna partenza in programma.", "No departure in sight.") })])) : "",
+    m.stories ? el("div", { className: "stories" }, ...m.stories.map((s) => { const t = plated(s.title, s.id), row = el("button", {}, emblem(s, s.tone), el("span", {}, el("b", { textContent: t.text }), el("small", { textContent: s.detail })), t.roads.length ? shields(t.roads, 30) : ""); row.onclick = () => open(s); return row; })) : ""].filter(Boolean);
+  // Who says so: one click away when the box has already told who confirms it.
+  const proofs = m.proofs?.length ? (boxed ? el("details", { className: "why" }, el("summary", { textContent: L("Da dove lo sappiamo", "How we know") }), grounds(m)) : grounds(m)) : "";
+  const rest = [m.links ? el("div", { className: "links" }, ...m.links.map((l) => outside(l.url, l.text))) : "",
+    m.note && !boxed ? el("p", { className: "note", textContent: m.note }) : "", m.link ? el("p", {}, outside(m.link, L("Pagina della fonte", "Page of the source"))) : ""].filter(Boolean);
+  return boxed ? { picture, box: [level, facts, bars(m.trend), m.proofs ? "" : warn, ...board, m.note ? el("p", { className: "note", textContent: m.note }) : "", proofs].filter(Boolean), rest } : [picture, level, warn, facts, proofs, ...board, ...rest].filter(Boolean);
 }
 // What is known of a ship is asked for when its card is opened.
 export function enrich(m, box, still) {

@@ -165,6 +165,15 @@ The desk, at `/desk`, is for who knows what to look for. It shows the whole nort
 - What is open and what is shown is kept in the browser.
 - "Wind, moving" draws the forecast of this hour (ICON-2I) as grains that move, with colours for its strength; over the
   rain or a picture from space only the grains. "Wind stations" has what is measured.
+- A card opened from a tile speaks of the same area and gives the same figure; what is further away stands apart, under its
+  own heading. With a theme open the map keeps all its marks, but only those of the theme have a label.
+- The roads are told motorway by motorway, each with its sign: a click opens its notices and moves the map there. The sign
+  stands beside the event everywhere, on the map too: green for motorways, blue for the other roads.
+- Every event has an icon for what it is (accident, queue, fog, snow, works, power cut, train...), the same in the lists and on
+  the map; its colour says how serious it is.
+- "What has changed" says each thing in words ("River rising at Tornolo") and opens its card with a click. It keeps to the
+  north-west, and the rivers to 110 km, as their tile does.
+- The card of an event always has the same order: the event, who confirms it, the nearest camera, the weather, what is close by.
 - The tiles say how much and where: the share of the trains around here that are late and the line with most of them; the
   town or the province where most of a power cut is, and how it compares with the usual (after ten days of readings); the
   strongest gust. A warning has the colour of its level.
